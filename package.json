@@ -1,5 +1,5 @@
 {
-  "name": "celestial-melody",
+  "name": "@celestial-melody",
   "version": "0.0.0",
   "description": "A wall-mounted LED matrix displaying spinning records in real time, synced with whatever you're listening to on Spotify.",
   "repository": {
