@@ -1,7 +1,20 @@
 {
-  "name": "@celestial-melody/ada5362",
+  "name": "@celestial-melody/ada5407",
   "version": "0.0.0",
-  "description": "A wall-mounted LED matrix displaying spinning records in real time, synced with whatever you're listening to on Spotify.",
+  "private": true,
+  "description": "Drives the real ADA5407 panel on the Raspberry Pi.",
   "author": "lahlan-h",
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "check-types": "tsc"
+  },
+  "dependencies": {
+    "@celestial-melody/display": "*"
+  },
+  "devDependencies": {
+    "@celestial-melody/typescript-config": "*",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  },
+  "exports": "./src/index.ts"
 }
