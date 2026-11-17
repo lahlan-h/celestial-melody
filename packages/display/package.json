@@ -6,10 +6,12 @@
   "author": "lahlan-h",
   "type": "module",
   "dependencies": {
-    "@celestial-melody/typescript-config": "*"
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "@celestial-melody/typescript-config": "*",
+    "typescript": "^7.0.2",
+    "@types/qrcode": "^1.5.6"
   },
   "exports": "./src/index.ts"
 }
