@@ -14,7 +14,8 @@
   "devDependencies": {
     "@celestial-melody/typescript-config": "*",
     "@types/node": "^26.6.6",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "rpi-led-matrix": "^1.15.0"
   },
   "exports": "./src/index.ts"
 }

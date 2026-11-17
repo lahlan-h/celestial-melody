@@ -1,16 +1,12 @@
 import { Box, Text } from "ink";
 
-import { WIDTH, HEIGHT } from "@celestial-melody/display";
+import { WIDTH, HEIGHT, toHexColor } from "@celestial-melody/display";
 import type { Frame } from "@celestial-melody/display";
 
 interface AppProps {
   frame: Frame;
   brightness: number;
 }
-
-const toHexColor = (pixel: number): string => {
-  return "#" + pixel.toString(16).padStart(6, "0");
-};
 
 const App = ({ frame, brightness }: AppProps) => {
   const rows = [];
