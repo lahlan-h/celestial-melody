@@ -1,0 +1,15 @@
+{
+  "name": "@celestial-melody/display",
+  "version": "0.0.0",
+  "private": "true",
+  "description": "A wall-mounted LED matrix displaying spinning records in real time, synced with whatever you're listening to on Spotify.",
+  "author": "lahlan-h",
+  "type": "module",
+  "dependencies": {
+    "@celestial-melody/typescript-config": "*"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  },
+  "exports": "./src/index.ts"
+}
