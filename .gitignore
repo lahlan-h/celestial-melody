@@ -1,2 +1,10 @@
-# random 
-ideas.md
+# node
+node_modules
+
+# claude
+CLAUDE.md
+.claude
+
+# secrets 
+.env*
+!.env.example
