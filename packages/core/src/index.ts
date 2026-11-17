@@ -14,12 +14,12 @@ const matrix = new Matrix();
 const qrCodeOne = drawQR("https://www.apple.com/au/");
 const qrCodeTwo = drawQR("https://www.apple.com/au/shop/");
 
+matrix.setBrightness(100);
+
 while (true) {
   matrix.show(qrCodeOne);
-  matrix.setBrightness(30);
-  await delay(2000);
+  delay(2000);
 
   matrix.show(qrCodeTwo);
-  matrix.setBrightness(100);
-  await delay(2000);
+  delay(2000);
 }
