@@ -12,6 +12,7 @@
   "dependencies": {
     "@celestial-melody/typescript-config": "*",
     "@celestial-melody/ada5407-mimic": "*",
+    "@celestial-melody/ada5407": "*",
     "@celestial-melody/display": "*",
     "dotenv": "^18.0.10"
   },
