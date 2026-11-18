@@ -1,4 +1,4 @@
-// Physical siez of the ADA5407 panel
+// Physical size of the ADA5407 panel
 export const WIDTH = 64;
 export const HEIGHT = 64;
 
