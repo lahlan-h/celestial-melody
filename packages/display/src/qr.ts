@@ -9,6 +9,10 @@ const SCALE = 2;
 const LIGHT = 0xffffff;
 const DARK = 0x000000;
 
+// QR is inverted (dark modules lit). A lit background was too bright for phones to scan.
+// Quiet zone is under the 4-module spec, but the panel's dark bezel extends it, so the
+// code uses the extra space to stay at scale 2.
+
 export const drawQR = (text: string): Frame => {
   const { size, data } = QRCode.create(text, { version: QR_VERSION, errorCorrectionLevel: "Q" }).modules;
 
