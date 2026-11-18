@@ -11,11 +11,6 @@
   "workspaces": [
     "packages/*"
   ],
-  "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "typecheck": "turbo run typecheck"
-  },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "tsx": "^4.23.15",
