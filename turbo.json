@@ -2,7 +2,7 @@
   "$schema": "https://turborepo.dev/schema.json",
   "tasks": {
     "dev": { "cache": false, "persistent": true },
-    "typecheck": {},
+    "check-types": "tsc",
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] }
   }
 }
