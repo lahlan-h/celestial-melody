@@ -1,0 +1,4 @@
+{
+  "extends": "@celestial-melody/typescript-config/base.json",
+  "include": ["src", "../*/src"]
+}

@@ -1,11 +1,20 @@
 {
   "name": "celestial-melody",
-  "version": "0.0.0",
+  "private": true,
   "description": "A wall-mounted LED matrix displaying spinning records in real time, synced with whatever you're listening to on Spotify.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lahlan-h/celestial-melody.git"
   },
   "author": "lahlan-h",
-  "type": "module"
+  "packageManager": "npm@11.20.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "turbo": "^2.10.2",
+    "typescript": "^7.0.2"
+  }
 }

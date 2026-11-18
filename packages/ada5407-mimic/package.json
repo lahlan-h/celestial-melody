@@ -1,0 +1,25 @@
+{
+  "name": "@celestial-melody/ada5407-mimic",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Terminal stand-in for the ADA5407 panel, for developing on the Mac.",
+  "author": "lahlan-h",
+  "type": "module",
+  "scripts": {
+    "dev": "NODE_ENV=production tsx src/dev.tsx",
+    "check-types": "tsc"
+  },
+  "dependencies": {
+    "@celestial-melody/typescript-config": "*",
+    "@celestial-melody/display": "*",
+    "ink": "^7.1.1",
+    "react": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "@types/react": "^19.2.17",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2"
+  },
+  "exports": "./src/index.tsx"
+}
