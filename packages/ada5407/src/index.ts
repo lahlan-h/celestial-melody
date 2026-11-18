@@ -20,6 +20,7 @@ class Matrix implements Display {
   }
 
   show(frame: Frame): void {
+    this.frame = frame;
     for (let y = 0; y < HEIGHT; y++) {
       for (let x = 0; x < WIDTH; x++) {
         this.driver.fgColor(frame[y * WIDTH + x]).setPixel(x, y);
