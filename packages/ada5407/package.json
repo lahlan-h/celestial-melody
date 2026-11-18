@@ -9,13 +9,13 @@
     "check-types": "tsc"
   },
   "dependencies": {
-    "@celestial-melody/display": "*"
+    "@celestial-melody/display": "*",
+    "rpi-led-matrix": "^1.15.0"
   },
   "devDependencies": {
     "@celestial-melody/typescript-config": "*",
     "@types/node": "^26.6.6",
-    "typescript": "^7.0.2",
-    "rpi-led-matrix": "^1.15.0"
+    "typescript": "^7.0.2"
   },
   "exports": "./src/index.ts"
 }
