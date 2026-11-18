@@ -18,8 +18,8 @@ matrix.setBrightness(100);
 
 while (true) {
   matrix.show(qrCodeOne);
-  delay(2000);
+  await delay(2000);
 
   matrix.show(qrCodeTwo);
-  delay(2000);
+  await delay(2000);
 }
