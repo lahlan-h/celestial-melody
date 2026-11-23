@@ -1,0 +1,9 @@
+{
+  "name": "@celestial-melody/types",
+  "version": "0.0.0",
+  "private": true,
+  "devDependencies": {
+    "@celestial-melody/typescript-config": "*"
+  },
+  "exports": "./src/index.ts"
+}
