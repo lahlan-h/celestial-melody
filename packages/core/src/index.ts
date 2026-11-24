@@ -1,25 +1,67 @@
-import "dotenv/config";
+import { env } from "./env";
 
+import { startHotspot, removeHomeNetwork, isConnected, isHomeNetworkConfigured, ping } from "./wifi";
 import { drawQR } from "@celestial-melody/display";
+import { serve } from "@hono/node-server";
+import app from "./server";
 
-import { setTimeout as delay } from "node:timers/promises"; // for testing only
+const { default: Matrix } = env.MATRIX_MIMIC
+  ? await import("@celestial-melody/ada5407-mimic")
+  : await import("@celestial-melody/ada5407");
 
-const { default: Matrix } =
-  process.env.MATRIX_MIMIC === "true"
-    ? await import("@celestial-melody/ada5407-mimic")
-    : await import("@celestial-melody/ada5407");
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const PING_INTERVAL_MS = 1_000;
+const CONNECT_TIMEOUT_MS = 300_000;
+const CONNECT_INTERVAL_MS = 5_000;
 
 const matrix = new Matrix();
 
-const qrCodeOne = drawQR("https://www.apple.com/au/");
-const qrCodeTwo = drawQR("https://www.apple.com/au/shop/");
+/**
+ * Starts the hotspot, shows the setup QR and waits until the Pi has joined the home Wi-Fi
+ */
+async function setupWiFi(): Promise<void> {
+  await removeHomeNetwork();
+  await startHotspot(env.HOTSPOT_SSID, env.HOTSPOT_PASSWORD);
 
-matrix.setBrightness(100);
+  // 10.42.0.1 is NetworkManager's default hotspot address
+  const hotspotQrFrame = drawQR(`http://10.42.0.1:${env.PORT}`);
+  matrix.setBrightness(50);
+  matrix.show(hotspotQrFrame);
 
-while (true) {
-  matrix.show(qrCodeOne);
-  await delay(2000);
-
-  matrix.show(qrCodeTwo);
-  await delay(2000);
+  // The API joins the network; this only waits for it to succeed
+  while (!(await isConnected())) await sleep(CONNECT_INTERVAL_MS);
 }
+
+/**
+ * @celestial-melody default endpoint
+ */
+async function start(): Promise<void> {}
+
+/**
+ * @celestial-melody program entry point
+ */
+async function main(): Promise<void> {
+  // Wait for Pi's NetworkManager to start running before continuing
+  while (!(await ping())) await sleep(PING_INTERVAL_MS);
+
+  // Serve the Pi's frontend and API
+  serve({ fetch: app.fetch, port: env.PORT });
+
+  const isHomeWiFiConfigured = await isHomeNetworkConfigured();
+
+  // Give NetworkManager time to auto-join saved home Wi-Fi
+  if (isHomeWiFiConfigured) {
+    const deadline: number = Date.now() + CONNECT_TIMEOUT_MS;
+    while (!(await isConnected()) && Date.now() < deadline) await sleep(CONNECT_INTERVAL_MS);
+  }
+
+  if (!(await isConnected())) await setupWiFi();
+
+  await start();
+}
+
+await main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
