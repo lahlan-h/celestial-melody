@@ -1,1 +1,1 @@
-export type { Mode, Status } from "./api";
+export type { Connectivity, Status } from "./api";

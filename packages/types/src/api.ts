@@ -1,2 +1,2 @@
-export type Mode = "lan" | "hotspot";
-export type Status = { mode: Mode };
+export type Connectivity = "connected" | "disconnected";
+export type Status = { connection: Connectivity };
