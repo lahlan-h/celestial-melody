@@ -7,12 +7,13 @@
     "build": "tsc && vite build"
   },
   "dependencies": {
+    "falling-leaves": "^0.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@celestial-melody/typescript-config": "*",
     "@celestial-melody/types": "*",
+    "@celestial-melody/typescript-config": "*",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",

@@ -1,27 +1,24 @@
 import { useEffect, useState } from "react";
+
+import useTheme from "../hooks/useTheme";
+import Settings from "../pages/Settings";
+import Setup from "../pages/Setup";
+
+import { FallingLeaves } from "falling-leaves/react";
+
 import type { Connectivity } from "@celestial-melody/types";
 
-const Setup = () => {
-  return <h1>Setup</h1>;
-};
-
-const Settings = () => {
-  return <h1>Settings </h1>;
-};
-
 const App = () => {
-  const [mode, setMode] = useState<Connectivity | null>(null);
+  const [connectivity, setConnectivity] = useState<Connectivity | null>(null);
+  const { colors, isDarkMode } = useTheme();
 
   useEffect(() => {
     fetch("/api/status")
       .then((res) => res.json())
-      .then((status) => setMode(status.connection));
+      .then((status) => setConnectivity(status.connection));
   }, []);
 
-  if (mode === null) return <p>Loading ...</p>;
-  if (mode === "disconnected") return <Setup />;
-
-  return <Settings />;
+  return connectivity === "connected" ? <Settings /> : <Setup />;
 };
 
 export default App;
