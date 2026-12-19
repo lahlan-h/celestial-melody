@@ -10,11 +10,13 @@ export const isHomeNetworkConfigured = async () => connected;
 
 export const getHomeNetworkIpAddress = async () => "127.0.0.1";
 
+export const getHomeNetworkName = async () => "Mimic Wi-Fi";
+
 export const startHotspot = async (_ssid: string, _password: string) => {};
 
 export const stopHotspot = async () => {};
 
-export const removeHomeNetwork = async () => {
+export const removeHomeNetworks = async () => {
   connected = false;
 };
 

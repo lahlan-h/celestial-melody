@@ -1,6 +1,15 @@
 import { env } from "./env";
 
-import { drawQR, drawAlbumArt, drawRecord, drawErrorDot, WIDTH, HEIGHT } from "@celestial-melody/display";
+import {
+  drawQR,
+  drawAlbumArt,
+  drawRecord,
+  drawErrorDot,
+  drawStartupAnimation,
+  STARTUP_ANIMATION_MS,
+  WIDTH,
+  HEIGHT,
+} from "@celestial-melody/display";
 import type { Frame } from "@celestial-melody/display";
 import { serve } from "@hono/node-server";
 import app from "./server";
@@ -12,7 +21,7 @@ const { default: Matrix } = env.MATRIX_MIMIC
 
 const {
   startHotspot,
-  removeHomeNetwork,
+  removeHomeNetworks,
   isConnected,
   isHomeNetworkConfigured,
   getHomeNetworkIpAddress,
@@ -39,7 +48,7 @@ let errorBlink: NodeJS.Timeout | undefined;
  * Executes when joining a Wi-Fi network fails, and resets Pi for another attempt
  */
 export async function onJoinFailed(): Promise<void> {
-  await removeHomeNetwork();
+  await removeHomeNetworks();
   await startHotspot(env.HOTSPOT_SSID, env.HOTSPOT_PASSWORD);
   startErrorBlink();
 }
@@ -69,10 +78,22 @@ function stopErrorBlink(): void {
 }
 
 /**
+ * Plays the logo coming to life, which picks up from the row the Pi's boot light left on the panel
+ */
+async function playStartupAnimation(): Promise<void> {
+  const startedAt = Date.now();
+
+  while (Date.now() - startedAt < STARTUP_ANIMATION_MS) {
+    matrix.show(drawStartupAnimation(Date.now() - startedAt));
+    await sleep(1000 / FRAMES_PER_SECOND);
+  }
+}
+
+/**
  * Starts the hotspot, shows the setup QR and waits until the Pi has joined the home Wi-Fi
  */
 async function setupWiFi(): Promise<void> {
-  await removeHomeNetwork();
+  await removeHomeNetworks();
   await startHotspot(env.HOTSPOT_SSID, env.HOTSPOT_PASSWORD);
 
   // 10.42.0.1 is NetworkManager's default hotspot address
@@ -108,7 +129,8 @@ async function fetchAlbumArt(albumArtUrl: string): Promise<Frame> {
 }
 
 /**
- * Spins the album art of whatever is playing on Spotify, and stops the record when the music pauses
+ * Spins the album art of whatever is playing on Spotify, and stops the record when the music pauses.
+ * Returns once Spotify has logged the display out
  */
 async function spinRecord(): Promise<void> {
   const emptyFrame: Frame = new Array(WIDTH * HEIGHT).fill(0x000000);
@@ -118,37 +140,49 @@ async function spinRecord(): Promise<void> {
   let isSpinning = false;
   let rotationRadians = 0;
 
-  setInterval(() => {
+  const turntable = setInterval(() => {
     if (isSpinning) rotationRadians += RECORD_RADIANS_PER_FRAME;
     matrix.show(albumArt ? drawRecord(albumArt, rotationRadians) : emptyFrame);
   }, 1000 / FRAMES_PER_SECOND);
 
-  while (true) {
-    const playback = await spotify.getPlayback();
+  while (spotify.isLoggedIn()) {
+    try {
+      const playback = await spotify.getPlayback();
 
-    if (!playback) albumArt = undefined;
-    else if (playback.albumArtUrl !== albumArtUrl) albumArt = await fetchAlbumArt(playback.albumArtUrl);
+      if (!playback) albumArt = undefined;
+      else if (playback.albumArtUrl !== albumArtUrl) albumArt = await fetchAlbumArt(playback.albumArtUrl);
 
-    albumArtUrl = playback?.albumArtUrl;
-    isSpinning = playback?.isPlaying ?? false;
+      albumArtUrl = playback?.albumArtUrl;
+      isSpinning = playback?.isPlaying ?? false;
+    } catch (error) {
+      // Wi-Fi and Spotify both drop out now and then. The record carries on and the next check tries again
+      console.error(error);
+    }
 
     await sleep(PLAYBACK_INTERVAL_MS);
   }
+
+  clearInterval(turntable);
 }
 
 /**
  * @celestial-melody default endpoint
  */
 async function start(): Promise<void> {
-  if (!spotify.isLoggedIn()) await setupSpotify();
+  while (true) {
+    if (!spotify.isLoggedIn()) await setupSpotify();
 
-  await spinRecord();
+    await spinRecord();
+  }
 }
 
 /**
  * @celestial-melody program entry point
  */
 async function main(): Promise<void> {
+  // Nothing draws on the matrix until Wi-Fi is sorted out below, so the animation plays while that happens
+  const startupAnimation = playStartupAnimation();
+
   // Wait for Pi's NetworkManager to start running before continuing
   while (!(await ping())) await sleep(PING_INTERVAL_MS);
 
@@ -164,6 +198,8 @@ async function main(): Promise<void> {
     const deadline: number = Date.now() + CONNECT_TIMEOUT_MS;
     while (!(await isConnected()) && Date.now() < deadline) await sleep(CONNECT_INTERVAL_MS);
   }
+
+  await startupAnimation;
 
   if (!(await isConnected())) await setupWiFi();
 

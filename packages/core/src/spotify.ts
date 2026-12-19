@@ -2,11 +2,12 @@ import { env } from "./env";
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { readConfig, writeConfig } from "./config";
+import { readConfig, updateConfig } from "./config";
 
 const AUTHORIZE_URL = "https://accounts.spotify.com/authorize";
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const CURRENTLY_PLAYING_URL = "https://api.spotify.com/v1/me/player/currently-playing";
+const PROFILE_URL = "https://api.spotify.com/v1/me";
 const SCOPE = "user-read-currently-playing";
 
 const tokenResponseSchema = z.object({
@@ -19,6 +20,8 @@ const currentlyPlayingResponseSchema = z.object({
   is_playing: z.boolean(),
   item: z.object({ album: z.object({ images: z.array(z.object({ url: z.string() })) }) }).nullable(),
 });
+
+const profileResponseSchema = z.object({ id: z.string(), display_name: z.string().nullable() });
 
 interface Tokens {
   accessToken: string;
@@ -107,6 +110,22 @@ class SpotifyClient {
     return { albumArtUrl: smallestAlbumArt.url, isPlaying: is_playing };
   }
 
+  /**
+   * Returns the name on the Spotify account the display is linked to
+   */
+  async getAccountName(): Promise<string> {
+    const response = await fetch(PROFILE_URL, {
+      headers: { Authorization: `Bearer ${await this.getAccessToken()}` },
+    });
+
+    if (!response.ok) throw new Error(`Spotify profile request failed: ${response.status}`);
+
+    const { id, display_name } = profileResponseSchema.parse(await response.json());
+
+    // An account that never chose a display name only has its ID
+    return display_name ?? id;
+  }
+
   private async getAccessToken(): Promise<string> {
     if (this.tokens === null) throw new Error("Spotify is not logged in");
 
@@ -126,16 +145,26 @@ class SpotifyClient {
       body: new URLSearchParams(grant),
     });
 
-    if (!response.ok) throw new Error(`Spotify token request failed: ${response.status}`);
+    if (!response.ok) {
+      // 400 is Spotify's reply once the user has taken away the display's access, and no retry brings it back
+      if (response.status === 400 && grant.grant_type === "refresh_token") this.forgetLogin();
+
+      throw new Error(`Spotify token request failed: ${response.status}`);
+    }
 
     const { access_token, refresh_token, expires_in } = tokenResponseSchema.parse(await response.json());
 
     // A refresh only comes back with a refresh token when Spotify has replaced the old one
     const refreshToken = refresh_token ?? this.tokens?.refreshToken;
     if (!refreshToken) throw new Error("Spotify login did not return a refresh token");
-    if (refresh_token) writeConfig({ spotifyRefreshToken: refresh_token });
+    if (refresh_token) updateConfig({ spotifyRefreshToken: refresh_token });
 
     this.tokens = { accessToken: access_token, refreshToken, expiresAt: Date.now() + expires_in * 1000 };
+  }
+
+  private forgetLogin(): void {
+    this.tokens = null;
+    updateConfig({ spotifyRefreshToken: undefined });
   }
 }
 

@@ -1,4 +1,8 @@
 import { z } from "zod";
+import rootPackage from "../../../package.json" with { type: "json" };
+
+// Each release is tagged with the root package.json's version (see "Releasing a version" in the README)
+export const SOFTWARE_VERSION = rootPackage.version;
 
 // Watchtower runs beside this container and publishes its API on the Pi's own address (see compose.yaml)
 const WATCHTOWER_URL = "http://127.0.0.1:8080";

@@ -5,6 +5,7 @@ const run = promisify(execFile);
 
 const HOME_PROFILE = "celestial-melody-home";
 const HOTSPOT_PROFILE = "Hotspot";
+const WIFI_PROFILE_TYPE = "802-11-wireless";
 const WIFI_INTERFACE = "wlan0";
 const STATE_CONNECTED = 100;
 
@@ -80,11 +81,40 @@ export async function isConnected(): Promise<boolean> {
 }
 
 /**
+ * Returns the ID of every saved Wi-Fi network other than the setup hotspot. A network counts as a home
+ * network however it was saved, so one set up by the Raspberry Pi Imager is treated like one from the
+ * setup page
+ */
+async function getHomeNetworkProfileIds(): Promise<string[]> {
+  // Escaping is off and NAME is last, as a Wi-Fi name may itself contain nmcli's ":" separator
+  const { stdout } = await run("nmcli", ["-e", "no", "-g", "UUID,TYPE,NAME", "connection", "show"]);
+
+  return stdout
+    .trim()
+    .split("\n")
+    .map((profile) => profile.split(":"))
+    .filter(([, type, ...name]) => type === WIFI_PROFILE_TYPE && name.join(":") !== HOTSPOT_PROFILE)
+    .map(([profileId]) => profileId);
+}
+
+/**
  *  Returns true if a home Wi-Fi profile is saved (joinNetwork() only keeps the profile after a successful join)
  */
 export async function isHomeNetworkConfigured(): Promise<boolean> {
-  const { stdout } = await run("nmcli", ["-g", "NAME", "connection", "show"]);
-  return stdout.trim().split("\n").includes(HOME_PROFILE);
+  return (await getHomeNetworkProfileIds()).length > 0;
+}
+
+/**
+ * Returns the name of the Wi-Fi network the Pi is on
+ */
+export async function getHomeNetworkName(): Promise<string> {
+  // Escaping is off and SSID is last, as a Wi-Fi name may itself contain nmcli's ":" separator
+  const { stdout } = await run("nmcli", ["-e", "no", "-t", "-f", "ACTIVE,SSID", "device", "wifi"]);
+
+  const activeNetwork = stdout.split("\n").find((network) => network.startsWith("yes:"));
+  if (!activeNetwork) throw new Error(`${WIFI_INTERFACE} is not on a Wi-Fi network`);
+
+  return activeNetwork.slice("yes:".length);
 }
 
 /**
@@ -101,11 +131,12 @@ export async function getHomeNetworkIpAddress(): Promise<string> {
 }
 
 /**
- * Removes a home Wi-Fi profile
+ * Forgets every home Wi-Fi network, so the Pi has nothing to join until it is set up again
  */
-export async function removeHomeNetwork(): Promise<void> {
-  if (!(await isHomeNetworkConfigured())) return;
-  await run("nmcli", ["connection", "delete", HOME_PROFILE]);
+export async function removeHomeNetworks(): Promise<void> {
+  for (const profileId of await getHomeNetworkProfileIds()) {
+    await run("nmcli", ["connection", "delete", "uuid", profileId]);
+  }
 }
 
 /**
