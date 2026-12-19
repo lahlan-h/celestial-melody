@@ -37,6 +37,11 @@ if ! grep -q "isolcpus=3" "$BOOT_COMMAND_LINE"; then
   sed -i '1 s/$/ isolcpus=3/' "$BOOT_COMMAND_LINE"
 fi
 
+echo "== Keeping the Wi-Fi awake"
+# With power saving on, the Pi's Wi-Fi dozes between beacons and is slow to answer a phone that opens the
+# display's page. 2 is NetworkManager's value for off, and the file is named to be read after any default
+printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/wifi-powersave-off.conf
+
 echo "== Installing the boot light"
 install -m 755 "$DEVICE_DIRECTORY/pi/boot_light.py" /usr/local/bin/celestial-melody-boot-light
 install -m 644 "$DEVICE_DIRECTORY/pi/celestial-melody-boot-light.service" /etc/systemd/system/

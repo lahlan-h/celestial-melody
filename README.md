@@ -82,8 +82,8 @@ display remembers lives in a volume, so an update needs no setup again.
    ```
 
    `pi/setup.sh` installs Docker, blacklists the Pi's sound module (the matrix driver exits while it is
-   loaded), keeps a CPU core free for refreshing the panel, installs the boot light and starts the newest
-   released image. It is safe to run again.
+   loaded), keeps a CPU core free for refreshing the panel, turns off Wi-Fi power saving, installs the
+   boot light and starts the newest released image. It is safe to run again.
 5. Watch it start, as below. With the Wi-Fi from step 1 it skips Wi-Fi setup and shows the QR code for
    linking Spotify.
 
