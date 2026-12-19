@@ -7,7 +7,7 @@ const STAR_COLOR = 0xadd8e6;
 const STAR_FLASH_COLOR = 0xffffff;
 const OFF = 0x000000;
 
-// The Pi's boot light (pi/boot-light.py) leaves this row of the logo lit in blue until the first frame is
+// The Pi's boot light (pi/boot_light.py) leaves this row of the logo lit in blue until the first frame is
 // shown, so the animation starts from exactly that picture
 export const BOOT_LIGHT_ROW = 32;
 const BOOT_LIGHT_COLOR = 0x0000ff;
