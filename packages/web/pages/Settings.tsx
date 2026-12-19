@@ -41,8 +41,25 @@ const onSoftwareUpdate = async (setSoftwareUpdateStatus: (status: SoftwareUpdate
   setSoftwareUpdateStatus("installing");
 };
 
+/**
+ * Has the Pi forget its Spotify login and home Wi-Fi, once the user has confirmed
+ */
+const onFactoryReset = async (setIsFactoryReset: (isFactoryReset: boolean) => void) => {
+  const isConfirmed = window.confirm(
+    "Forget the Spotify login and home Wi-Fi? The display will need setting up again.",
+  );
+  if (!isConfirmed) return;
+
+  const response = await fetch("/api/factory-reset", { method: "POST" });
+
+  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+
+  setIsFactoryReset(true);
+};
+
 const Settings = () => {
   const [softwareUpdateStatus, setSoftwareUpdateStatus] = useState<SoftwareUpdateStatus>("checking");
+  const [isFactoryReset, setIsFactoryReset] = useState(false);
   const { colors } = useTheme();
   const styles = createStyles(colors);
 
@@ -52,14 +69,25 @@ const Settings = () => {
       .catch(() => setSoftwareUpdateStatus("unknown"));
   }, []);
 
+  if (isFactoryReset) {
+    return (
+      <Screen>
+        <p>The display has been reset. Follow the QR code on it to set it up again.</p>
+      </Screen>
+    );
+  }
+
   return (
     <Screen
       footer={
-        <Button
-          text="Update"
-          disabled={softwareUpdateStatus !== "available"}
-          action={() => onSoftwareUpdate(setSoftwareUpdateStatus)}
-        />
+        <div style={styles.actions}>
+          <Button
+            text="Update"
+            disabled={softwareUpdateStatus !== "available"}
+            action={() => onSoftwareUpdate(setSoftwareUpdateStatus)}
+          />
+          <Button text="Factory reset" action={() => onFactoryReset(setIsFactoryReset)} />
+        </div>
       }
     >
       <p>You're all set. Play something on Spotify and watch the display!</p>
@@ -71,6 +99,7 @@ const Settings = () => {
 const createStyles = (colors: ColorScheme) =>
   ({
     softwareUpdateNote: { color: colors.textMuted },
+    actions: { display: "flex", flexDirection: "column", gap: 12 },
   }) satisfies Record<string, CSSProperties>;
 
 export default Settings;

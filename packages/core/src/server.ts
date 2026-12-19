@@ -3,11 +3,12 @@ import { env } from "./env";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { Status, SoftwareUpdate } from "@celestial-melody/types";
 import { Hono } from "hono";
+import { deleteConfig } from "./config";
 import { onJoinFailed } from "./index";
 import { spotify } from "./spotify";
 import { isSoftwareUpdateAvailable, installSoftwareUpdate } from "./software-update";
 
-const { isConnected, joinNetwork, stopHotspot } = env.WIFI_MIMIC
+const { isConnected, joinNetwork, stopHotspot, removeHomeNetwork } = env.WIFI_MIMIC
   ? await import("./wifi-mimic")
   : await import("./wifi");
 
@@ -83,6 +84,22 @@ app.get("/api/software-update", async (c) => {
  */
 app.post("/api/software-update", async (c) => {
   await installSoftwareUpdate();
+  return c.json({ ok: true });
+});
+
+/**
+ * Forgets the Spotify login and the home Wi-Fi, which takes the display back to its first-time setup
+ */
+app.post("/api/factory-reset", async (c) => {
+  deleteConfig();
+
+  // Forgetting the Wi-Fi drops the network this request arrived on, so reply first and reset a moment later.
+  setTimeout(async () => {
+    await removeHomeNetwork();
+    // Docker starts the app again, which finds nothing saved and begins setup
+    process.exit(0);
+  }, 1000);
+
   return c.json({ ok: true });
 });
 
