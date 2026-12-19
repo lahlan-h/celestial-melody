@@ -1,6 +1,6 @@
 import { LedMatrix, GpioMapping, RuntimeFlag, type LedMatrixInstance } from "rpi-led-matrix";
 
-import { WIDTH, HEIGHT, toHexColor } from "@celestial-melody/display";
+import { WIDTH, HEIGHT, toRgbBytes } from "@celestial-melody/display";
 import type { Frame, Display } from "@celestial-melody/display";
 
 class Matrix implements Display {
@@ -32,12 +32,9 @@ class Matrix implements Display {
 
   show(frame: Frame): void {
     this.frame = frame;
-    for (let y = 0; y < HEIGHT; y++) {
-      for (let x = 0; x < WIDTH; x++) {
-        this.driver.fgColor(frame[y * WIDTH + x]).setPixel(x, y);
-      }
-    }
-    this.driver.sync();
+    // The driver takes the whole frame in one call. Setting each pixel is two calls into it per pixel,
+    // 8,192 a frame, which is a lot of a Pi Zero 2 W's time at 30 frames a second
+    this.driver.drawBuffer(toRgbBytes(frame), WIDTH, HEIGHT).sync();
   }
 
   setBrightness(percent: number): void {
