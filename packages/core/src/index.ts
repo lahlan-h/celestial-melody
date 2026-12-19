@@ -41,6 +41,10 @@ const RECORD_RADIANS_PER_FRAME = (env.RECORD_REVOLUTIONS_PER_MINUTE * 2 * Math.P
 
 // Matrix Defintions
 const matrix = new Matrix();
+// A QR code lights nearly half the panel white, and white at full brightness is where the panel's
+// refresh is easiest to see
+const QR_BRIGHTNESS_PERCENT = 50;
+const RECORD_BRIGHTNESS_PERCENT = 100;
 const ERROR_BLINK_MS = 500;
 let errorBlink: NodeJS.Timeout | undefined;
 
@@ -98,7 +102,7 @@ async function setupWiFi(): Promise<void> {
 
   // 10.42.0.1 is NetworkManager's default hotspot address
   const hotspotQrFrame = drawQR(`http://10.42.0.1:${env.PORT}`);
-  matrix.setBrightness(50);
+  matrix.setBrightness(QR_BRIGHTNESS_PERCENT);
   matrix.show(hotspotQrFrame);
 
   // The API joins the network; this only waits for it to succeed
@@ -112,6 +116,7 @@ async function setupWiFi(): Promise<void> {
  */
 async function setupSpotify(): Promise<void> {
   const loginQrFrame = drawQR(`http://${await getHomeNetworkIpAddress()}:${env.PORT}`);
+  matrix.setBrightness(QR_BRIGHTNESS_PERCENT);
   matrix.show(loginQrFrame);
 
   // The API completes the login; this only waits for it to succeed
@@ -139,6 +144,8 @@ async function spinRecord(): Promise<void> {
   let albumArt: Frame | undefined;
   let isSpinning = false;
   let rotationRadians = 0;
+
+  matrix.setBrightness(RECORD_BRIGHTNESS_PERCENT);
 
   const turntable = setInterval(() => {
     if (isSpinning) rotationRadians += RECORD_RADIANS_PER_FRAME;
