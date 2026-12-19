@@ -1,4 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
+
+import CelestialMelodyIconDark from "../assets/celestial-melody-icon-dark.png";
+import CelestialMelodyIconLight from "../assets/celestial-melody-icon-light.png";
+
 import useTheme, { type ColorScheme } from "../hooks/useTheme";
 
 interface ScreenProps {
@@ -7,15 +11,19 @@ interface ScreenProps {
 }
 
 /**
- * Shared page shell: the app name on top with the page's content beneath it.
+ * Shared page shell: the logo and app name on top with the page's content beneath it.
  */
 const Screen = ({ children, footer }: ScreenProps) => {
-  const { colors } = useTheme();
+  const { colors, isDarkMode } = useTheme();
   const styles = createStyles(colors);
+  const logo = isDarkMode ? CelestialMelodyIconDark : CelestialMelodyIconLight;
 
   return (
     <div style={styles.screen}>
-      <header style={styles.header}>Celestial Melody</header>
+      <header style={styles.header}>
+        <img src={logo} alt="" width={28} height={28} />
+        Celestial Melody
+      </header>
       <main style={styles.content}>{children}</main>
       {footer && <footer style={styles.footer}>{footer}</footer>}
     </div>
@@ -32,8 +40,11 @@ const createStyles = (colors: ColorScheme) =>
       color: colors.text,
     },
     header: {
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
       padding: 12,
-      textAlign: "center",
       fontSize: 20,
       fontWeight: 600,
       borderBottom: `2px solid ${colors.border}`,

@@ -82,22 +82,35 @@ const darkColors: ColorScheme = {
 };
 
 const darkModeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+const CHOSEN_DARK_MODE_KEY = "isDarkMode";
 
 interface ThemeContextType {
   isDarkMode: boolean;
+  setIsDarkMode: (isDarkMode: boolean) => void;
   colors: ColorScheme;
 }
 
 /**
- * Supplies the colour scheme that matches the device's light or dark mode.
+ * Supplies the colour scheme for light or dark mode. The phone's own mode is followed until one is chosen
+ * on the settings page.
  */
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
-  const [isDarkMode, setIsDarkMode] = useState(darkModeQuery.matches);
+  const chosenDarkMode = localStorage.getItem(CHOSEN_DARK_MODE_KEY);
+  const [isDarkMode, setDarkMode] = useState(
+    chosenDarkMode === null ? darkModeQuery.matches : chosenDarkMode === "true",
+  );
   const colors = isDarkMode ? darkColors : lightColors;
+
+  const setIsDarkMode = (isDarkMode: boolean) => {
+    localStorage.setItem(CHOSEN_DARK_MODE_KEY, String(isDarkMode));
+    setDarkMode(isDarkMode);
+  };
 
   // The device can change mode while the page is open
   useEffect(() => {
-    const followDevice = () => setIsDarkMode(darkModeQuery.matches);
+    const followDevice = () => {
+      if (localStorage.getItem(CHOSEN_DARK_MODE_KEY) === null) setDarkMode(darkModeQuery.matches);
+    };
 
     darkModeQuery.addEventListener("change", followDevice);
     return () => darkModeQuery.removeEventListener("change", followDevice);
@@ -109,7 +122,9 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
     document.body.style.color = colors.text;
   }, [colors]);
 
-  return <ThemeContext.Provider value={{ isDarkMode, colors }}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={{ isDarkMode, setIsDarkMode, colors }}>{children}</ThemeContext.Provider>
+  );
 };
 
 const ThemeContext = createContext<undefined | ThemeContextType>(undefined);

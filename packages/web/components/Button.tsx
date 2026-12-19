@@ -27,10 +27,10 @@ const createStyles = (colors: ColorScheme) =>
     button: {
       width: "100%",
       padding: "12px 20px",
-      border: `2px solid ${colors.border}`,
+      border: "none",
       borderRadius: 8,
-      backgroundColor: colors.surface,
-      color: colors.text,
+      background: `linear-gradient(${colors.gradients.primary[0]}, ${colors.gradients.primary[1]})`,
+      color: "#FFFFFF",
       fontSize: 16,
       fontWeight: 600,
     },

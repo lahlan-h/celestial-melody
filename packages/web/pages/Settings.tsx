@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 
-import Button from "../components/Button";
+import LandingIcon from "../components/LandingIcon";
 import Screen from "../components/Screen";
+import Group from "../components/Group";
+import Row from "../components/Row";
+import Toggle from "../components/Toggle";
+import Action from "../components/Action";
+
+import SettingsIconDark from "../assets/settings-icon-dark.png";
+import SettingsIconLight from "../assets/settings-icon-light.png";
 
 import useTheme, { type ColorScheme } from "../hooks/useTheme";
 
-import type { SoftwareUpdate } from "@celestial-melody/types";
+import type { DeviceDetails, SoftwareUpdate } from "@celestial-melody/types";
 
 type SoftwareUpdateStatus = "checking" | "unknown" | "up-to-date" | "available" | "installing";
 
@@ -16,6 +23,17 @@ const SOFTWARE_UPDATE_NOTES: Record<SoftwareUpdateStatus, string> = {
   "up-to-date": "The display is up to date.",
   available: "A new version is ready to install.",
   installing: "Installing. The display restarts by itself once the new version has downloaded.",
+};
+
+/**
+ * Asks the Pi what the settings page shows about it
+ */
+const fetchDeviceDetails = async (): Promise<DeviceDetails> => {
+  const response = await fetch("/api/device-details");
+
+  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+
+  return response.json();
 };
 
 /**
@@ -42,11 +60,11 @@ const onSoftwareUpdate = async (setSoftwareUpdateStatus: (status: SoftwareUpdate
 };
 
 /**
- * Has the Pi forget its Spotify login and home Wi-Fi, once the user has confirmed
+ * Has the Pi forget its Spotify login, settings PIN and home Wi-Fi, once the user has confirmed
  */
-const onFactoryReset = async (setIsFactoryReset: (isFactoryReset: boolean) => void) => {
+const onDeviceReset = async (setIsDeviceReset: (isDeviceReset: boolean) => void) => {
   const isConfirmed = window.confirm(
-    "Forget the Spotify login and home Wi-Fi? The display will need setting up again.",
+    "Forget your home Wi-Fi, Spotify and PIN? The display will need setting up again.",
   );
   if (!isConfirmed) return;
 
@@ -54,52 +72,71 @@ const onFactoryReset = async (setIsFactoryReset: (isFactoryReset: boolean) => vo
 
   if (!response.ok) throw new Error(`Request failed: ${response.status}`);
 
-  setIsFactoryReset(true);
+  setIsDeviceReset(true);
 };
 
+/**
+ * Shows what the display is linked to. New features for the display get their controls here.
+ */
 const Settings = () => {
+  const [deviceDetails, setDeviceDetails] = useState<DeviceDetails | null>(null);
   const [softwareUpdateStatus, setSoftwareUpdateStatus] = useState<SoftwareUpdateStatus>("checking");
-  const [isFactoryReset, setIsFactoryReset] = useState(false);
-  const { colors } = useTheme();
+  const [isDeviceReset, setIsDeviceReset] = useState(false);
+  const { colors, isDarkMode, setIsDarkMode } = useTheme();
   const styles = createStyles(colors);
 
   useEffect(() => {
+    fetchDeviceDetails().then(setDeviceDetails);
+
     fetchSoftwareUpdateStatus()
       .then(setSoftwareUpdateStatus)
       .catch(() => setSoftwareUpdateStatus("unknown"));
   }, []);
 
-  if (isFactoryReset) {
+  if (isDeviceReset) {
     return (
       <Screen>
-        <p>The display has been reset. Follow the QR code on it to set it up again.</p>
+        <h1 style={styles.heading}>The display has been reset</h1>
+        <p style={styles.blurb}>Scan the QR code on it to set it up again.</p>
       </Screen>
     );
   }
 
   return (
-    <Screen
-      footer={
-        <div style={styles.actions}>
-          <Button
-            text="Update"
-            disabled={softwareUpdateStatus !== "available"}
-            action={() => onSoftwareUpdate(setSoftwareUpdateStatus)}
-          />
-          <Button text="Factory reset" action={() => onFactoryReset(setIsFactoryReset)} />
-        </div>
-      }
-    >
-      <p>You're all set. Play something on Spotify and watch the display!</p>
-      <p style={styles.softwareUpdateNote}>{SOFTWARE_UPDATE_NOTES[softwareUpdateStatus]}</p>
+    <Screen>
+      <LandingIcon src={isDarkMode ? SettingsIconDark : SettingsIconLight} alt="A cog" size={125} />
+      <h1 style={styles.heading}>Settings</h1>
+
+      <Group title="Spotify">
+        <Row label="Account" value={deviceDetails?.spotifyAccountName} />
+        <Row label="Status" value="✓ Linked" isGood />
+      </Group>
+
+      <Group title="Device">
+        <Row label="Wi-Fi" value={deviceDetails?.homeWiFiName} />
+        <Row label="Dark mode">
+          <Toggle label="Dark mode" isOn={isDarkMode} setIsOn={setIsDarkMode} />
+        </Row>
+      </Group>
+
+      <Group title="Software" note={SOFTWARE_UPDATE_NOTES[softwareUpdateStatus]}>
+        <Row label="Version" value={deviceDetails ? `v${deviceDetails.softwareVersion}` : undefined} />
+        {softwareUpdateStatus === "available" && (
+          <Action text="Install update" action={() => onSoftwareUpdate(setSoftwareUpdateStatus)} />
+        )}
+      </Group>
+
+      <Group note="Forgets your home Wi-Fi, Spotify and PIN, and starts setup again.">
+        <Action text="Reset device" isDestructive action={() => onDeviceReset(setIsDeviceReset)} />
+      </Group>
     </Screen>
   );
 };
 
 const createStyles = (colors: ColorScheme) =>
   ({
-    softwareUpdateNote: { color: colors.textMuted },
-    actions: { display: "flex", flexDirection: "column", gap: 12 },
+    heading: { textAlign: "center" },
+    blurb: { color: colors.textMuted, fontWeight: 450, textAlign: "center" },
   }) satisfies Record<string, CSSProperties>;
 
 export default Settings;

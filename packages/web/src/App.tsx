@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 
 import useTheme from "../hooks/useTheme";
+import EnterPin from "../pages/EnterPin";
+import LinkSpotify from "../pages/LinkSpotify";
 import Settings from "../pages/Settings";
 import Setup from "../pages/Setup";
-import SpotifyLogin from "../pages/SpotifyLogin";
 
 import { FallingLeaves } from "falling-leaves/react";
 
@@ -19,9 +20,13 @@ const App = () => {
       .then(setStatus);
   }, []);
 
-  if (status?.connection !== "connected") return <Setup />;
+  if (status === null) return null;
 
-  return status.isSpotifyLoggedIn ? <Settings /> : <SpotifyLogin />;
+  if (status.connection !== "connected") return <Setup />;
+
+  if (!status.isUnlocked) return <EnterPin />;
+
+  return status.isSpotifyLoggedIn ? <Settings /> : <LinkSpotify />;
 };
 
 export default App;

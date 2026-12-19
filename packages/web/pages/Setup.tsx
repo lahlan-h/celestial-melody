@@ -48,7 +48,7 @@ const Setup = () => {
   const { colors, isDarkMode } = useTheme();
   const styles = createStyles(colors);
 
-  const canSubmit = ssid !== "" && password !== "" && pin !== "";
+  const canSubmit = ssid !== "" && password !== "" && /^\d{4}$/.test(pin);
 
   if (submitted)
     return (

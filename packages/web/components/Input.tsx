@@ -5,26 +5,28 @@ import useTheme, { type ColorScheme } from "../hooks/useTheme";
 
 interface InputProps {
   type: "text" | "pin" | "password";
-  label: string;
+  label?: string;
   value: string;
   setValue: (value: string) => void;
   placeholder: string;
 }
 
 /**
- * One labelled text box, made to sit inside a Group.
+ * One text box, made to sit inside a Group. Without a label it centres what is typed.
  */
 const Input = ({ type, label, value, setValue, placeholder }: InputProps) => {
   const { colors } = useTheme();
-  const styles = createStyles(colors);
+  const styles = createStyles(colors, label === undefined);
   const id = useId();
   const isPin = type === "pin";
 
   return (
     <div style={styles.row}>
-      <label htmlFor={id} style={styles.label}>
-        {label}
-      </label>
+      {label && (
+        <label htmlFor={id} style={styles.label}>
+          {label}
+        </label>
+      )}
       <input
         id={id}
         type={isPin ? "password" : type}
@@ -32,6 +34,7 @@ const Input = ({ type, label, value, setValue, placeholder }: InputProps) => {
         maxLength={isPin ? 4 : undefined}
         value={value}
         placeholder={placeholder}
+        aria-label={label ?? placeholder}
         onChange={(event) => setValue(event.target.value)}
         autoCapitalize="none"
         autoCorrect="off"
@@ -42,7 +45,7 @@ const Input = ({ type, label, value, setValue, placeholder }: InputProps) => {
   );
 };
 
-const createStyles = (colors: ColorScheme) =>
+const createStyles = (colors: ColorScheme, isCentred: boolean) =>
   ({
     row: {
       display: "flex",
@@ -60,6 +63,8 @@ const createStyles = (colors: ColorScheme) =>
       background: "transparent",
       color: colors.text,
       fontSize: 17,
+      textAlign: isCentred ? "center" : "left",
+      letterSpacing: isCentred ? 4 : undefined,
     },
   }) satisfies Record<string, CSSProperties>;
 
