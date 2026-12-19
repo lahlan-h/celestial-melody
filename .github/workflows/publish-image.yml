@@ -1,19 +1,43 @@
-name: publish image
+name: check and publish image
 
 on:
   push:
     branches: [main]
+    tags: ["v*.*.*"]
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-  publish-image:
-    # The Pi runs 64-bit Raspberry Pi OS, so the image is built on an arm64 machine
+  check:
+    # The Pi runs 64-bit Raspberry Pi OS, so everything is checked and built on an arm64 machine
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run check-types
+
+      - run: npm test
+
+  publish-image:
+    # Only a version tag publishes, so the display is never offered a build that wasn't released on purpose
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      # The settings page shows package.json's version, which a tag that disagrees with it would mislabel
+      - name: check the tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
 
       - uses: docker/setup-buildx-action@v4
 
@@ -27,7 +51,10 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/${{ github.repository }}:latest
+          # The Pi follows latest; the versioned tag keeps every release around to go back to
+          tags: |
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
           # Unchanged layers keep their digests between builds, so the Pi only pulls what changed
           cache-from: type=gha
           cache-to: type=gha,mode=max

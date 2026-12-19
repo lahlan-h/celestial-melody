@@ -4,6 +4,10 @@ services:
     restart: unless-stopped
     init: true
     env_file: .env
+    environment:
+      # The Pi drives the real panel and Wi-Fi, whatever a .env copied from a Mac says
+      MATRIX_MIMIC: "false"
+      WIFI_MIMIC: "false"
     # The LED panel is driven through the Pi's GPIO memory
     privileged: true
     # The setup page has to be reachable on both the hotspot's address and the home Wi-Fi's

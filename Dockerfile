@@ -31,6 +31,8 @@ RUN apt-get update \
 
 # node_modules is a layer of its own, so the Pi only downloads it again when a dependency changes
 COPY --from=build /app/node_modules /app/node_modules
+# core reads the released version from the root package.json
+COPY --from=build /app/package.json /app/package.json
 COPY --from=build /app/packages /app/packages
 
 CMD ["node", "--import", "tsx", "src/index.ts"]
