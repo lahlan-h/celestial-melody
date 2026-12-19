@@ -13,6 +13,8 @@ const schema = z.object({
   HOTSPOT_SSID: z.string().min(1).max(32),
   HOTSPOT_PASSWORD: z.string().min(8).max(63), // WPA2 passwords must be 8 to 63 characters
 
+  RECORD_REVOLUTIONS_PER_MINUTE: z.coerce.number().positive(),
+
   PORT: z.coerce.number().int().min(1).max(65535),
 });
 

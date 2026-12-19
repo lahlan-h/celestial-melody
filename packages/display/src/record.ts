@@ -1,12 +1,15 @@
 import { WIDTH, HEIGHT } from "./types";
 import type { Frame } from "./types";
 
-const RECORD_RADIUS = WIDTH / 2;
+const DISPLAY_BORDER_WIDTH = 1;
+const RECORD_RADIUS = WIDTH / 2 - DISPLAY_BORDER_WIDTH;
+const OUTLINE_WIDTH = 1;
 const SPINDLE_HOLE_RADIUS = 2;
+const OUTLINE_COLOR = 0xffffff;
 const OFF = 0x000000;
 
 /**
- * Cuts the album art into a record and turns it clockwise by rotationRadians
+ * Cuts the album art into an outlined record and turns it clockwise by rotationRadians
  */
 export const drawRecord = (albumArt: Frame, rotationRadians: number): Frame => {
   const frame: Frame = new Array(WIDTH * HEIGHT).fill(OFF);
@@ -23,6 +26,11 @@ export const drawRecord = (albumArt: Frame, rotationRadians: number): Frame => {
 
       const isOnRecord = distanceFromCentre < RECORD_RADIUS && distanceFromCentre >= SPINDLE_HOLE_RADIUS;
       if (!isOnRecord) continue;
+
+      if (distanceFromCentre >= RECORD_RADIUS - OUTLINE_WIDTH) {
+        frame[y * WIDTH + x] = OUTLINE_COLOR;
+        continue;
+      }
 
       // Turning each panel pixel backwards finds the album art pixel that has spun round to it
       const albumArtX = Math.floor(fromCentreX * cos + fromCentreY * sin + WIDTH / 2);
