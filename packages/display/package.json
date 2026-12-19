@@ -6,6 +6,7 @@
   "author": "lahlan-h",
   "type": "module",
   "dependencies": {
+    "jpeg-js": "^0.4.4",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {

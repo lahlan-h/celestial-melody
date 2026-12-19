@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>celestial-melody</title>
+  </head>
+  <body>
+    <p id="message">Returning to your display...</p>
+    <script>
+      // Spotify only redirects a login to an HTTPS address, and the display is plain HTTP on the home
+      // network. This page is that HTTPS address: it passes Spotify's reply on to the display.
+
+      // Only home network addresses are accepted, so the page can't be used to send a login anywhere else
+      const HOME_NETWORK_ORIGIN =
+        /^http:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
+
+      const relayToDisplay = () => {
+        const state = new URLSearchParams(location.search).get("state");
+        const { deviceOrigin } = JSON.parse(state);
+
+        if (!HOME_NETWORK_ORIGIN.test(deviceOrigin)) {
+          throw new Error(`Not a home network address: ${deviceOrigin}`);
+        }
+
+        location.replace(`${deviceOrigin}/api/spotify/callback${location.search}`);
+      };
+
+      try {
+        relayToDisplay();
+      } catch (error) {
+        document.getElementById("message").textContent = `Couldn't return to your display. ${error.message}`;
+      }
+    </script>
+  </body>
+</html>

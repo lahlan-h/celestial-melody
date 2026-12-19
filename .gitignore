@@ -11,3 +11,6 @@ CLAUDE.md
 
 # build output
 dist
+
+# device config
+packages/core/data

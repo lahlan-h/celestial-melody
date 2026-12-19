@@ -1,0 +1,37 @@
+services:
+  celestial-melody:
+    image: ghcr.io/lahlan-h/celestial-melody:latest
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    # The LED panel is driven through the Pi's GPIO memory
+    privileged: true
+    # The setup page has to be reachable on both the hotspot's address and the home Wi-Fi's
+    network_mode: host
+    volumes:
+      # nmcli talks to the Pi's NetworkManager over D-Bus
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+      # The device's config outlives the container, so an update doesn't log Spotify out
+      - celestial-melody-data:/app/packages/core/data
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  # Swaps celestial-melody over to the newest published image when the settings page asks for an update
+  watchtower:
+    image: nickfedor/watchtower
+    restart: unless-stopped
+    command: --label-enable --cleanup
+    environment:
+      # Turning on the API also turns off Watchtower's own scheduled updates
+      WATCHTOWER_HTTP_API_ENDPOINTS: check,update
+      WATCHTOWER_HTTP_API_TOKEN: ${WATCHTOWER_HTTP_API_TOKEN:?}
+    ports:
+      # The API is only published on the Pi itself, where celestial-melody reaches it through the host network
+      - 127.0.0.1:8080:8080
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # The image is private, so Watchtower pulls with the Pi's `docker login ghcr.io` credentials
+      - ${HOME}/.docker/config.json:/config.json:ro
+
+volumes:
+  celestial-melody-data:

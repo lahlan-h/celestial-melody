@@ -7,5 +7,6 @@ export type Frame = number[];
 
 export interface Display {
   show(frame: Frame): void;
+  getFrame(): Frame;
   setBrightness(percent: number): void;
 }

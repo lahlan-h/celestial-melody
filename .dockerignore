@@ -1,0 +1,14 @@
+.git
+.claude
+
+# node
+**/node_modules
+
+# secrets
+**/.env*
+
+# build output
+**/dist
+
+# device config
+packages/core/data

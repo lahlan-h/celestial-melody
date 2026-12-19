@@ -88,6 +88,19 @@ export async function isHomeNetworkConfigured(): Promise<boolean> {
 }
 
 /**
+ * Returns the Pi's IP address on the home Wi-Fi
+ */
+export async function getHomeNetworkIpAddress(): Promise<string> {
+  const { stdout } = await run("nmcli", ["-g", "IP4.ADDRESS", "device", "show", WIFI_INTERFACE]);
+
+  // nmcli prints the address with its prefix length, e.g. 192.168.1.50/24
+  const [ipAddress] = stdout.trim().split("/");
+  if (!ipAddress) throw new Error(`${WIFI_INTERFACE} has no IP address`);
+
+  return ipAddress;
+}
+
+/**
  * Removes a home Wi-Fi profile
  */
 export async function removeHomeNetwork(): Promise<void> {

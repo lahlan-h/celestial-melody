@@ -20,6 +20,10 @@ class Matrix implements Display {
     this.redraw();
   }
 
+  getFrame(): Frame {
+    return this.frame;
+  }
+
   private view() {
     return <App frame={this.frame} brightness={this.brightness} />;
   }
