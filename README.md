@@ -51,7 +51,5 @@ On a Pi with 64-bit Raspberry Pi OS:
 3. Add `isolcpus=3` to the end of the line in `/boot/firmware/cmdline.txt`, which keeps a core free for
    refreshing the panel, then reboot.
 4. Copy `compose.yaml` to the Pi, and `packages/core/.env.example` beside it as `.env`.
-5. Fill in `.env`, with `MATRIX_MIMIC=false`, `WIFI_MIMIC=false` and a long random
-   `WATCHTOWER_HTTP_API_TOKEN`.
-6. `docker login ghcr.io` with a token that has `read:packages` (the image is private).
-7. `docker compose up -d`
+5. Fill in `.env`, with `MATRIX_MIMIC=false` and `WIFI_MIMIC=false`.
+6. `docker compose up -d`

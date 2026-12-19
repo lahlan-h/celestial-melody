@@ -24,14 +24,13 @@ services:
     environment:
       # Turning on the API also turns off Watchtower's own scheduled updates
       WATCHTOWER_HTTP_API_ENDPOINTS: check,update
-      WATCHTOWER_HTTP_API_TOKEN: ${WATCHTOWER_HTTP_API_TOKEN:?}
+      # Watchtower needs a token to turn the API on. It isn't secret, as only the Pi itself can reach the API
+      WATCHTOWER_HTTP_API_TOKEN: celestial-melody
     ports:
       # The API is only published on the Pi itself, where celestial-melody reaches it through the host network
       - 127.0.0.1:8080:8080
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      # The image is private, so Watchtower pulls with the Pi's `docker login ghcr.io` credentials
-      - ${HOME}/.docker/config.json:/config.json:ro
 
 volumes:
   celestial-melody-data:

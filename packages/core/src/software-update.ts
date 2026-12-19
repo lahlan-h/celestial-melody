@@ -1,9 +1,9 @@
-import { env } from "./env";
-
 import { z } from "zod";
 
 // Watchtower runs beside this container and publishes its API on the Pi's own address (see compose.yaml)
 const WATCHTOWER_URL = "http://127.0.0.1:8080";
+// Matches the token in compose.yaml
+const WATCHTOWER_HTTP_API_TOKEN = "celestial-melody";
 
 const checkResponseSchema = z.object({
   containers: z.array(z.object({ update_available: z.boolean(), error: z.string().optional() })),
@@ -12,7 +12,7 @@ const checkResponseSchema = z.object({
 async function requestWatchtower(path: string): Promise<Response> {
   const response = await fetch(`${WATCHTOWER_URL}${path}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${env.WATCHTOWER_HTTP_API_TOKEN}` },
+    headers: { Authorization: `Bearer ${WATCHTOWER_HTTP_API_TOKEN}` },
   });
 
   if (!response.ok) throw new Error(`Watchtower request failed: ${response.status}`);
