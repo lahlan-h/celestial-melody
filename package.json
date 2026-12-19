@@ -1,6 +1,7 @@
 {
   "name": "celestial-melody",
   "private": true,
+  "version": "0.1.0",
   "description": "A wall-mounted LED matrix displaying spinning records in real time, synced with whatever you're listening to on Spotify.",
   "repository": {
     "type": "git",
@@ -11,6 +12,10 @@
   "workspaces": [
     "packages/*"
   ],
+  "scripts": {
+    "check-types": "turbo check-types",
+    "test": "turbo test && python3 -m unittest discover pi"
+  },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "tsx": "^4.23.15",

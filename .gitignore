@@ -11,6 +11,8 @@ CLAUDE.md
 
 # build output
 dist
+.turbo
+__pycache__
 
 # device config
 packages/core/data

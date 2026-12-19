@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build"
+    "build": "tsc && vite build",
+    "check-types": "tsc"
   },
   "dependencies": {
     "falling-leaves": "^0.1.0",
