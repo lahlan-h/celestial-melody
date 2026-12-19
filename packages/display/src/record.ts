@@ -9,7 +9,7 @@ const OUTLINE_COLOR = 0xffffff;
 const OFF = 0x000000;
 
 /**
- * Cuts the album art into an outlined record and turns it clockwise by rotationRadians
+ * Cuts album art into a record with an outlined edge and spindle hole, turned clockwise by rotationRadians
  */
 export const drawRecord = (albumArt: Frame, rotationRadians: number): Frame => {
   const frame: Frame = new Array(WIDTH * HEIGHT).fill(OFF);
@@ -27,7 +27,11 @@ export const drawRecord = (albumArt: Frame, rotationRadians: number): Frame => {
       const isOnRecord = distanceFromCentre < RECORD_RADIUS && distanceFromCentre >= SPINDLE_HOLE_RADIUS;
       if (!isOnRecord) continue;
 
-      if (distanceFromCentre >= RECORD_RADIUS - OUTLINE_WIDTH) {
+      const isOnOutline =
+        distanceFromCentre >= RECORD_RADIUS - OUTLINE_WIDTH ||
+        distanceFromCentre < SPINDLE_HOLE_RADIUS + OUTLINE_WIDTH;
+
+      if (isOnOutline) {
         frame[y * WIDTH + x] = OUTLINE_COLOR;
         continue;
       }
