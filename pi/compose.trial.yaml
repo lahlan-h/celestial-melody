@@ -1,0 +1,6 @@
+# Laid over compose.yaml by pi/try.sh, so the released image runs a checkout's code in place of its own
+services:
+  celestial-melody:
+    volumes:
+      - ./trial/packages:/app/packages
+      - ./trial/package.json:/app/package.json
