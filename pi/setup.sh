@@ -7,6 +7,7 @@ set -euo pipefail
 DEVICE_DIRECTORY="$(cd "$(dirname "$0")/.." && pwd)"
 DEVICE_USER="${SUDO_USER:?Run this with sudo}"
 BOOT_COMMAND_LINE=/boot/firmware/cmdline.txt
+BOOT_CONFIG=/boot/firmware/config.txt
 
 for required_file in compose.yaml .env; do
   if [[ ! -f "$DEVICE_DIRECTORY/$required_file" ]]; then
@@ -42,14 +43,31 @@ echo "== Keeping the Wi-Fi awake"
 # display's page. 2 is NetworkManager's value for off, and the file is named to be read after any default
 printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/wifi-powersave-off.conf
 
-echo "== Installing the boot light"
-install -m 755 "$DEVICE_DIRECTORY/pi/boot_light.py" /usr/local/bin/celestial-melody-boot-light
-install -m 644 "$DEVICE_DIRECTORY/pi/celestial-melody-boot-light.service" /etc/systemd/system/
-systemctl enable celestial-melody-boot-light.service
+echo "== Turning off Bluetooth"
+# The display only ever uses the Pi's Wi-Fi. [all] is repeated in case the file ends in another section
+if ! grep -q "^dtoverlay=disable-bt" "$BOOT_CONFIG"; then
+  printf '\n[all]\ndtoverlay=disable-bt\n' >> "$BOOT_CONFIG"
+fi
+systemctl disable --now bluetooth.service
+
+echo "== Turning off cloud-init"
+# cloud-init set the Pi up from the Imager's settings on its first boot. It has nothing left to do, and
+# took 7.6 seconds of every boot after that
+touch /etc/cloud/cloud-init.disabled
+
+echo "== Installing the boot dot"
+# A Pi set up before v0.2.0 has the boot light that the dot replaced
+if [[ -f /etc/systemd/system/celestial-melody-boot-light.service ]]; then
+  systemctl disable celestial-melody-boot-light.service
+  rm /etc/systemd/system/celestial-melody-boot-light.service /usr/local/bin/celestial-melody-boot-light
+fi
+install -m 755 "$DEVICE_DIRECTORY/pi/boot_dot.py" /usr/local/bin/celestial-melody-boot-dot
+install -m 644 "$DEVICE_DIRECTORY/pi/celestial-melody-boot-dot.service" /etc/systemd/system/
+systemctl enable celestial-melody-boot-dot.service
 
 echo "== Starting celestial-melody"
 cd "$DEVICE_DIRECTORY"
 docker compose pull
 docker compose up -d
 
-echo "== Done. Reboot with 'sudo reboot' to finish: the boot light and the free CPU core start with the Pi."
+echo "== Done. Reboot with 'sudo reboot' to finish: the boot dot and the free CPU core start with the Pi."

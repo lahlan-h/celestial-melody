@@ -7,10 +7,10 @@ import { getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { deleteConfig } from "./config";
-import { onJoinFailed } from "./index";
+import { onJoinFailed, startSoftwareUpdate } from "./index";
 import { isUnlocked, savePin, unlock } from "./pin";
 import { spotify } from "./spotify";
-import { SOFTWARE_VERSION, isSoftwareUpdateAvailable, installSoftwareUpdate } from "./software-update";
+import { SOFTWARE_VERSION, softwareUpdater } from "./software-update";
 
 const { isConnected, joinNetwork, stopHotspot, removeHomeNetworks, getHomeNetworkName } = env.WIFI_MIMIC
   ? await import("./wifi-mimic")
@@ -102,10 +102,18 @@ app.get("/api/spotify/login", requireUnlock, (c) => {
 app.get("/api/spotify/callback", async (c) => {
   const { code, state, error } = c.req.query();
 
-  if (error) return c.text(`Spotify login failed: ${error}`, 400);
+  try {
+    // Spotify sends an error in place of a code when the user turns the login down
+    if (error) throw new Error(`Spotify login failed: ${error}`);
 
-  // Only a login that an unlocked phone started has a state that completeLogin() accepts
-  await spotify.completeLogin(code, state);
+    // Only a login that an unlocked phone started has a state that completeLogin() accepts
+    await spotify.completeLogin(code, state);
+  } catch (loginError) {
+    console.error(loginError);
+    // The link page says the login didn't work and offers it again
+    return c.redirect("/?spotify-login=failed");
+  }
+
   return c.redirect("/");
 });
 
@@ -122,18 +130,26 @@ app.get("/api/device-details", requireUnlock, async (c) => {
 });
 
 /**
- * Returns whether a newer version of celestial-melody is ready to install
+ * Returns whether a newer version of celestial-melody is ready to install, and how installing one is going
  */
 app.get("/api/software-update", requireUnlock, async (c) => {
-  const softwareUpdate: SoftwareUpdate = { isAvailable: await isSoftwareUpdateAvailable() };
+  const installState = softwareUpdater.getInstallState();
+
+  const softwareUpdate: SoftwareUpdate = {
+    // The update being installed is the one that was available, and Watchtower is busy downloading it
+    isAvailable: installState === "installing" || (await softwareUpdater.isUpdateAvailable()),
+    installState,
+  };
   return c.json(softwareUpdate);
 });
 
 /**
- * Installs the newest version of celestial-melody, which restarts the display
+ * Starts installing the newest version of celestial-melody, which ends by restarting the display
  */
-app.post("/api/software-update", requireUnlock, async (c) => {
-  await installSoftwareUpdate();
+app.post("/api/software-update", requireUnlock, (c) => {
+  // A second tap of the button asks for the install that is already under way
+  if (softwareUpdater.getInstallState() !== "installing") startSoftwareUpdate();
+
   return c.json({ ok: true });
 });
 

@@ -1,1 +1,7 @@
-export type { Connectivity, Status, DeviceDetails, SoftwareUpdate } from "./api";
+export type {
+  Connectivity,
+  Status,
+  DeviceDetails,
+  SoftwareUpdate,
+  SoftwareUpdateInstallState,
+} from "./api";

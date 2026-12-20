@@ -10,6 +10,8 @@ const CONFIG_PATH = `${CONFIG_DIRECTORY}/config.json`;
 const schema = z.object({
   spotifyRefreshToken: z.string().min(1).optional(),
   settingsPinHash: z.string().min(1).optional(),
+  // Saved while a software update installs, so the display knows on its way back up how the update went
+  softwareVersionBeforeUpdate: z.string().min(1).optional(),
 });
 
 export type Config = z.infer<typeof schema>;

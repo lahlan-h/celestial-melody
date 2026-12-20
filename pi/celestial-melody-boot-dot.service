@@ -1,0 +1,15 @@
+[Unit]
+Description=Blinks a dot in the corner of the LED panel while celestial-melody starts
+# Without the default dependencies this runs in the first seconds of boot, rather than after the network
+DefaultDependencies=no
+
+[Service]
+ExecStart=/usr/local/bin/celestial-melody-boot-dot
+# The Pi's fourth core is kept free for refreshing the panel (isolcpus=3 in setup.sh). Until the app starts
+# this is what refreshes it, and on a core it shares with the rest of the boot the dot would flicker
+CPUAffinity=3
+# Stops systemd starting it again later in the boot, once the app has the panel and this has exited
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target
