@@ -13,15 +13,14 @@ const checkResponseSchema = z.object({
   containers: z.array(z.object({ update_available: z.boolean(), error: z.string().optional() })),
 });
 
+// How Watchtower answers a request to update while an update is already running
+const UPDATE_ALREADY_RUNNING_STATUS = 429;
+
 async function requestWatchtower(path: string): Promise<Response> {
-  const response = await fetch(`${WATCHTOWER_URL}${path}`, {
+  return fetch(`${WATCHTOWER_URL}${path}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${WATCHTOWER_HTTP_API_TOKEN}` },
   });
-
-  if (!response.ok) throw new Error(`Watchtower request failed: ${response.status}`);
-
-  return response;
 }
 
 /**
@@ -29,6 +28,8 @@ async function requestWatchtower(path: string): Promise<Response> {
  */
 export async function isSoftwareUpdateAvailable(): Promise<boolean> {
   const response = await requestWatchtower("/v1/check");
+  if (!response.ok) throw new Error(`Watchtower couldn't check for an update: ${response.status}`);
+
   const { containers } = checkResponseSchema.parse(await response.json());
 
   const failedCheck = containers.find((container) => container.error);
@@ -42,5 +43,11 @@ export async function isSoftwareUpdateAvailable(): Promise<boolean> {
  */
 export async function installSoftwareUpdate(): Promise<void> {
   // Watchtower stops this container to update it, so it is asked to reply first and update afterwards
-  await requestWatchtower("/v1/update?async=true");
+  const response = await requestWatchtower("/v1/update?async=true");
+
+  // The new version takes minutes to download, and tapping the button again in that time asks for an update
+  // that is already under way
+  if (response.status === UPDATE_ALREADY_RUNNING_STATUS) return;
+
+  if (!response.ok) throw new Error(`Watchtower couldn't start the update: ${response.status}`);
 }
