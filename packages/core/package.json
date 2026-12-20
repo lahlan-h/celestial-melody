@@ -7,7 +7,6 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/index.ts",
-    "dev:api": "tsx src/dev.ts",
     "check-types": "tsc",
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
