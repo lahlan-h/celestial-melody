@@ -15,14 +15,22 @@ import useTheme, { type ColorScheme } from "../hooks/useTheme";
 
 import type { DeviceDetails, SoftwareUpdate } from "@celestial-melody/types";
 
-type SoftwareUpdateStatus = "checking" | "unknown" | "up-to-date" | "available" | "installing";
+type SoftwareUpdateStatus =
+  | "checking"
+  | "unknown"
+  | "up-to-date"
+  | "available"
+  | "installing"
+  | "install-failed";
 
 const SOFTWARE_UPDATE_NOTES: Record<SoftwareUpdateStatus, string> = {
   checking: "Checking for an update...",
   unknown: "Couldn't check for an update.",
   "up-to-date": "The display is up to date.",
   available: "A new version is ready to install.",
-  installing: "Installing. The display restarts by itself once the new version has downloaded.",
+  installing:
+    "Installing. The new version takes a few minutes to download, then the display restarts by itself.",
+  "install-failed": "Couldn't start the update. Try again in a minute.",
 };
 
 /**
@@ -49,14 +57,15 @@ const fetchSoftwareUpdateStatus = async (): Promise<SoftwareUpdateStatus> => {
 };
 
 /**
- * Has the Pi install the new version, then marks it as installing
+ * Has the Pi install the new version, and says so if the Pi couldn't start
  */
 const onSoftwareUpdate = async (setSoftwareUpdateStatus: (status: SoftwareUpdateStatus) => void) => {
-  const response = await fetch("/api/software-update", { method: "POST" });
-
-  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
-
+  // Nothing on the display changes while the new version downloads, so the tap is answered here straight away
   setSoftwareUpdateStatus("installing");
+
+  const response = await fetch("/api/software-update", { method: "POST" }).catch(() => null);
+
+  if (!response?.ok) setSoftwareUpdateStatus("install-failed");
 };
 
 /**
@@ -121,7 +130,7 @@ const Settings = () => {
 
       <Group title="Software" note={SOFTWARE_UPDATE_NOTES[softwareUpdateStatus]}>
         <Row label="Version" value={deviceDetails ? `v${deviceDetails.softwareVersion}` : undefined} />
-        {softwareUpdateStatus === "available" && (
+        {(softwareUpdateStatus === "available" || softwareUpdateStatus === "install-failed") && (
           <Action text="Install update" action={() => onSoftwareUpdate(setSoftwareUpdateStatus)} />
         )}
       </Group>
