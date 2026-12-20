@@ -13,7 +13,7 @@ interface ButtonProps {
  */
 const Button = ({ text, action, disabled = false }: ButtonProps) => {
   const { colors } = useTheme();
-  const styles = createStyles(colors);
+  const styles = createStyles(colors, disabled);
 
   return (
     <button type="button" style={styles.button} disabled={disabled} onClick={action}>
@@ -22,7 +22,7 @@ const Button = ({ text, action, disabled = false }: ButtonProps) => {
   );
 };
 
-const createStyles = (colors: ColorScheme) =>
+const createStyles = (colors: ColorScheme, disabled: boolean) =>
   ({
     button: {
       width: "100%",
@@ -33,6 +33,7 @@ const createStyles = (colors: ColorScheme) =>
       color: "#FFFFFF",
       fontSize: 16,
       fontWeight: 600,
+      opacity: disabled ? 0.5 : 1,
     },
   }) satisfies Record<string, CSSProperties>;
 

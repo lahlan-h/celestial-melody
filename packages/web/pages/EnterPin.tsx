@@ -12,31 +12,37 @@ import LockIconLight from "../assets/lock-icon-light.png";
 
 import useTheme, { type ColorScheme } from "../hooks/useTheme";
 
-type PinRejection = "wrong-pin" | "locked-out";
+type PinRejection = "wrong-pin" | "locked-out" | "no-answer";
 
 const PIN_REJECTION_NOTES: Record<PinRejection, string> = {
   "wrong-pin": "That PIN isn't right. Try again.",
   "locked-out": "Too many wrong PINs. Wait a minute, then try again.",
+  "no-answer": "Couldn't check your PIN with the display. Try again.",
 };
 
 interface PinSubmission {
   pin: string;
   setPinRejection: (pinRejection: PinRejection) => void;
+  setIsUnlocking: (isUnlocking: boolean) => void;
 }
 
 /**
  * Sends the PIN to the Pi, then opens what it was guarding or says why it was turned down
  */
-const onPinSubmit = async ({ pin, setPinRejection }: PinSubmission) => {
+const onPinSubmit = async ({ pin, setPinRejection, setIsUnlocking }: PinSubmission) => {
+  setIsUnlocking(true);
+
   const response = await fetch("/api/unlock", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ pin }),
-  });
+  }).catch(() => null);
 
-  if (response.status === 401) return setPinRejection("wrong-pin");
-  if (response.status === 429) return setPinRejection("locked-out");
-  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+  setIsUnlocking(false);
+
+  if (response?.status === 401) return setPinRejection("wrong-pin");
+  if (response?.status === 429) return setPinRejection("locked-out");
+  if (!response?.ok) return setPinRejection("no-answer");
 
   // The Pi now remembers this phone, so loading the page again goes past the PIN
   window.location.reload();
@@ -48,6 +54,7 @@ const onPinSubmit = async ({ pin, setPinRejection }: PinSubmission) => {
 const EnterPin = () => {
   const [pin, setPin] = useState("");
   const [pinRejection, setPinRejection] = useState<PinRejection | null>(null);
+  const [isUnlocking, setIsUnlocking] = useState(false);
   const { colors, isDarkMode } = useTheme();
   const styles = createStyles(colors);
 
@@ -55,9 +62,9 @@ const EnterPin = () => {
     <Screen
       footer={
         <Button
-          text="Unlock"
-          disabled={pin.length !== 4}
-          action={() => onPinSubmit({ pin, setPinRejection })}
+          text={isUnlocking ? "Unlocking..." : "Unlock"}
+          disabled={pin.length !== 4 || isUnlocking}
+          action={() => onPinSubmit({ pin, setPinRejection, setIsUnlocking })}
         />
       }
     >

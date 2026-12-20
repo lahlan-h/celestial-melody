@@ -15,33 +15,35 @@ import QRCodeIconLight from "../assets/qr-code-icon-light.png";
 
 import useTheme, { type ColorScheme } from "../hooks/useTheme";
 
+type SubmissionState = "not-sent" | "sending" | "sent" | "failed";
+
 interface WiFiSubmission {
   ssid: string;
   password: string;
   pin: string;
-  setSubmitted: (submitted: boolean) => void;
+  setSubmissionState: (submissionState: SubmissionState) => void;
 }
 
 /**
- * Sends the home Wi-Fi details to the Pi, then marks the form as submitted
+ * Sends the home Wi-Fi details to the Pi, and says whether they got there
  */
-const onWiFiSubmit = async ({ ssid, password, pin, setSubmitted }: WiFiSubmission) => {
+const onWiFiSubmit = async ({ ssid, password, pin, setSubmissionState }: WiFiSubmission) => {
+  setSubmissionState("sending");
+
   const response = await fetch("/api/connect", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ssid, password, pin }),
-  });
+  }).catch(() => null);
 
-  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
-
-  setSubmitted(true);
+  setSubmissionState(response?.ok ? "sent" : "failed");
 };
 
 /**
  * Collects the home Wi-Fi details and a settings PIN, then points the user at the display.
  */
 const Setup = () => {
-  const [submitted, setSubmitted] = useState(false);
+  const [submissionState, setSubmissionState] = useState<SubmissionState>("not-sent");
   const [ssid, setSsid] = useState("");
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
@@ -50,7 +52,7 @@ const Setup = () => {
 
   const canSubmit = ssid !== "" && password !== "" && /^\d{4}$/.test(pin);
 
-  if (submitted)
+  if (submissionState === "sent")
     return (
       <Screen>
         <LandingIcon src={isDarkMode ? QRCodeIconDark : QRCodeIconLight} alt="QR code" size={125} />
@@ -73,9 +75,9 @@ const Setup = () => {
     <Screen
       footer={
         <Button
-          text="Connect"
-          disabled={!canSubmit}
-          action={() => onWiFiSubmit({ ssid, password, pin, setSubmitted })}
+          text={submissionState === "sending" ? "Connecting..." : "Connect"}
+          disabled={!canSubmit || submissionState === "sending"}
+          action={() => onWiFiSubmit({ ssid, password, pin, setSubmissionState })}
         />
       }
     >
@@ -101,6 +103,13 @@ const Setup = () => {
       <Group title="Settings Pin" note="You'll use this pin to open settings later">
         <Input type="pin" label="Pin" value={pin} setValue={setPin} placeholder="4 digits" />
       </Group>
+
+      {submissionState === "failed" && (
+        <p style={styles.rejection}>
+          Couldn't send your details to the display. Check your phone is still on the setup hotspot, then
+          try again.
+        </p>
+      )}
     </Screen>
   );
 };
@@ -109,6 +118,7 @@ const createStyles = (colors: ColorScheme) =>
   ({
     heading: { textAlign: "center" },
     blurb: { color: colors.textMuted, fontWeight: 450, textAlign: "center" },
+    rejection: { color: colors.danger, textAlign: "center" },
   }) satisfies Record<string, CSSProperties>;
 
 export default Setup;

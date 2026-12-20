@@ -11,6 +11,9 @@ import SpotifyIconLight from "../assets/spotify-icon-light.png";
 
 import useTheme, { type ColorScheme } from "../hooks/useTheme";
 
+// Where the Pi sends the phone back to when a login at Spotify didn't work out (see /api/spotify/callback)
+const isLoginFailed = new URLSearchParams(window.location.search).get("spotify-login") === "failed";
+
 /**
  * Sends the user to Spotify to let the display see what they're listening to.
  */
@@ -32,6 +35,8 @@ const LinkSpotify = () => {
         <Row label="Wi-Fi" value="✓ Connected" isGood />
         <Row label="Spotify" value="Not linked" />
       </Group>
+
+      {isLoginFailed && <p style={styles.rejection}>Spotify wasn't linked. Try again.</p>}
     </Screen>
   );
 };
@@ -40,6 +45,7 @@ const createStyles = (colors: ColorScheme) =>
   ({
     heading: { textAlign: "center" },
     blurb: { color: colors.textMuted, fontWeight: 450, textAlign: "center" },
+    rejection: { color: colors.danger, textAlign: "center" },
   }) satisfies Record<string, CSSProperties>;
 
 export default LinkSpotify;
