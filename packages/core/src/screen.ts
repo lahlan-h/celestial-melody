@@ -10,6 +10,8 @@ const FRAMES_PER_SECOND = 30;
 export class Screen {
   private readonly display: Display;
   private scene: Scene | undefined;
+  // Times here are read from performance.now(), which only ever counts up. The Pi has no battery clock, so
+  // its date jumps forward when it gets the time from the internet, and an animation timed by it would skip
   private sceneShownAt = 0;
   // In the order they were shown, so the last is the newest
   private readonly statusesShownAt = new Map<StatusName, number>();
@@ -25,7 +27,7 @@ export class Screen {
    */
   show(scene: Scene): void {
     this.scene = scene;
-    this.sceneShownAt = Date.now();
+    this.sceneShownAt = performance.now();
   }
 
   /**
@@ -33,7 +35,7 @@ export class Screen {
    */
   showStatus(statusName: StatusName): void {
     this.statusesShownAt.delete(statusName);
-    this.statusesShownAt.set(statusName, Date.now());
+    this.statusesShownAt.set(statusName, performance.now());
   }
 
   hideStatus(statusName: StatusName): void {
@@ -63,7 +65,7 @@ export class Screen {
   private drawNextFrame(): void {
     if (!this.scene) return;
 
-    const now = Date.now();
+    const now = performance.now();
     let frame = this.scene.drawFrame(now - this.sceneShownAt);
 
     const newestStatus = [...this.statusesShownAt].at(-1);

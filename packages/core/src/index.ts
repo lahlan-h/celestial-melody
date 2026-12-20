@@ -133,16 +133,15 @@ async function spinRecord(): Promise<void> {
   let albumArt: Frame | undefined;
   let isSpinning = false;
   let rotationRadians = 0;
-  let lastDrawnAt = Date.now();
+  let lastDrawnAtElapsedMs = 0;
   let failedPlaybackChecksInARow = 0;
 
   screen.show({
     drawFrame(elapsedMs) {
       // Turned by the time that has passed rather than by a set amount a frame, so a late frame shows the
       // record where it should be by then instead of slowing it down
-      const now = Date.now();
-      if (isSpinning) rotationRadians += RECORD_RADIANS_PER_MS * (now - lastDrawnAt);
-      lastDrawnAt = now;
+      if (isSpinning) rotationRadians += RECORD_RADIANS_PER_MS * (elapsedMs - lastDrawnAtElapsedMs);
+      lastDrawnAtElapsedMs = elapsedMs;
 
       return albumArt ? drawRecord(albumArt, rotationRadians) : animations.resting.drawFrame(elapsedMs);
     },
@@ -204,10 +203,11 @@ async function main(): Promise<void> {
 
   const isHomeWiFiConfigured = await isHomeNetworkConfigured();
 
-  // Give NetworkManager time to auto-join saved home Wi-Fi
+  // Give NetworkManager time to auto-join saved home Wi-Fi. Timed with performance.now() as the Pi's date
+  // can jump forward by hours while this waits, which would end the wait at once
   if (isHomeWiFiConfigured) {
-    const deadline: number = Date.now() + CONNECT_TIMEOUT_MS;
-    while (!(await isConnected()) && Date.now() < deadline) await sleep(CONNECT_INTERVAL_MS);
+    const deadline: number = performance.now() + CONNECT_TIMEOUT_MS;
+    while (!(await isConnected()) && performance.now() < deadline) await sleep(CONNECT_INTERVAL_MS);
   }
 
   await startupAnimationIsOver;
