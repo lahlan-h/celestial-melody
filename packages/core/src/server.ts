@@ -58,7 +58,7 @@ app.post("/api/connect", async (c) => {
 
   const { ssid, password, pin } = connectRequestSchema.parse(await c.req.json());
 
-  savePin(pin);
+  await savePin(pin);
 
   // Joining drops the hotspot this request arrived on, so reply first and join a moment later.
   setTimeout(async () => {
@@ -78,7 +78,7 @@ app.post("/api/connect", async (c) => {
  */
 app.post("/api/unlock", async (c) => {
   const { pin } = unlockRequestSchema.parse(await c.req.json());
-  const attempt = unlock(pin);
+  const attempt = await unlock(pin);
 
   if (attempt.outcome === "locked-out") return c.json({ error: "Too many wrong PINs" }, 429);
   if (attempt.outcome === "wrong-pin") return c.json({ error: "Wrong PIN" }, 401);

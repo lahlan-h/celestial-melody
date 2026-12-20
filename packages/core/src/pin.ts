@@ -1,4 +1,5 @@
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { readConfig, updateConfig } from "./config";
 
 const HASH_BYTES = 32;
@@ -15,17 +16,21 @@ export type UnlockAttempt =
 
 // Sessions are forgotten when the display restarts, which only means entering the PIN again
 const unlockedSessionTokens = new Set<string>();
-let wrongPinCount = 0;
+let pinsTriedSinceLastUnlock = 0;
 let lockedOutUntil = 0;
 
-const hashPin = (pin: string, salt: Buffer) => scryptSync(pin, salt, HASH_BYTES);
+// Hashing takes about 200 ms on the Pi. Done on the main thread it froze the picture for that long
+const scryptOffTheMainThread = promisify<string, Buffer, number, Buffer>(scrypt);
+
+const hashPin = (pin: string, salt: Buffer) => scryptOffTheMainThread(pin, salt, HASH_BYTES);
 
 /**
  * Saves the settings PIN chosen during setup, as a hash so the PIN itself is never on the SD card
  */
-export function savePin(pin: string): void {
+export async function savePin(pin: string): Promise<void> {
   const salt = randomBytes(SALT_BYTES);
-  updateConfig({ settingsPinHash: `${salt.toString("hex")}:${hashPin(pin, salt).toString("hex")}` });
+  const hash = await hashPin(pin, salt);
+  updateConfig({ settingsPinHash: `${salt.toString("hex")}:${hash.toString("hex")}` });
 
   unlockedSessionTokens.clear();
 }
@@ -33,7 +38,7 @@ export function savePin(pin: string): void {
 /**
  * Checks a PIN typed into the settings page, and starts a session for the phone that got it right
  */
-export function unlock(pin: string): UnlockAttempt {
+export async function unlock(pin: string): Promise<UnlockAttempt> {
   if (Date.now() < lockedOutUntil) return { outcome: "locked-out" };
 
   const { settingsPinHash } = readConfig();
@@ -41,18 +46,20 @@ export function unlock(pin: string): UnlockAttempt {
 
   const [salt, savedHash] = settingsPinHash.split(":").map((hex) => Buffer.from(hex, "hex"));
 
-  if (!timingSafeEqual(hashPin(pin, salt), savedHash)) {
-    wrongPinCount++;
+  // Counted before the PIN is checked rather than after. The check takes a moment, and guesses sent together
+  // would otherwise all be let in before any of them had been counted
+  pinsTriedSinceLastUnlock++;
 
-    if (wrongPinCount === WRONG_PINS_BEFORE_LOCKOUT) {
-      wrongPinCount = 0;
-      lockedOutUntil = Date.now() + LOCKOUT_MS;
-    }
-
-    return { outcome: "wrong-pin" };
+  if (pinsTriedSinceLastUnlock === WRONG_PINS_BEFORE_LOCKOUT) {
+    pinsTriedSinceLastUnlock = 0;
+    lockedOutUntil = Date.now() + LOCKOUT_MS;
   }
 
-  wrongPinCount = 0;
+  const isRightPin = timingSafeEqual(await hashPin(pin, salt), savedHash);
+  if (!isRightPin) return { outcome: "wrong-pin" };
+
+  pinsTriedSinceLastUnlock = 0;
+  lockedOutUntil = 0;
 
   const sessionToken = randomUUID();
   unlockedSessionTokens.add(sessionToken);
