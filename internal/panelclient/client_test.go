@@ -472,6 +472,20 @@ func TestThePanelIsTurnedOffAndFramesResumeAfterwards(t *testing.T) {
 	expectNoMessage(t, panel)
 }
 
+func TestAnAppThatStartsWhileThePanelIsOffWakesIt(t *testing.T) {
+	panel := startFakePanel(t)
+	renderer := newNumberedRenderer()
+	client := runClient(t, panel.SocketPath(), renderer.render)
+	client.next(t, Connected)
+
+	// All that a panel which was switched off by an earlier app ever sends
+	if err := panel.SendStats(Stats{State: StateOffByRequest}); err != nil {
+		t.Fatal(err)
+	}
+
+	nextFrame(t, panel)
+}
+
 func TestTheRendererIsAskedAboutOnceAnIntervalWhileThePanelIsOff(t *testing.T) {
 	const interval = 100 * time.Millisecond
 	shortenOffWakeInterval(t, interval)

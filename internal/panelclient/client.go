@@ -146,7 +146,8 @@ type session struct {
 	render     Renderer
 	events     func(Event)
 
-	// off is true from the moment OFF is sent on this connection
+	// off is true from the moment OFF is sent, or the panel says it is off because an app before this
+	// one asked for it
 	off bool
 
 	picture  frame.Frame
@@ -211,7 +212,7 @@ func (s *session) waitForWakeUp() error {
 		return s.waitWhileOff()
 	}
 
-	for ticked := false; !ticked; {
+	for ticked := false; !ticked && !s.off; {
 		message, err := s.receive(true)
 		if err != nil {
 			return err
@@ -263,7 +264,13 @@ func (s *session) handle(message []byte) (tick bool, err error) {
 	case len(message) == tickSize && message[0] == typeTick:
 		return true, nil
 	case len(message) == statsSize && message[0] == typeStats:
-		s.events(Event{Kind: StatsReceived, Stats: decodeStats(message)})
+		stats := decodeStats(message)
+		// Without this an app that was restarted while the panel was off would wait for a TICK from a
+		// panel that is waiting for a frame, and the display would stay dark for good
+		if stats.State == StateOffByRequest {
+			s.off = true
+		}
+		s.events(Event{Kind: StatsReceived, Stats: stats})
 		return false, nil
 	default:
 		return false, fmt.Errorf("the panel sent %s, which is neither a TICK nor a STATS", describe(message))
