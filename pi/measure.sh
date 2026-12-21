@@ -32,7 +32,7 @@ measure() {
 
   section "When each part of startup happened, in seconds since power on"
   local startup_events="celestial-melody-boot|Started docker|Reached target (network|multi-user)"
-  startup_events="$startup_events|wlan0.*(activated|connected)|Startup finished|Synchronized"
+  startup_events="$startup_events|wlan0.*(activated|connected)|Startup finished|Initial clock synchronization"
   journalctl -b -o short-monotonic --no-pager | grep -i -E "$startup_events" | head -25
   echo "booted: $(uptime -s)"
   docker inspect -f '{{.Name}} started={{.State.StartedAt}} restarts={{.RestartCount}}' $(docker ps -q)
@@ -51,7 +51,7 @@ measure() {
   # Anchored to the start of the command line, so it matches Node itself and not Docker's init that
   # started it
   local display_process_id
-  display_process_id="$(pgrep -o -f '^node --import tsx src/index.ts')"
+  display_process_id="$(pgrep -o -f '^node .* src/index.ts$')"
   top -H -b -n 2 -d "$MEASURE_SECONDS" -p "$display_process_id" -w 160 -o %CPU 2>/dev/null \
     | awk '/^top -/ { sample++ } sample == 2' | head -16
   ps -L -o tid,psr,pcpu,comm -p "$display_process_id" | sort -k3 -n -r | head -8
@@ -66,7 +66,8 @@ measure() {
   done
 
   section "How long each frame takes to draw on this Pi, without touching the panel"
-  docker compose exec -T celestial-melody node --import tsx --input-type=module -e '
+  # Started the way the Dockerfile starts the display, so the frames are compiled the way its frames are
+  docker compose exec -T celestial-melody node --no-turbofan --import tsx --input-type=module -e '
     const display = await import("@celestial-melody/display");
     const albumArt = display.createFrame().fill(0x66);
     const FRAMES = 300;
