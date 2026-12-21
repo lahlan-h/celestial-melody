@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Celestial Melody: software</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 17px/1.45 system-ui, sans-serif; max-width: 34rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.3rem; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; }
+  dt { opacity: .7; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  #message { min-height: 1.5em; font-weight: 600; }
+  button { font: inherit; display: block; width: 100%; margin: .6rem 0; padding: .8rem; border-radius: .5rem;
+           border: 1px solid; background: none; color: inherit; }
+  button:disabled { opacity: .4; }
+  #erase { border-color: #c22; color: #c22; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Celestial Melody: software</h1>
+<p>This page comes from the updater and works when the rest of the device does not.</p>
+<dl>
+  <dt>Running</dt><dd id="running">…</dd>
+  <dt>Doing</dt><dd id="phase">…</dd>
+  <dt>Available</dt><dd id="available">…</dd>
+  <dt>Last check</dt><dd id="checked">…</dd>
+  <dt>Last result</dt><dd id="result">…</dd>
+</dl>
+<p id="storage" hidden>The storage is damaged: settings and photos cannot be kept, and no version can be installed
+  until it is erased.</p>
+<p id="message" role="status"></p>
+<button id="check">Check for a new version</button>
+<button id="install">Install</button>
+<button id="revert">Go back to previous version</button>
+<button id="erase" hidden>Erase storage</button>
+<script>
+"use strict";
+const doing = {
+  idle: "Nothing", checking: "Checking the registry", downloading: "Downloading", verifying: "Verifying the download",
+  testing: "Testing the new version", switching: "Switching; everything restarts in a moment",
+  confirming: "Watching the new version for a minute before keeping it",
+};
+const results = { installed: "Installed", rolled_back: "Went back", refused: "Not installed", interrupted: "Interrupted" };
+const buttons = ["check", "install", "revert", "erase"].map((id) => document.getElementById(id));
+let loadedVersion = null;
+
+function show(id, text) { document.getElementById(id).textContent = text; }
+
+function render(status) {
+  if (loadedVersion === null) loadedVersion = status.version;
+  // Another version answers: this page belongs to the one that is gone
+  if (status.version !== loadedVersion) { location.reload(); return; }
+
+  const idle = status.phase === "idle";
+  show("running", status.version + (status.running ? " (" + status.running.slot + ")" : ""));
+  show("phase", doing[status.phase] || status.phase);
+  show("available", status.available ? status.available.version
+    : status.checked_at && !status.error ? "Nothing newer" : "Not known; check first");
+  show("checked", status.checked_at
+    ? new Date(status.checked_at).toLocaleString() + (status.error ? ": " + status.error : "") : "Not since the last restart");
+  const last = status.last_result;
+  show("result", !last ? "None recorded" : (results[last.result] || last.result)
+    + (last.to_version ? " " + last.to_version : "") + (last.from_version ? " (from " + last.from_version + ")" : "")
+    + (last.reason ? ": " + last.reason : "") + (last.at ? " — " + new Date(last.at).toLocaleString() : ""));
+
+  document.getElementById("storage").hidden = status.data_usable;
+  document.getElementById("check").disabled = !idle;
+  document.getElementById("install").disabled = !idle || !status.available || status.pending !== "" || !status.data_usable;
+  document.getElementById("install").textContent = status.available ? "Install " + status.available.version : "Install";
+  document.getElementById("revert").disabled = !idle || status.previous === "" || status.pending !== "";
+  document.getElementById("erase").hidden = status.data_usable;
+  document.getElementById("erase").disabled = false;
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/v1/status", { cache: "no-store" });
+    if (!response.ok) throw new Error(response.status);
+    render(await response.json());
+  } catch (error) {
+    // Expected while a new version starts; the next poll finds whoever answers then
+    show("phase", "Not answering; it is probably restarting. This page keeps trying.");
+    buttons.forEach((button) => { button.disabled = true; });
+  }
+}
+
+async function act(path, question) {
+  if (!confirm(question)) return;
+  show("message", "");
+  try {
+    const response = await fetch(path, {
+      method: "POST", headers: { "X-Celestial": "1", "Content-Type": "application/json" }, body: "{}",
+    });
+    const body = await response.json();
+    if (response.ok) render(body); else show("message", body.error || "That did not work (" + response.status + ").");
+  } catch (error) {
+    show("message", "The device did not answer; it may be restarting.");
+  }
+}
+
+document.getElementById("check").onclick = () => act("/v1/check", "Check the registry for a new version?");
+document.getElementById("install").onclick = () =>
+  act("/v1/install", "Install the new version? The display restarts and is watched for a minute.");
+document.getElementById("revert").onclick = () =>
+  act("/v1/revert", "Go back to the previous version? The display restarts.");
+document.getElementById("erase").onclick = () =>
+  act("/v1/erase-data", "Erase the storage? Settings and photos are deleted for good and the device restarts.");
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
