@@ -1,0 +1,97 @@
+// Command app draws the display and serves the device's pages. It only parses arguments here; what
+// it does is in internal/app.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/lahlan-h/celestial-melody/internal/app"
+	"github.com/lahlan-h/celestial-melody/internal/buildinfo"
+)
+
+const (
+	exitDone   = 0
+	exitFailed = 1
+	exitUsage  = 2
+
+	deviceListenAddress = ":80"
+	devListenAddress    = ":8080"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(ctx context.Context, arguments []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("app", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dev := flags.Bool("dev", false,
+		"run without a panel or a Pi: a 30 Hz ticker asks for the frames and the device's metrics are made up")
+	listen := flags.String("listen", "",
+		"the address the pages are served on (default "+deviceListenAddress+", or "+devListenAddress+
+			" with --dev)")
+	data := flags.String("data", "/data/app", "the directory the settings are kept in")
+	panelSocket := flags.String("panel-socket", "/run/celestial/panel.sock", "the panel's socket")
+	updaterURL := flags.String("updater-url", "http://127.0.0.1:8081",
+		"where the updater of this release answers")
+	version := flags.Bool("version", false, "print the version and exit")
+
+	if err := flags.Parse(arguments); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return exitDone
+		}
+		return exitUsage
+	}
+	if flags.NArg() != 0 {
+		fmt.Fprintf(stderr, "app: unexpected argument %q\n", flags.Arg(0))
+		flags.Usage()
+		return exitUsage
+	}
+	if *version {
+		fmt.Fprintln(stdout, buildinfo.Version)
+		return exitDone
+	}
+	if *listen == "" {
+		*listen = deviceListenAddress
+		if *dev {
+			*listen = devListenAddress
+		}
+	}
+
+	logger := log.New(stderr, "app: ", 0)
+	program, err := app.New(app.Config{
+		Version:       buildinfo.Version,
+		Dev:           *dev,
+		DataDirectory: *data,
+		PanelSocket:   *panelSocket,
+		UpdaterURL:    *updaterURL,
+		Log:           logger,
+	})
+	if err != nil {
+		logger.Print(err)
+		return exitFailed
+	}
+
+	listener, err := net.Listen("tcp", *listen)
+	if err != nil {
+		logger.Print(err)
+		return exitFailed
+	}
+	logger.Printf("version %s, serving on %s", buildinfo.Version, listener.Addr())
+	if err := program.Run(ctx, listener); err != nil {
+		logger.Print(err)
+		return exitFailed
+	}
+	return exitDone
+}
