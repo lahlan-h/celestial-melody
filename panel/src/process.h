@@ -19,6 +19,11 @@ void LockMemory();
 // having said why, if the kernel refuses.
 bool KeepOffRefreshCore();
 
+// Gives the calling thread the lowest realtime priority, so that a busy core cannot keep it from noticing a
+// boundary: that would be counted as a late refresh, and would eat into the app's time to answer. Called
+// before the refresh thread exists; the library gives that one a priority of its own.
+void WakePromptly();
+
 // Says once whether the matrix library's refresh thread got realtime priority and core 3. The library
 // only prints a warning when it does not, and carries on with a picture that flickers.
 void ReportRefreshThread();

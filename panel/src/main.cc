@@ -25,6 +25,8 @@ int main(int argc, char **argv) {
 
   if (!KeepOffRefreshCore() && !options.simulate) return 1;
 
+  if (!options.simulate) WakePromptly();
+
   // The group is the app's, and only root can hand a socket to a group it is not in
   const int listener = ListenForApp(options.socket_path, !options.simulate);
   if (listener < 0) return 1;

@@ -92,6 +92,14 @@ bool KeepOffRefreshCore() {
   return true;
 }
 
+void WakePromptly() {
+  sched_param parameters{};
+  parameters.sched_priority = sched_get_priority_min(SCHED_FIFO);
+  if (sched_setscheduler(0, SCHED_FIFO, &parameters) != 0) {
+    Log("cannot give the protocol thread realtime priority (%s): late ticks may be its own", strerror(errno));
+  }
+}
+
 void ReportRefreshThread() {
   DIR *threads = opendir("/proc/self/task");
   if (threads == nullptr) {
