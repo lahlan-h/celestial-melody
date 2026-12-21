@@ -1,0 +1,52 @@
+// Package httpguard refuses state-changing requests that a web page on another site could make a
+// browser on the home network send to the device.
+package httpguard
+
+import (
+	"mime"
+	"net"
+	"net/http"
+	"strings"
+)
+
+// HeaderName must be present on every state-changing request. A cross-site form or image cannot set
+// it, and a cross-site script cannot set it without a preflight the device never answers.
+const HeaderName = "X-Celestial"
+
+// StateChanging wraps a handler that changes something on the device.
+func StateChanging(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if reason := refusal(request); reason != "" {
+			http.Error(response, reason, http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(response, request)
+	})
+}
+
+func refusal(request *http.Request) string {
+	if request.Header.Get(HeaderName) != "1" {
+		return "missing " + HeaderName + " header"
+	}
+	if mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type")); err != nil ||
+		mediaType != "application/json" {
+		return "Content-Type must be application/json"
+	}
+	if !isLocalHost(request.Host) {
+		return "this device only answers to its own address"
+	}
+	return ""
+}
+
+// isLocalHost reports whether the Host header names the device the way someone on its network would:
+// by IP address, as localhost, or by an mDNS name. Anything else is a public name pointed at the
+// device's address (DNS rebinding).
+func isLocalHost(hostHeader string) bool {
+	host := hostHeader
+	if withoutPort, _, err := net.SplitHostPort(hostHeader); err == nil {
+		host = withoutPort
+	}
+	host = strings.ToLower(strings.Trim(host, "[]"))
+
+	return net.ParseIP(host) != nil || host == "localhost" || strings.HasSuffix(host, ".local")
+}

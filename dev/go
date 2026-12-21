@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Runs the Go toolchain in a container, so nothing has to be installed on the laptop. The container is
+# linux/arm64 on an Apple Silicon Mac, which is also what the Pi runs.
+#   dev/go test ./...
+set -euo pipefail
+
+REPOSITORY_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+exec docker run --rm \
+  --volume "$REPOSITORY_ROOT:/src" --workdir /src \
+  --volume celestial-melody-go-modules:/go/pkg/mod \
+  --volume celestial-melody-go-build:/root/.cache/go-build \
+  --env CGO_ENABLED=0 \
+  golang:1.27-trixie go "$@"
