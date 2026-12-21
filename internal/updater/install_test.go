@@ -431,6 +431,21 @@ func TestTheRunningReleaseIsKnownEvenWhenItsDigestFileIsLost(t *testing.T) {
 	}
 }
 
+func TestAnUpdateWaitsForAHotDeviceToCool(t *testing.T) {
+	d := newDevice(t)
+	d.publish(registrytest.OCIIndex)
+	d.celsius = 79.2
+	u := d.start()
+
+	d.assertRefused(d.install(u), "the device is too hot (79 °C); try again when it has cooled")
+
+	d.celsius = 60
+	d.install(u)
+	if calls := d.selector.called("switch"); len(calls) != 1 {
+		t.Errorf("selector calls = %v, want one switch once the device had cooled", calls)
+	}
+}
+
 // installedButNotRunning puts the published release on the device as one that kept failing.
 func installedButNotRunning(t *testing.T, d *device) registrytest.Published {
 	t.Helper()

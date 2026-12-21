@@ -85,7 +85,9 @@ type Config struct {
 	ClockSyncedFlag string
 	FreeSpace       func(path string) (uint64, error)
 	SyncFilesystem  func(path string) error
-	Log             *log.Logger
+	// Temperature reads the processor's temperature; readable is false when there is no reading.
+	Temperature func() (celsius float64, readable bool)
+	Log         *log.Logger
 }
 
 // Available is a release the last check found that is not the one running.

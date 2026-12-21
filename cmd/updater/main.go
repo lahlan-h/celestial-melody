@@ -18,6 +18,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/buildinfo"
 	"github.com/lahlan-h/celestial-melody/internal/bundle"
+	"github.com/lahlan-h/celestial-melody/internal/device"
 	"github.com/lahlan-h/celestial-melody/internal/httpguard"
 	"github.com/lahlan-h/celestial-melody/internal/registry"
 	"github.com/lahlan-h/celestial-melody/internal/updater"
@@ -213,7 +214,11 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer,
 		ClockSyncedFlag: clockSyncedFlag,
 		FreeSpace:       updater.FreeSpace,
 		SyncFilesystem:  updater.SyncFilesystem,
-		Log:             log.New(stderr, "updater: ", 0),
+		Temperature: func() (float64, bool) {
+			reading := device.NewSystem("/proc", "/sys", data).Temperature()
+			return reading.Value, reading.Available
+		},
+		Log: log.New(stderr, "updater: ", 0),
 	})
 	if err != nil {
 		return err

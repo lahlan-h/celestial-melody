@@ -112,7 +112,6 @@ func (u *Updater) probeApp(ctx context.Context) string {
 			Connected     bool    `json:"connected"`
 			AnsweredRatio float64 `json:"answered_ratio"`
 			Lit           bool    `json:"lit"`
-			OffForHeat    bool    `json:"off_for_heat"`
 		} `json:"panel"`
 	}
 	if err := json.Unmarshal(body, &health); err != nil {
@@ -125,8 +124,6 @@ func (u *Updater) probeApp(ctx context.Context) string {
 		return "the app was not ready"
 	case !health.Panel.Connected:
 		return "the panel was not connected to the app"
-	case health.Panel.OffForHeat:
-		// Dark on purpose: a hot device is not the new release's fault
 	case health.Panel.AnsweredRatio < minAnsweredRatio:
 		return fmt.Sprintf("the panel showed only %.0f%% of its frames in time", health.Panel.AnsweredRatio*100)
 	case !health.Panel.Lit:

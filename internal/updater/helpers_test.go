@@ -122,15 +122,17 @@ func (clock *fakeClock) After(wait time.Duration) <-chan time.Time {
 // device is a whole device in temporary directories: a data filesystem, a running factory release,
 // a registry, a selector and a clock.
 type device struct {
-	t         *testing.T
-	registry  *registrytest.Registry
-	selector  *fakeSelector
-	clock     *fakeClock
-	data      string
-	factory   string
-	syncFlag  string
-	appURL    string
-	free      uint64
+	t        *testing.T
+	registry *registrytest.Registry
+	selector *fakeSelector
+	clock    *fakeClock
+	data     string
+	factory  string
+	syncFlag string
+	appURL   string
+	free     uint64
+	// Zero for a device whose temperature cannot be read
+	celsius   float64
 	log       bytes.Buffer
 	synced    []string
 	erased    int
@@ -204,7 +206,8 @@ func (d *device) start() *Updater {
 			d.synced = append(d.synced, path)
 			return nil
 		},
-		Log: log.New(&d.log, "", 0),
+		Temperature: func() (float64, bool) { return d.celsius, d.celsius != 0 },
+		Log:         log.New(&d.log, "", 0),
 	})
 	if err != nil {
 		d.t.Fatal(err)

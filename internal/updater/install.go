@@ -18,6 +18,10 @@ const (
 	// An install needs room for the download and for the release it becomes.
 	minFreeBytes = 150 << 20
 
+	// The app keeps the panel off from 78 degrees. A release that starts that hot stays dark, and would be
+	// rolled back for it, so an update waits for the device to cool.
+	maxInstallCelsius = 75
+
 	versionLimit = 5 * time.Second
 	// The self-check downloads the release once more within a limit of its own, the same as this
 	// install's. A shorter one here would refuse every update on a slow connection.
@@ -268,6 +272,11 @@ func (u *Updater) testStaged(ctx context.Context, staging, version string) error
 	})
 	if err != nil {
 		return fmt.Errorf("the new updater failed its self-check (%v): %s", err, summary(output.Stderr))
+	}
+
+	// Last, because the tests above warm the device. One that cannot be read is no reason to refuse.
+	if celsius, readable := u.config.Temperature(); readable && celsius >= maxInstallCelsius {
+		return fmt.Errorf("the device is too hot (%.0f °C); try again when it has cooled", celsius)
 	}
 	return nil
 }

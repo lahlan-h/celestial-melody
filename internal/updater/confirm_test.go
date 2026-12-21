@@ -99,18 +99,6 @@ func TestAPendingReleaseIsCommittedAfterAFullHealthyMinute(t *testing.T) {
 	}
 }
 
-func TestAReleaseKeptDarkByHeatIsCommitted(t *testing.T) {
-	app := healthyApp()
-	app.panel()["answered_ratio"], app.panel()["lit"], app.panel()["off_for_heat"] = 0, false, true
-	d, _ := onTrial(t, app)
-
-	d.start().Wait()
-
-	if calls := d.selector.called("commit"); len(calls) != 1 {
-		t.Fatalf("commits = %v, rollbacks = %v; want one commit", calls, d.selector.called("rollback"))
-	}
-}
-
 func TestAConfirmedInstallIsNotLaterTakenForAnInterruptedOne(t *testing.T) {
 	d, pending := onTrial(t, healthyApp())
 	content, err := json.Marshal(Attempt{StartedAt: "2026-12-21T09:00:00Z", TargetID: pending,
