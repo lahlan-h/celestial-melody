@@ -1,0 +1,40 @@
+# The panel process: owns the LED matrix and shows the boot dot until the app sends frames.
+# Started by celestial-select.service (Wants= there), like the app and the updater.
+[Unit]
+Description=celestial: LED panel
+# As early as possible (see celestial-select.service): the dot is the first sign of life
+DefaultDependencies=no
+Requires=celestial-select.service
+After=celestial-select.service
+PartOf=celestial-select.service
+Conflicts=shutdown.target
+Before=shutdown.target
+# Ten starts in two minutes is a panel that cannot run. The limit is generous because the panel also
+# exits on purpose, with status 0, each time the display is switched back on after being off.
+StartLimitIntervalSec=120
+StartLimitBurst=10
+OnFailure=celestial-fallback@%n.service
+
+[Service]
+# Empty unless device.env sets it; without this line systemd warns about an unset variable at each start
+Environment=CELESTIAL_PANEL_ARGS=
+EnvironmentFile=-/etc/celestial/device.env
+ExecStart=/run/celestial/current/panel $CELESTIAL_PANEL_ARGS
+Restart=always
+RestartSec=1
+# With systemd 257 every failed run triggers OnFailure= unless restarts are "direct"; with it, OnFailure=
+# runs only once the start limit is reached, which is what the selector's fallback expects.
+RestartMode=direct
+# A killed panel can only leave the display dark (the lit time is ended by hardware), so there is no
+# reason to wait long for a panel that ignores SIGTERM while a new release is being switched in
+TimeoutStopSec=5
+# The picture must outlive a memory shortage: the kernel kills anything else first
+OOMScoreAdjust=-1000
+# The panel locks its memory (mlockall) so the refresh thread never waits for the SD card
+LimitMEMLOCK=infinity
+# A thread's stack is as large as this limit, and locked memory is resident in full: with the default of
+# 8 MB every thread would pin 8 MB of a 512 MB board
+LimitSTACK=1M
+# No sandboxing on purpose. The matrix library writes /sys/devices/system/cpu/cpu3/cpufreq/scaling_governor
+# and /proc/sys/kernel/sched_rt_runtime_us, maps /dev/mem and reads /proc/modules; it fails silently when
+# the /sys write is blocked (ProtectKernelTunables=, ProtectSystem= and the like).

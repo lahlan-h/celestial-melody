@@ -1,0 +1,17 @@
+# The updater: installs releases from the registry and serves the recovery page on port 8081.
+[Unit]
+Description=celestial: updater
+Requires=celestial-select.service
+After=celestial-select.service
+PartOf=celestial-select.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=celestial-fallback@%n.service
+
+[Service]
+EnvironmentFile=-/etc/celestial/device.env
+ExecStart=/run/celestial/current/updater serve
+Restart=always
+RestartSec=5
+# See celestial-panel.service: OnFailure= only at the start limit
+RestartMode=direct

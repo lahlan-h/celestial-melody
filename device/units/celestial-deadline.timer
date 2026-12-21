@@ -1,0 +1,12 @@
+# Gives a newly switched release 180 seconds to confirm itself. The selector's deadline is the backstop
+# for a release whose own updater is the broken part.
+[Unit]
+Description=celestial: deadline for a new release to confirm
+# Re-armed for every generation: OnActiveSec= counts from the moment this timer is started, a restart of
+# the select unit restarts it (PartOf=), and the select unit's Wants= starts it if it was not running.
+PartOf=celestial-select.service
+After=celestial-select.service
+
+[Timer]
+OnActiveSec=180
+AccuracySec=1s

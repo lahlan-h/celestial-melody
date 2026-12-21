@@ -1,0 +1,366 @@
+# device/
+
+Everything that turns a freshly flashed SD card into the celestial-melody device, and the tools for the
+hardware acceptance run.
+
+**Nothing in this folder has been run on a real Raspberry Pi.** It was written from documentation and
+source code (listed at the end) and checked in a Debian trixie container with the same systemd as the Pi.
+[What has and has not been checked](#what-has-and-has-not-been-checked) says exactly where that line is.
+
+| Path | What it is |
+| --- | --- |
+| `provision.sh` | Run once on the Pi: sets the system up and installs the factory copy of the release. |
+| `install-release.sh` | Run on the laptop: copies everything to the Pi over one SSH connection and runs `provision.sh`. |
+| `units/` | The systemd units. Their names are a contract with the selector and the updater. |
+| `helpers/` | Five small shell scripts the units run. Installed once beside the selector and never updated. |
+| `acceptance/` | The hardware acceptance procedure (`acceptance/README.md`) and its scripts. |
+| `test/` | `test/run.sh` checks this folder in a container. Not copied to the Pi. |
+
+## From a blank SD card
+
+### 1. Write the card
+
+Use Raspberry Pi Imager, version 2 or later. Device: Raspberry Pi Zero 2 W. System: **Raspberry Pi OS
+Lite (64-bit)**, the Debian 13 "trixie" release. In the Imager's customisation settings set:
+
+- **Hostname:** `celestial` (the device is then `celestial.local` on the network).
+- **User:** a user name and a password. The examples here use `pi`. The password is what `sudo` asks for.
+- **Wi-Fi:** the network's name, its password, and the country.
+- **Time zone and keyboard:** yours.
+- **SSH:** on, public-key authentication only, with your public key pasted in.
+- Raspberry Pi Connect: off.
+
+The Imager writes these as cloud-init files on the boot partition, and cloud-init applies them at the first
+boot. The Wi-Fi settings end up in `/etc/netplan/`, from which a NetworkManager connection is made at every
+boot, so they keep working after `provision.sh` switches cloud-init off.
+
+### 2. First boot
+
+Put the card in, power the Pi, and wait about three minutes: the first boot grows the root filesystem to
+fill the card and runs cloud-init. Then check that it answers:
+
+```
+ssh pi@celestial.local true
+```
+
+### 3. Provision
+
+Two things come from the project's build, both for linux/arm64: a **release directory** (the files `app`,
+`panel`, `updater`, `VERSION` and `MANIFEST`) and the **selector** binary. `make release-dir` builds both,
+as `build/release` and `build/selector`. Then, on the laptop:
+
+```
+device/install-release.sh provision build/release build/selector
+```
+
+It opens one SSH connection (one touch of a hardware key), copies the release, the selector and this folder
+to `~/celestial-install` on the Pi, and runs `sudo celestial-install/device/provision.sh` there. `sudo`
+asks for the password in the same terminal. The data filesystem is 4 GiB unless `--data-size=<GiB>` is
+given. At the end it offers to restart the Pi; the setup is not complete until it has restarted.
+
+`provision.sh` refuses to run on anything but a Raspberry Pi with Debian trixie arm64 (unless `--force`),
+checks the release against its MANIFEST and runs each program's `--version` before it changes anything, and
+says what it does at every step. It can be run again at any time: a step that is already done says so and
+changes nothing, and an existing data filesystem is never touched.
+
+### 4. After the restart
+
+The panel should show its dim dot early in the boot, and the app's picture once the app runs (how many
+seconds after power is one of the things to measure). Then:
+
+```
+ssh -t pi@celestial.local sudo celestial-install/device/acceptance/survey.sh | tee survey.txt
+```
+
+and go on with `acceptance/README.md`. Step 1 there is the list of things to confirm after this first
+restart, because none of them could be checked without the Pi.
+
+## What provision.sh changes, and why
+
+| Step | What | Why |
+| --- | --- | --- |
+| User | System user and group `celestial`, no login shell. | The app runs as this user; the panel and the updater run as root. |
+| Programs | `/usr/local/lib/celestial/selector` and the helper scripts. | The frozen part: no update ever replaces it. |
+| Factory release | `/usr/local/lib/celestial/factory/`, verified against its MANIFEST. `DIGEST` is written as `factory` if the release has none. | The release that always exists, whatever happens to `/data`. |
+| Settings | `/etc/celestial/device.env`, mode 0600, every key commented out; left alone if it exists. | Read by the three release units. |
+| Kernel command line | Adds `isolcpus=3`; keeps `fsck.repair=yes`. Original kept as `cmdline.txt.before-celestial`. | The matrix library pins its refresh thread to core 3; `isolcpus` keeps ordinary programs off it. |
+| `config.txt`: sound | `dtparam=audio=on` becomes `dtparam=audio=off`. | The Pi's sound uses the PWM hardware that the matrix library times the panel with; the library refuses to start while the sound module is loaded. |
+| `config.txt`: graphics | `dtoverlay=vc4-kms-v3d` is commented out (`#celestial# ` in front). | The device has no screen. The overlay loads the graphics driver, which reserves memory (CMA) on a 512 MB board for nothing. |
+| `config.txt`: `gpu_mem=16` | Only if `start_cd.elf` and `fixup_cd.dat` are on the boot partition. | Gives the memory the firmware keeps for graphics back to Linux. 16 selects the cut-down firmware, which must be there or the Pi does not start; hence the check. |
+| `config.txt`: Bluetooth | `dtoverlay=disable-bt`; `bluetooth.service` and `hciuart.service` disabled if present. | Not used. One less radio and one less source of interrupts. |
+| `config.txt`: crash log | `dtoverlay=ramoops,total-size=0x20000,console-size=0x10000` | Keeps the kernel's last messages in 128 KiB of memory across a reset. After the restart they are in `/var/lib/systemd/pstore/`. The old resets left nothing behind; this is so the next one does. |
+| Sound module | `/etc/modprobe.d/blacklist-rgb-matrix.conf` with `blacklist snd_bcm2835`, then `update-initramfs -u`. | As above. The initramfs has its own copy of the blacklist. |
+| Governor | `/etc/udev/rules.d/60-ondemand-governor.rules -> /dev/null` | Raspberry Pi OS sets the `ondemand` governor through this udev rule. The matrix library sets `performance` when the panel starts, which is now early in the boot; the rule could undo it seconds later. |
+| Wi-Fi | `/etc/NetworkManager/conf.d/wifi-powersave-off.conf` (`wifi.powersave = 2`) | A dozing radio answers a phone slowly. |
+| cloud-init | `/etc/cloud/cloud-init.disabled`, once its first run has finished. | It has done its work, and it cost 7.6 seconds of every boot on this Pi. |
+| Periodic jobs | Masked, see [the list](#periodic-jobs). | The device's software changes only through its own updater. Their bursts of processes and SD card access would show on the panel. |
+| Journal | `/etc/systemd/journald.conf.d/90-celestial.conf`: `Storage=volatile`, `RuntimeMaxUse=16M` | No log writes to the card. Raspberry Pi OS already keeps the journal in memory; this adds the limit. |
+| Watchdog | `/etc/systemd/system.conf.d/90-celestial-watchdog.conf`: `RuntimeWatchdogSec=15s` | If systemd itself hangs, the hardware resets the Pi. Raspberry Pi OS sets one minute; 15 s is the longest the Pi's watchdog counts in hardware. |
+| Boot partition | `ro` added to the `/boot/firmware` line of `/etc/fstab`. | A FAT filesystem that is never written cannot be damaged by a power cut. |
+| Data filesystem | A preallocated ext4 image, `/var/lib/celestial/data.img`, mounted at `/data`. See below. | Releases, the selector's state and the app's settings, separate from the system. |
+| Units | Copied to `/etc/systemd/system/`; `celestial-select.service` enabled. | See [the units](#the-units). |
+
+Originals of the three edited system files are kept once, as `/boot/firmware/config.txt.before-celestial`,
+`/boot/firmware/cmdline.txt.before-celestial` and `/etc/fstab.before-celestial`.
+
+### What was decided against
+
+- **The matrix library's longer kernel command line** (`isolcpus=domain,managed_irq,3 nohz_full=3
+  rcu_nocbs=3 irqaffinity=0,1,2`). The stock kernel configuration has `CONFIG_NO_HZ=y` only, without
+  `NO_HZ_FULL` or `RCU_NOCB_CPU`, so `nohz_full=` and `rcu_nocbs=` do nothing; `survey.sh` prints the lines
+  from the running kernel's own configuration to confirm that. The investigation found that the interrupt
+  controller of this board does not honour `irqaffinity=`. Plain `isolcpus=3` is what remains.
+- **`idle=poll`**, ever. It spins every idle core and defeats "runs cool".
+- **`MemoryMax=` on the app.** The stock command line of this Pi had `cgroup_disable=memory`, so the limit
+  would silently not exist.
+
+### The data filesystem
+
+`/data` is an ext4 filesystem in one file on the root filesystem, mounted through a loop device. A file
+needs no repartitioning of a card that is already running, and it can be recreated from the running system.
+
+- The file is **preallocated** (`fallocate`): the blocks are the image's from the start, so a full root
+  filesystem can never make a write to `/data` fail.
+- **256 MiB is reserved for root** (`tune2fs -r 65536`). The app, as user `celestial`, is the only thing
+  that can fill `/data`, and it is stopped at that line. The updater, as root, refuses to start an install
+  with under 150 MB free, and a release unpacks to at most 128 MB, so there is always room for an update
+  and for the selector's state file.
+- The directory `/data` on the root filesystem is **immutable** (`chattr +i`). When the image is not
+  mounted, a write to `/data` fails; it cannot quietly fill the root filesystem.
+- The fstab line is
+  `/var/lib/celestial/data.img /data ext4 loop,noatime,nofail,errors=remount-ro,x-systemd.requires=celestial-data-check.service 0 0`.
+  `nofail` lets the boot go on without it. The check before the mount is `celestial-data-check.service`,
+  not the sixth field: systemd checks only block devices, and for an image file it ignores both the fsck
+  pass number and `x-systemd.device-timeout=` (it says so; see [the deviations](#where-this-departs-from-the-spec)).
+- In it: `/data/releases` and `/data/state` (root, 0755) and `/data/app` (`celestial`, 0750).
+
+### Changing config.txt or cmdline.txt later
+
+`/boot/firmware` is read-only from the first restart on. To edit a file there:
+
+```
+sudo mount -o remount,rw /boot/firmware
+sudoedit /boot/firmware/config.txt
+sudo mount -o remount,ro /boot/firmware
+sudo reboot
+```
+
+`provision.sh` does the same by itself when it is run again. The lines between `# BEGIN celestial` and
+`# END celestial` are rewritten by every run; change them in `provision.sh`, not in the file.
+
+If the Pi does not start after provisioning, put the card in a laptop: the boot partition is the small FAT
+one, and copying `config.txt.before-celestial` over `config.txt` (and the same for `cmdline.txt`) undoes
+every change made there.
+
+### Periodic jobs
+
+Masked by `provision.sh`, each only if it is present:
+
+| Unit | What it would do |
+| --- | --- |
+| `apt-daily.timer`, `apt-daily-upgrade.timer` | Download package lists and install upgrades. The kernel and everything else must stay exactly as accepted. |
+| `dpkg-db-backup.timer` | Daily copy of the package database, which never changes here. |
+| `man-db.timer` | Rebuilds the manual page index: a minute of CPU and card access. |
+| `fstrim.timer` | Weekly discard of unused blocks on the card. |
+| `e2scrub_all.timer` | Checks ext4 filesystems on LVM; there is none. |
+| `logrotate.timer` | Rotates log files; the journal is in memory and nothing else logs. |
+| `rpi-zram-writeback.timer` | Raspberry Pi OS writes idle compressed swap out to a file on the card, three hours after boot and then daily. |
+| `cron.service` (disabled) | Every job Debian ships for it defers to a systemd timer; cron itself still starts a shell every hour. |
+
+Left running on purpose: `systemd-tmpfiles-clean.timer` (clears old files from `/tmp` once a day; cheap,
+and without it `/tmp`, which is memory, only grows).
+
+`provision.sh` ends by printing `systemctl list-timers --all`. **Please read that list on the real Pi and
+send it back**: the names above come from the packages of a plain Debian trixie container and from Raspberry
+Pi OS's sources, not from the card you flashed, and any other line in the list is something that runs by
+itself and should be judged.
+
+## The units
+
+One start of `celestial-select.service` is one **generation**: the selector chooses a release directory,
+and the three programs run from that one directory until the next generation.
+
+| Unit | What it does |
+| --- | --- |
+| `celestial-data-check.service` | At boot, before `/data` is mounted: `e2fsck -y` on the image, or, when an erase was asked for, a new filesystem. If it fails, the mount is not attempted. |
+| `celestial-select.service` | Runs `selector select` once the attempt to mount `/data` is over, successful or not. It starts very early (no dependency on the network or on `sysinit.target`). It wants the three units below and the deadline timer, so starting it starts them. The only unit that is enabled. |
+| `celestial-panel.service` | `/run/celestial/current/panel`, as root, plus the flags in `CELESTIAL_PANEL_ARGS`. Never killed for memory (`OOMScoreAdjust=-1000`), may lock its memory, 1 MiB stacks. Not sandboxed: the matrix library writes to `/sys` and `/proc/sys` and maps `/dev/mem`. |
+| `celestial-app.service` | The release's `app`, as user `celestial`, on port 80. `Type=notify` with a 30 s watchdog. Sees the whole system read-only except its data directory. |
+| `celestial-updater.service` | `/run/celestial/current/updater serve`, as root, on port 8081. |
+| `celestial-fallback@.service` | Runs `selector fallback <unit>` when one of the three has hit its start limit. |
+| `celestial-deadline.timer`, `.service` | 180 s after each generation starts, runs `selector deadline`. |
+| `celestial-erase-data.service` | Leaves a request to erase the data filesystem and restarts the Pi. |
+
+How they hold together:
+
+- **A restart of the app or the updater never restarts the panel**, and the other way round. All three are
+  restarted together only by a restart of `celestial-select.service`, which is how the selector switches
+  releases (`systemctl reset-failed 'celestial-*'`, then `systemctl restart --no-block celestial-select.service`).
+- **Start limits:** panel 10 starts in 2 minutes; app 5 in 10 minutes; updater 5 in 10 minutes. A unit that
+  hits its limit triggers `celestial-fallback@`, and the selector decides: roll back, or at the factory copy
+  wait 30 s and start the generation again. `RestartMode=direct` is what makes this fire once, at the limit,
+  and not at every crash.
+- **If the selector itself fails**, the device still lights up. `helpers/select-generation` then points
+  `/run/celestial/current` at the factory copy by its fixed path, and `helpers/unit-kept-failing` restarts
+  the generation after 30 s when `selector fallback` fails. No path ends in a unit that stays failed.
+- **If `/data` cannot be used**, `helpers/start-app` gives the app `--data=/run/celestial/volatile`, a
+  directory in memory, so the display runs and forgets its settings at the next restart. `/data/app` is
+  used only when the selector found `/data` usable for this generation and the directory is writable.
+- **A repaired filesystem that lost its directories** (which is what `e2fsck` makes of damage to the start
+  of the image) gets `/data/releases`, `/data/state` and `/data/app` back at the next generation, from
+  `helpers/select-generation`.
+- **Erasing the storage** happens at the start of the next boot, before `/data` is mounted, when nothing
+  can be using it. The request is a file (`/var/lib/celestial/erase-requested`) that is removed only after
+  the new filesystem is complete, so a power cut in the middle repeats the erase.
+- **The dot waits for the check.** The select unit runs after the mount of `/data`, and the mount after the
+  check, so the panel stays dark while `e2fsck` or an erase runs. For a clean filesystem that is a moment;
+  how long a repair or an erase of the 4 GiB image takes on the real card has not been measured.
+
+## Where everything lives
+
+```
+/usr/local/lib/celestial/selector            the selector (frozen)
+/usr/local/lib/celestial/select-generation   helpers (frozen): one generation's choice, with the fixed-path fallback
+/usr/local/lib/celestial/start-app             chooses the app's data directory
+/usr/local/lib/celestial/unit-kept-failing     runs `selector fallback`, with its backstop
+/usr/local/lib/celestial/check-data            the check, or the erase, before /data is mounted
+/usr/local/lib/celestial/format-data           makes a new, empty data filesystem
+/usr/local/lib/celestial/factory/            the factory copy of the release
+/etc/celestial/device.env                    settings fixed at provisioning (root, 0600)
+/etc/systemd/system/celestial-*              the units
+/var/lib/celestial/data.img                  the data filesystem, as one preallocated file
+/var/lib/celestial/erase-requested           present only between an erase request and the next boot
+/data/releases/  /data/state/                releases installed by the updater; the selector's state
+/data/app/                                   the app's settings (user celestial)
+/run/celestial/current                       symlink to the release directory of this generation
+/run/celestial/select.json                   what the selector decided for this generation
+/run/celestial/panel.sock                    the panel's socket
+/run/celestial/volatile/                     the app's data directory when /data cannot be used
+/var/lib/systemd/pstore/                     what the kernel said before the last reset, if anything
+~/celestial-install/                         what install-release.sh copied (not needed to run)
+```
+
+`/etc/celestial/device.env` keys, all optional: `CELESTIAL_UPDATE_IMAGE`, `CELESTIAL_UPDATE_CHANNEL`,
+`CELESTIAL_REGISTRY_URL`, `CELESTIAL_PANEL_ARGS`. After changing `CELESTIAL_PANEL_ARGS`:
+`sudo systemctl restart celestial-panel.service`.
+
+## Replacing the factory copy
+
+```
+device/install-release.sh factory <release directory>
+```
+
+copies the release and runs `sudo provision.sh --factory-only`: the release is verified, swapped into
+`/usr/local/lib/celestial/factory`, and the display restarts from it at once (through the selector's
+`/run/celestial/force-factory` marker). The selector, the units and the system settings are not touched.
+Until the Pi is next restarted it runs the factory copy even if a release installed by the updater is the
+current one. Releases do not otherwise arrive this way: the updater installs only what the registry serves.
+
+## When something is wrong
+
+In order of how much is lost:
+
+1. **The recovery page, `http://celestial.local:8081/`.** Served by the updater, so it works when the app
+   is dead. It shows the versions and the last result and offers: check, install, revert, and, only when
+   the storage cannot be used, erase storage.
+2. **Look.** `systemctl status 'celestial-*'`, `journalctl -b -u 'celestial-*'`,
+   `cat /run/celestial/select.json`, `sudo /usr/local/lib/celestial/selector status`,
+   `ls /var/lib/systemd/pstore/`. The journal is in memory: it starts empty at every boot.
+3. **Run the factory copy until the next restart:**
+   `sudo touch /run/celestial/force-factory && sudo systemctl restart celestial-select.service`
+4. **Erase the storage by hand:** `sudo systemctl start celestial-erase-data.service`. The Pi restarts,
+   makes a new, empty data filesystem and runs the factory copy. Installed releases and the app's settings
+   are lost; the system, the factory copy and `device.env` are not.
+5. **Reflash.** Nothing on the card is needed to make a new one: write the card, first boot, provision,
+   as above. Everything in `/data` is lost.
+
+A data filesystem that is damaged is repaired at boot where `e2fsck` can. Where it cannot, `/data` stays
+unmounted, the factory copy runs with settings kept in memory, and the recovery page offers the erase.
+
+**Never run `e2fsck -y` on `/var/lib/celestial/data.img` by hand.** Given the file itself, `e2fsck` can
+write far beyond the end of a damaged filesystem, and the file grows: in the container a 1 GiB image came
+out as a sparse file of 13 TB. `helpers/check-data` goes through a loop device for that reason. Looking is
+safe: `sudo e2fsck -fn /var/lib/celestial/data.img` with `/data` unmounted changes nothing.
+
+## What has and has not been checked
+
+Checked, by `device/test/run.sh` (Docker on the laptop; Debian trixie, systemd 257.13, e2fsprogs 1.47.2,
+util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
+
+- Every script parses (`bash -n`, `sh -n`) and passes shellcheck 0.10.0; every unit passes
+  `systemd-analyze verify`.
+- In a container whose first process is systemd, with stand-ins for the selector, the panel, the app and
+  the updater: `provision.sh` on a copy of the stock `config.txt`, `cmdline.txt` and `fstab`, run twice,
+  with the second run changing nothing; the boot; a restart of the app leaving the panel alone; a new
+  generation; the start limit and the fallback; a failing `selector select`; a failing
+  `selector fallback`; the app's watchdog; the deadline timer; a boot without `/data`; a damaged data
+  filesystem repaired at boot; one repaired into an empty filesystem, with its directories put back; a
+  destroyed one leaving `/data` unmounted; the erase; the acceptance scripts against a canned
+  `/api/status`.
+- `install-release.sh` on macOS (bash 3.2, bsdtar) with stand-ins for `ssh` and `sudo`, and its tar stream
+  unpacked by GNU tar.
+
+**Never run on a real Pi, which is everything that matters about it:**
+
+- `provision.sh` as a whole on Raspberry Pi OS: the real `config.txt`, `cmdline.txt` and `fstab` of the
+  card you flash, the real `update-initramfs`, NetworkManager, cloud-init and the real list of timers.
+- That the Pi **starts** with `gpu_mem=16` and without `vc4-kms-v3d`, and that `vcgencmd` and the throttle
+  flags still work then. No source was found that tests exactly this board with this system; the evidence
+  is indirect (the overlay only loads the graphics driver; the documentation describes `gpu_mem=16` and the
+  cut-down firmware). If it does not start, see "Changing config.txt" above.
+- `isolcpus=3` taking effect, and the governor staying at `performance` with the udev rule masked.
+- The `ramoops` overlay: that a crash log survives a watchdog reset and appears in
+  `/var/lib/systemd/pstore/`.
+- `RuntimeWatchdogSec=15s` with the Pi's watchdog hardware, and that the Pi resets when systemd hangs.
+- The boot order with the real card: how long after power the dot appears, and that the selector always
+  runs after the mount of `/data` has finished.
+- The units with the real `selector`, `panel`, `app` and `updater`. The container used stand-ins: nothing
+  here has driven the LED matrix, the panel socket, or the real selector's state.
+- The loop-mounted image on the real card: its speed, and its behaviour over power cuts.
+- Wi-Fi power saving off and Bluetooth off on this board with this system.
+- `install-release.sh` over a real SSH connection with a key that needs a touch.
+- `acceptance/loads.sh wifi` and `sd`, `acceptance/blind.sh loads`, `acceptance/survey.sh` on the Pi's own
+  `/proc` and `/sys`, and every number in `acceptance/README.md`.
+- How long the check, a repair and an erase of the 4 GiB image take on the card, during which the panel
+  is dark.
+
+## Where this departs from the spec
+
+- **`RestartMode=direct`** on the three release units. With systemd 257, `OnFailure=` of a `Restart=always`
+  unit runs after *every* failed run, not only at the start limit (measured: five fallback calls for four
+  runs). With `RestartMode=direct` it runs once, at the limit.
+- **`celestial-data-check.service`** and fstab fields `0 0` in place of pass number 2 and
+  `x-systemd.device-timeout=`. systemd's fstab generator says of an image file: "Checking was requested for
+  "/var/lib/celestial/data.img", but it is not a device" and "x-systemd.device-timeout ignored".
+- **Helper scripts** between the units and the programs (`select-generation`, `start-app`,
+  `unit-kept-failing`), for the cases the spec asks of the units and a unit file alone cannot express.
+- **The erase happens at the next boot**, not in `celestial-erase-data.service` itself: a mounted
+  filesystem cannot be recreated safely while programs still hold it.
+- **Only `celestial-select.service` is enabled**; it wants the other three. With `PartOf=` alone, a unit
+  that had hit its start limit was not started again by the next generation.
+- Additions: the governor udev rule masked; `dpkg-db-backup.timer`, `rpi-zram-writeback.timer` and cron in
+  the list of periodic jobs; `errors=remount-ro` on `/data`; `gpu_mem=16` only when the cut-down firmware
+  is present; `acceptance/blind.sh`, `acceptance/lib.sh` and a `quiet` load in `loads.sh`.
+
+## Sources
+
+- Raspberry Pi firmware, `boot/overlays/README` (github.com/raspberrypi/firmware): the `ramoops` and
+  `disable-bt` overlays, `dtparam=audio`, `dtparam=watchdog`; "With systemd-pstore enabled (as it is on
+  Raspberry Pi OS) the crash logs are moved to /var/lib/systemd/pstore/ on reboot".
+- Raspberry Pi Linux, branch `rpi-6.18.y` (github.com/raspberrypi/linux):
+  `arch/arm/boot/dts/overlays/ramoops-overlay.dts`; `arch/arm64/configs/bcm2711_defconfig` (`NO_HZ`,
+  `PREEMPT`, `PSTORE_RAM`, `BLK_DEV_LOOP`); `drivers/watchdog/bcm2835_wdt.c` (the 20-bit counter, about
+  16 seconds).
+- Raspberry Pi documentation, `config.txt` memory options (github.com/raspberrypi/documentation):
+  `gpu_mem`, its minimum of 16 and the cut-down firmware; `auto_initramfs`.
+- `raspberrypi-sys-mods`, branch `pios/trixie` (github.com/RPi-Distro/raspberrypi-sys-mods): the watchdog
+  and journal drop-ins Raspberry Pi OS ships, and `60-ondemand-governor.rules`.
+- `rpi-swap` (github.com/raspberrypi/rpi-swap): zram swap and the writeback timer.
+- "Cloud-init on Raspberry Pi OS" (raspberrypi.com/news/cloud-init-on-raspberry-pi-os): what the Imager
+  writes and where the network settings go.
+- hzeller/rpi-rgb-led-matrix, README and `lib/gpio.cc` (github.com/hzeller/rpi-rgb-led-matrix): sound off,
+  the `snd_bcm2835` blacklist, the CPU isolation advice, what the library writes in `/sys` and `/proc/sys`.
+- The manual pages of systemd 257: `systemd.unit(5)`, `systemd.service(5)` (`RestartMode=`),
+  `systemd.mount(5)` (`x-systemd.requires=`, `nofail`), `systemd.exec(5)`, `systemd.timer(5)`.
+- This project's own survey of the old Pi (the stock `config.txt` and command line, `cgroup_disable=memory`,
+  the 7.6 s cloud-init, the watchdog's 15 s).

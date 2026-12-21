@@ -1,0 +1,23 @@
+# Checks and repairs the data filesystem before it is mounted, or recreates it when an erase was asked for.
+#
+# /data is an ext4 image file mounted through a loop device, and systemd checks only block devices: for an
+# image file its fstab generator ignores the fsck pass number ("Checking was requested ..., but it is not a
+# device"). This unit is that check. The /data line in /etc/fstab names it with x-systemd.requires=, so the
+# mount waits for it and is not attempted when the check fails, exactly as with systemd's own
+# systemd-fsck@.service. /data then stays unmounted, the factory copy runs, and the recovery page offers
+# to erase the storage.
+[Unit]
+Description=celestial: check the data filesystem
+Documentation=man:e2fsck(8)
+DefaultDependencies=no
+# The image lives on the root filesystem, which must be writable before anything can be repaired in it
+After=systemd-remount-fs.service
+Before=data.mount shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+# Stays active so that the check can never run a second time, against a mounted filesystem
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/celestial/check-data
+TimeoutStartSec=10min

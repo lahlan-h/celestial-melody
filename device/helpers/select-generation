@@ -1,0 +1,48 @@
+#!/bin/sh
+# One generation's choice of release. celestial-select.service runs this; the panel, the app and the
+# updater then start from whatever /run/celestial/current points at.
+#
+# The choice is the selector's. This wrapper exists for the one case the selector cannot handle itself:
+# when it fails (exits non-zero, crashes, or is missing), the device must still light up, so the factory
+# copy is started by fixed path. select.json is then written here in the selector's own format, so that
+# `selector fallback`, `selector status`, the updater and start-app read the same thing as on a normal
+# start. It says data_usable is false: with no selector nothing can vouch for /data.
+#
+# Frozen: installed once by provision.sh and never updated.
+set -u
+
+RUN_DIRECTORY=/run/celestial
+FACTORY_DIRECTORY=/usr/local/lib/celestial/factory
+SELECTOR=/usr/local/lib/celestial/selector
+
+mkdir -p "$RUN_DIRECTORY" || exit 1
+chmod 0755 "$RUN_DIRECTORY" || exit 1
+
+# Where the app keeps its settings when /data cannot be used (see start-app). Made at every generation
+# because /run is empty after each boot.
+install -d -o celestial -g celestial -m 0750 "$RUN_DIRECTORY/volatile" ||
+  echo "celestial: could not create $RUN_DIRECTORY/volatile; the app will have nowhere to keep settings" >&2
+
+# e2fsck can repair a damaged filesystem into one that mounts but has lost its directories (they end up
+# in lost+found, or nowhere). Nothing else would ever put them back, and the app would run without kept
+# settings for good. On an unmounted /data nothing is attempted; on a read-only one this fails and says so.
+if mountpoint -q /data; then
+  install -d -o root -g root -m 0755 /data/releases /data/state &&
+    install -d -o celestial -g celestial -m 0750 /data/app ||
+    echo "celestial: could not put back the directories in /data" >&2
+fi
+
+# The previous generation's decision must never be read as this one's
+rm -f "$RUN_DIRECTORY/select.json"
+
+"$SELECTOR" select
+status=$?
+if [ "$status" -eq 0 ] && [ -L "$RUN_DIRECTORY/current" ] && [ -s "$RUN_DIRECTORY/select.json" ]; then
+  exit 0
+fi
+
+echo "celestial: selector select chose nothing (exit status $status); starting the factory copy" >&2
+ln -sfn "$FACTORY_DIRECTORY" "$RUN_DIRECTORY/current" || exit 1
+printf '%s\n' \
+  '{"id":"factory","dir":"/usr/local/lib/celestial/factory","slot":"factory","data_usable":false,"note":"the selector failed; the factory copy was started by fixed path"}' \
+  > "$RUN_DIRECTORY/select.json" || exit 1

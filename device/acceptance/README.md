@@ -1,0 +1,308 @@
+# Hardware acceptance
+
+The procedure that decides, on the real device in its housing, whether the display is good enough to hand
+over, and with which settings. It exists because the kernel, its command line and the panel's settings sit
+outside the release: they cannot be changed by an update afterwards.
+
+**None of this has been run.** The scripts were exercised in a container against a canned `/api/status`;
+`loads.sh wifi`, `loads.sh sd`, `blind.sh loads` and most of `survey.sh` need the Pi and have never run at
+all. If a script
+misbehaves, its output is still worth sending back.
+
+Where a pass number comes from the design review it is given as such. Where the review asked for "a number
+agreed beforehand" without fixing it, the number here is marked **proposed**: change it before the run if
+you disagree, not after seeing the result.
+
+## Conventions
+
+- Commands starting `ssh` run on the laptop. Every SSH connection needs a touch of the key, so the long
+  ones are one connection each, with the output kept by `tee`.
+- The scripts are on the Pi in `~/celestial-install/device/acceptance/` after `install-release.sh`.
+- Pictures are chosen on the console page, `http://celestial.local/` (scene and brightness), or with
+
+  ```
+  curl -H 'X-Celestial: 1' -H 'Content-Type: application/json' \
+    -d '{"scene":"white","brightness":100}' http://celestial.local/api/display
+  ```
+
+  The scenes used here: `grey`, `white`, `gradient`, `checker`, `sweep`, `scroll`.
+- Panel settings are flags of the panel program: `--refresh-hz`, `--refreshes-per-frame`, `--pwm-lsb-ns`,
+  `--gpio-slowdown`, `--busy-wait`. To run with a setting, put it in `/etc/celestial/device.env` as
+  `CELESTIAL_PANEL_ARGS=...` and `sudo systemctl restart celestial-panel.service`. `blind.sh panel` does
+  this for a comparison without touching the file.
+- **Blind** means you do not know which condition is showing when you rate it. `blind.sh` runs the
+  conditions in an order it keeps to itself, asks for a rating from 1 (plainly disturbed) to 5 (nothing to
+  fault) after each, and prints which was which only at the end.
+
+The numbers the scripts print come from the panel's report, once a second (`panel/PROTOCOL.md`, STATS):
+
+| Number | Meaning |
+| --- | --- |
+| `ticks` | Frame boundaries in the second: 30 at 150 Hz / 5 and at 120 Hz / 4. |
+| `frames_shown` | Boundaries at which a new frame was shown. `ticks - frames_shown` is the frames repeated. |
+| `late_ticks` | Boundaries more than 1 ms late: the refresh thread was held up. This is what shows as flicker. |
+| `worst_overrun_us` | The longest such delay. |
+| `longest_repeat_run` | Most boundaries in a row without a new frame: the app was late. One repeat is a 33 ms pause. |
+| `major_faults` | Times the panel waited for the SD card to read its own memory back. Must never rise. |
+
+`loads.sh` and `blind.sh` add up every second of a run. `soak.sh` takes one sample a minute, so it sees one
+second in sixty: it is for trends over hours, not for counting.
+
+## 1. After the first restart
+
+Nothing that `provision.sh` set could be checked without the Pi. Run
+
+```
+ssh -t pi@celestial.local sudo celestial-install/device/acceptance/survey.sh | tee survey.txt
+```
+
+and check, in its output:
+
+| What | Pass |
+| --- | --- |
+| The Pi started at all with `gpu_mem=16` and without the graphics overlay | It answers. If not: `device/README.md`, "Changing config.txt". |
+| "How it was booted": kernel command line, isolated cores | `isolcpus=3` is there; isolated: `3` |
+| "Memory": total memory | More than the stock system had (the old survey is the comparison). Record it. |
+| "Processor": governor | `performance` while the panel runs |
+| "Supply and throttling" | `0x0` |
+| The sound module | `snd_bcm2835` is not in the list of modules |
+| "GPIO 18" | `alt5` while the panel runs (the Bonnet's hardware pulse) |
+| "Hardware watchdog" | Running, 15 s |
+| "Units that failed" | None |
+| "celestial" | The four units active; `select.json` names a release; `/data` mounted, `data_usable` true |
+| "Wi-Fi" | Power save: off |
+| "Timers" | **Send this list back.** Every line is something that runs by itself. |
+| `findmnt /boot/firmware` | `ro` among the options |
+
+Then three things by hand:
+
+1. **Power to dot.** Pull the power, put it back, and time with a stopwatch until the dot shows, and until
+   the picture shows. Record both, and the output of `systemd-analyze`. There is no pass number: the
+   review asked for the measurement.
+2. **The crash log and the watchdog, in one test.** `ssh -t pi@celestial.local 'echo c | sudo tee /proc/sysrq-trigger'`
+   crashes the kernel on purpose. Pass: the Pi restarts by itself within about a minute (the watchdog; time
+   it), and afterwards `sudo ls -l /var/lib/systemd/pstore/` shows files from the crash. If the Pi stays
+   dead, the watchdog does not work; if it restarts and the directory is empty, the crash log does not.
+3. **Phone camera.** Film the panel once. Dark bands rolling through the picture are expected at a held
+   120 to 150 Hz and are not a failure; it is so that you have seen it before the recipient does.
+
+## 2. First light: the settings
+
+On a quiet Pi, in the housing, warm (after ten minutes of `white`). One variable at a time, starting from
+the panel's defaults: 150 Hz, 5 refreshes per frame, 65 ns, slowdown 1, sleeping.
+
+1. **Slowdown 1 or 2.** Look at `white`, `checker` and `gradient` with `--gpio-slowdown=1`, then `=2`.
+   Pass: the lowest value with no stray or sparkling pixels on any of the three. Try 3 only if 2 shows
+   faults. Each step costs slack, so 1 is wanted.
+2. **Dimmest bit: 65, 100 or 130 ns.** `gradient` at the lowest brightness the console offers, in a dim
+   room, with `--pwm-lsb-ns=65`, `=100`, `=130`. Pass: the lowest value at which the dark end of the
+   gradient is even, with no sparkle and no missing steps.
+3. **Sleeping or spinning.** The design holds the refresh rate by sleeping; `--busy-wait` spins instead.
+   With `grey`, then `scroll`:
+
+   ```
+   ssh -t pi@celestial.local sudo celestial-install/device/acceptance/blind.sh panel 2 20 "'' --busy-wait" | tee busy-wait.txt
+   ```
+
+   Pass: sleeping is rated no lower than spinning, and its `late_ticks` are no higher. Then sleeping stays,
+   because it leaves the core idle between refreshes. If spinning is plainly better, that is a finding to
+   send back before going on.
+4. **150 Hz / 5 or 120 Hz / 4.** Both are 30 frames a second; 120 Hz has more slack (about 3.5 ms against
+   1.8 ms), about a fifth less light, and should leave core 3 about half busy instead of about two thirds
+   (predictions: `survey.sh` shows the thread's share). With `grey`, `white` and `scroll`:
+
+   ```
+   ssh -t pi@celestial.local sudo celestial-install/device/acceptance/blind.sh panel 2 20 \
+     '"--refresh-hz=150 --refreshes-per-frame=5"' '"--refresh-hz=120 --refreshes-per-frame=4"' | tee rate.txt
+   ```
+
+   The review's rule: **ship 120 if you cannot tell them apart blind.**
+
+Write the chosen flags into `/etc/celestial/device.env` as `CELESTIAL_PANEL_ARGS`, restart the panel, and
+record the line. Everything below is run with it.
+
+## 3. The gate: every picture under every load
+
+For each of the six pictures (`grey`; `white` at brightness 100; `gradient` at the lowest brightness;
+`checker`; `sweep`; `scroll`), two rounds, blind:
+
+```
+ssh -t pi@celestial.local sudo celestial-install/device/acceptance/blind.sh loads 2 30 <url> | tee gate-<picture>.txt
+```
+
+`<url>` is a large file on a fast server, ideally on your own network (the download goes to `/dev/null`).
+Each round runs four loads in a hidden order: `quiet`; `spawn` (starting processes and nothing else);
+`wifi` (one process downloading); `sd` (one process reading the card directly). They are separate so that
+a disturbance can be put down to one cause.
+
+Then the two loads that cannot be hidden, for each picture, 30 seconds each with `loads.sh quiet 30`
+running to collect the numbers:
+
+- **The console page open** on a phone, with its preview running.
+- **An update**: start an install on the recovery page (`http://celestial.local:8081/`) and watch the panel
+  until the new release has confirmed.
+
+Pass, for every picture:
+
+| What | Pass | From |
+| --- | --- | --- |
+| Rating under each load, both rounds | 4 or 5, and not more than 1 below the same picture's `quiet` rating | **proposed** |
+| `longest_repeat_run` | Under 3 ("no run of three") | review |
+| Frames repeated (`ticks - frames_shown`) | A handful an hour; **proposed:** at most 5 in an hour, so 0 in most 30 s runs | review, number proposed |
+| `major_faults` | `+0` | review |
+| `unanswered` | 0 | proposed |
+| `throttled` | `0x0` | review |
+
+`late_ticks` and `worst_overrun_us` have no pass number on purpose. The old measurements (49 late refreshes
+in 20 s under load, none to one in 10 s when quiet) were never tied to what the eye sees; this run is what
+ties them. Record them beside every rating: if a load is rated lower and its `late_ticks` are higher, that
+is the cause, and section 8 is what to do.
+
+## 4. Twenty-four hours
+
+With the chosen settings, in the housing. `scroll` for most of it, the console page open for part of it,
+and one hour of `white` at brightness 100.
+
+```
+ssh pi@celestial.local celestial-install/device/acceptance/soak.sh 1440 | tee soak-24h.csv
+```
+
+Pass:
+
+| What | Pass | From |
+| --- | --- | --- |
+| The Pi | Did not restart: `uptime_s` only rises | review |
+| The app | No sample says `no answer` | proposed |
+| `systemctl show -p NRestarts celestial-panel celestial-app celestial-updater` afterwards | All 0 | proposed |
+| `major_faults` | The same in the last sample as in the first | review |
+| `longest_repeat_run` | Under 3 in every sample | review |
+| `throttled` | `0x0` in every sample | review |
+| `sudo ls /var/lib/systemd/pstore/` afterwards | Nothing new | proposed |
+
+Also record `free -m` and the output of `survey.sh` at the end, for the memory and swap figures.
+
+## 5. Heat
+
+In the closed housing, `white` at brightness 100, until the temperature stops rising:
+
+```
+ssh pi@celestial.local celestial-install/device/acceptance/soak.sh 240 | tee soak-heat.csv
+```
+
+The last column is the SoC temperature now minus ten minutes ago, in thousandths of a degree. The soak is
+over when it has stayed **under 500 (0.5 °C in 10 minutes)** for three samples in a row (review); stop it
+with Ctrl-C, or let it run on if it has not got there.
+
+Pass: it gets there; `throttled` is `0x0` throughout; the picture never goes dark (the panel switches
+itself off at its own limit). Record the temperature it settles at, and the brightness the app has by then, since the
+app turns the brightness down before the panel's own limit (82 °C) is reached.
+
+## 6. Fifty restarts
+
+The old resets (the SD card going silent) came while the display was being stopped and started. With a new
+card, and the kernel's messages arriving on the laptop as they are printed:
+
+```
+ssh -t pi@celestial.local sudo celestial-install/device/acceptance/cycle.sh 50 | tee cycle.log
+```
+
+Pass (review, "as already planned"): the last line says `50 cycles, 0 failures`; the Pi did not reset (the
+connection survived); no kernel message names `mmc0`, a timeout or an I/O error. If the Pi does reset, the
+last lines of `cycle.log` and, after it is back, `/var/lib/systemd/pstore/` are the evidence that was
+missing last time.
+
+## 7. Storage and power cuts
+
+These destroy what is in `/data`. Do them before anything worth keeping is stored there.
+
+1. **Twenty cold boots.** Pull the power and put it back twenty times. After each:
+
+   ```
+   ssh pi@celestial.local 'cat /run/celestial/select.json; systemctl show -p ActiveEnterTimestampMonotonic data.mount celestial-select.service'
+   ```
+
+   Pass, twenty of twenty (review): `data_usable` is true, and the select unit's time is later than the
+   mount's.
+2. **A damaged filesystem.**
+
+   ```
+   ssh -t pi@celestial.local 'sudo systemctl stop celestial-select.service && sudo systemctl stop data.mount &&
+     sudo dd if=/dev/zero of=/var/lib/celestial/data.img bs=1k count=64 conv=notrunc && sudo reboot'
+   ```
+
+   Pass: after the restart `/data` is mounted with what was in it, and
+   `journalctl -b -u celestial-data-check` shows the repair.
+3. **A destroyed filesystem.** The same with `if=/dev/urandom bs=1M` and no `count=` (noise over the whole
+   image; a few minutes for 4 GiB). Pass (review): the picture comes up anyway, from the factory copy; the
+   recovery page says the storage is damaged; "erase storage" there restarts the Pi, and afterwards `/data`
+   is mounted, empty, and `data_usable` is true. (Noise over only the start of the image is a third case:
+   `e2fsck` then saves an empty filesystem, and the device puts its directories back and carries on.)
+4. **Fifty power cuts during updates.** Needs two published releases, so that there is always something to
+   install or to go back to. On the laptop, leave this running (written from the spec of the updater's
+   interface, and like everything here never run):
+
+   ```
+   post() { curl -s -m 20 -X POST -H 'X-Celestial: 1' -H 'Content-Type: application/json' -d '{}' "http://celestial.local:8081/v1/$1"; echo; }
+   while true; do post check; post install; sleep 60; post revert; sleep 30; done
+   ```
+
+   Pull the power at fifty different moments, spread over the loop: during the download, just after it,
+   during the restart, during the 180 seconds in which a new release confirms. Each time put the power
+   back and wait for the picture.
+
+   Pass, fifty of fifty: the picture comes back; `curl http://celestial.local:8081/v1/status` answers,
+   names a running release, and its `last_result` is `installed`, `rolled_back` or `interrupted` with a
+   reason. Then stop the loop and check the filesystem:
+
+   ```
+   ssh -t pi@celestial.local 'sudo systemctl stop celestial-select.service && sudo systemctl stop data.mount &&
+     sudo e2fsck -fn /var/lib/celestial/data.img; echo "e2fsck exit status $?"; sudo reboot'
+   ```
+
+   Pass: `e2fsck exit status 0`.
+
+## 8. The supply
+
+A multimeter on header pins 2 (5 V) and 6 (ground), which the Bonnet passes through. Read it with `grey`
+at the lowest brightness; then with `white` at brightness 100; then while switching between the two.
+
+Pass: `vcgencmd get_throttled` (in `survey.sh`) is `0x0` afterwards (review: bits 0 and 16 are the
+firmware's own under-voltage detector, which trips at about 4.63 V). **Proposed:** at least 4.75 V at the
+pins during full white. Record all three readings. A sag here shows as flicker that no setting removes; the
+cure is the supply or the cable, not the software.
+
+## 9. If late refreshes under load can still be seen
+
+This is the gate for the kernel. It applies if, in section 3 with the best stock settings, a load (`spawn`,
+`wifi`, `sd`, the console page, an update) is rated below the pass mark and its `late_ticks` are raised.
+In this order, running section 3 again after each step and stopping at the first that passes:
+
+1. **120 Hz / 4**, if 150 Hz / 5 was chosen in section 2. More slack for the same delay.
+2. **`threadirqs`** on the kernel command line. One restart, and a hypothesis only: it rests on one
+   measurement, that the SD card's already-threaded interrupt handler never ran on core 3.
+
+   ```
+   sudo mount -o remount,rw /boot/firmware
+   sudo sed -i '1s/$/ threadirqs/' /boot/firmware/cmdline.txt
+   sudo mount -o remount,ro /boot/firmware && sudo reboot
+   ```
+
+   Check with `cat /proc/cmdline`. If it does not help, take it out again the same way.
+3. **A kernel built here** from Raspberry Pi's own `rpi-6.18.y` source with exactly one change: the patch
+   that routes the peripheral interrupts to cores 0 to 2. That is a piece of work of its own, outside this
+   folder; this procedure only says when it is needed.
+
+Never:
+
+- the prebuilt kernel from a third party's download link: nobody can say what is in it;
+- `idle=poll` (or `force_turbo`): it spins every idle core, and the device stops running cool.
+
+Whatever the outcome, the kernel then stays as accepted: the apt timers are masked so that nothing replaces
+it.
+
+## What to send back
+
+`survey.txt`; the timers list; the two times and `systemd-analyze` from section 1; `busy-wait.txt`,
+`rate.txt` and the chosen `CELESTIAL_PANEL_ARGS`; the six `gate-<picture>.txt` and the notes on the two
+open loads; `soak-24h.csv`; `soak-heat.csv` with the settled temperature; `cycle.log`; the results of
+section 7 with the `e2fsck` output; the three voltages; and anything in `/var/lib/systemd/pstore/`.

@@ -1,0 +1,513 @@
+#!/usr/bin/env bash
+# The live checks of device/, run by run.sh inside a container whose first process is systemd 257.
+#   integration.sh provision | units | acceptance | damage-repairable | after-repair | damage-gutted |
+#                  after-gutted | damage-beyond-repair | unusable | after-erase
+# Each phase prints one line per check and fails if any check did.
+#
+# The checks are bash kept in single quotes and evaluated when wanted (some are polled until true), so
+# the linter sees neither the expansions inside them nor the variables only they read.
+# shellcheck disable=SC2016,SC2034
+#
+# No pipefail: many checks end in `grep -q`, which stops reading at the first match, and the program
+# feeding it would then count as failed whenever it had more to say.
+set -u
+
+CONTROL=/etc/celestial-test
+SELECTOR_CALLS=/var/log/celestial-test-selector-calls
+RELEASE_UNITS=(celestial-panel.service celestial-app.service celestial-updater.service)
+failures=0
+
+# shellcheck source=device/acceptance/lib.sh
+source /device/acceptance/lib.sh
+
+# expect "<what should be true>" '<bash that is true when it is>'
+expect() {
+  if eval "$2"; then
+    echo "  ok    $1"
+  else
+    echo "  FAIL  $1"
+    failures=$((failures + 1))
+  fi
+}
+
+# wait_until <seconds> "<what should become true>" '<bash that is true when it is>'
+# Counted on the boot clock, like systemd's own timeouts: the wall clock of a virtual machine on a busy
+# laptop jumps, and a wait measured on it can end before the 30 seconds of a watchdog have passed.
+wait_until() {
+  local deadline=$(($(uptime_seconds) + $1))
+  until eval "$3"; do
+    if (($(uptime_seconds) >= deadline)); then
+      echo "  FAIL  $2 (not within $1 s)"
+      failures=$((failures + 1))
+      return
+    fi
+    sleep 0.5
+  done
+  echo "  ok    $2"
+}
+
+finish() {
+  if ((failures > 0)); then
+    echo "  $failures checks FAILED in phase $1"
+    exit 1
+  fi
+}
+
+main_process() {
+  systemctl show --property=MainPID --value "celestial-$1.service"
+}
+
+command_line() {
+  tr '\0' ' ' < "/proc/$(main_process "$1")/cmdline"
+}
+
+calls() {
+  grep -c "^$1" "$SELECTOR_CALLS" 2> /dev/null || true
+}
+
+all_running() {
+  local unit
+  for unit in "${RELEASE_UNITS[@]}"; do
+    [[ "$(systemctl is-active "$unit")" == active ]] || return 1
+  done
+}
+
+# As the selector does it, except that this waits for the select unit
+restart_generation() {
+  systemctl reset-failed 'celestial-*'
+  systemctl restart celestial-select.service
+  wait_until 30 "the panel, the app and the updater run after the generation restarted" all_running
+}
+
+prepare_fake_pi() {
+  local name
+
+  mkdir -p /boot/firmware /etc/cloud /var/lib/cloud/instance /etc/NetworkManager /usr/lib/udev/rules.d "$CONTROL"
+  # A filesystem of its own, as on the Pi, so that it can be made read-only (gone at the container's restart)
+  mount -t tmpfs tmpfs /boot/firmware
+  # config.txt and cmdline.txt as Raspberry Pi OS Lite trixie ships them (the survey of the real Pi)
+  cat > /boot/firmware/config.txt << 'EOF'
+# For more options and information see
+# http://rptl.io/configtxt
+
+# Enable audio (loads snd_bcm2835)
+dtparam=audio=on
+
+camera_auto_detect=1
+display_auto_detect=1
+auto_initramfs=1
+
+# Enable DRM VC4 V3D driver
+dtoverlay=vc4-kms-v3d
+max_framebuffers=2
+disable_fw_kms_setup=1
+arm_64bit=1
+disable_overscan=1
+arm_boost=1
+
+[cm4]
+otg_mode=1
+
+[cm5]
+dtoverlay=dwc2,dr_mode=host
+
+[all]
+enable_uart=1
+EOF
+  echo "console=serial0,115200 console=tty1 root=PARTUUID=3f73a583-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=AU" \
+    > /boot/firmware/cmdline.txt
+  touch /boot/firmware/start_cd.elf /boot/firmware/fixup_cd.dat /var/lib/cloud/instance/boot-finished
+  echo 'KERNEL=="cpu*", SUBSYSTEM=="cpu", ATTR{cpufreq/scaling_governor}="ondemand"' \
+    > /usr/lib/udev/rules.d/60-ondemand-governor.rules
+  # noauto: there is no such partition here, and the container must not wait for it at its next boot
+  printf 'proc  /proc  proc  defaults  0  0\nPARTUUID=3f73a583-01  /boot/firmware  vfat  defaults,noauto  0  2\n' \
+    > /etc/fstab
+  printf '#!/bin/sh\necho "$*" >> /var/log/celestial-test-initramfs\n' > /usr/local/sbin/update-initramfs
+  chmod 0755 /usr/local/sbin/update-initramfs
+
+  mkdir -p /root/release
+  install -m 0755 /device/test/stubs/app /device/test/stubs/panel /device/test/stubs/updater /root/release/
+  echo "0.0.0-stub" > /root/release/VERSION
+  for name in VERSION app panel updater; do
+    echo "$(sha256sum "/root/release/$name" | cut -d ' ' -f 1) $(stat -c %s "/root/release/$name") $name"
+  done > /root/release/MANIFEST
+  install -m 0755 /device/test/stubs/selector /root/selector
+}
+
+phase_provision() {
+  local before inode
+
+  prepare_fake_pi
+
+  echo "-- provision.sh refuses what it should"
+  expect "refuses a computer that is not a Pi, without --force" \
+    '! /device/provision.sh /root/release /root/selector > /tmp/refused.log 2>&1'
+  expect "and says why" 'grep -q "not a Raspberry Pi running Debian trixie arm64" /tmp/refused.log'
+  cp -a /root/release /root/damaged-release
+  echo "x" >> /root/damaged-release/panel
+  expect "refuses a release whose file does not match its MANIFEST" \
+    '! /device/provision.sh --force /root/damaged-release /root/selector > /tmp/damaged.log 2>&1'
+  expect "and says which file" 'grep -q "release file panel is not" /tmp/damaged.log'
+  expect "and has changed nothing by then" '[[ ! -e /usr/local/lib/celestial && ! -e /data ]] && ! getent passwd celestial > /dev/null'
+
+  echo "-- first run of provision.sh"
+  if /device/provision.sh --force --data-size=1 /root/release /root/selector > /tmp/provision-1.log 2>&1; then
+    echo "  ok    provision.sh exits 0"
+  else
+    echo "  FAIL  provision.sh exits 0; its output:"
+    cat /tmp/provision-1.log
+    failures=$((failures + 1))
+    finish provision
+  fi
+
+  expect "user and group celestial exist" 'getent passwd celestial > /dev/null && getent group celestial > /dev/null'
+  expect "the selector and the five helpers are installed, executable" \
+    '[[ -x /usr/local/lib/celestial/selector && -x /usr/local/lib/celestial/select-generation && -x /usr/local/lib/celestial/start-app && -x /usr/local/lib/celestial/unit-kept-failing && -x /usr/local/lib/celestial/check-data && -x /usr/local/lib/celestial/format-data ]]'
+  expect "the factory copy holds the release and DIGEST says factory" \
+    '[[ -x /usr/local/lib/celestial/factory/app && -x /usr/local/lib/celestial/factory/panel && -x /usr/local/lib/celestial/factory/updater && "$(cat /usr/local/lib/celestial/factory/DIGEST)" == factory ]]'
+  expect "device.env is root's, mode 0600, with every key commented out" \
+    '[[ "$(stat -c "%a %U" /etc/celestial/device.env)" == "600 root" ]] && ! grep -q "^[^#]" /etc/celestial/device.env && [[ "$(grep -c "^#CELESTIAL_" /etc/celestial/device.env)" == 4 ]]'
+  expect "the select unit is enabled" '[[ "$(systemctl is-enabled celestial-select.service)" == enabled ]]'
+
+  expect "cmdline.txt is one line with isolcpus=3 and fsck.repair=yes, once each" \
+    '[[ "$(wc -l < /boot/firmware/cmdline.txt)" == 1 && "$(grep -o "isolcpus=3" /boot/firmware/cmdline.txt | wc -l)" == 1 && "$(grep -o "fsck.repair=yes" /boot/firmware/cmdline.txt | wc -l)" == 1 ]]'
+  expect "config.txt: sound off" 'grep -qx "dtparam=audio=off" /boot/firmware/config.txt && ! grep -q "^dtparam=audio=on" /boot/firmware/config.txt'
+  expect "config.txt: the graphics overlay is commented out" \
+    'grep -qx "#celestial# dtoverlay=vc4-kms-v3d" /boot/firmware/config.txt && ! grep -q "^dtoverlay=vc4" /boot/firmware/config.txt'
+  expect "config.txt: gpu_mem, Bluetooth off and ramoops in one [all] block" \
+    '[[ "$(sed -n "/^# BEGIN celestial/,/^# END celestial/p" /boot/firmware/config.txt | grep -v "^#" | tr "\n" " ")" == "[all] gpu_mem=16 dtoverlay=disable-bt dtoverlay=ramoops,total-size=0x20000,console-size=0x10000 " ]]'
+  expect "the originals of config.txt, cmdline.txt and fstab are kept" \
+    'grep -q "^dtparam=audio=on" /boot/firmware/config.txt.before-celestial && ! grep -q isolcpus /boot/firmware/cmdline.txt.before-celestial && [[ -e /etc/fstab.before-celestial ]]'
+  expect "the sound module is blacklisted and the initramfs was rebuilt" \
+    '[[ "$(cat /etc/modprobe.d/blacklist-rgb-matrix.conf)" == "blacklist snd_bcm2835" && "$(cat /var/log/celestial-test-initramfs)" == "-u" ]]'
+  expect "the governor udev rule is masked" '[[ "$(readlink /etc/udev/rules.d/60-ondemand-governor.rules)" == /dev/null ]]'
+  expect "Wi-Fi power saving is off" 'grep -qx "wifi.powersave = 2" /etc/NetworkManager/conf.d/wifi-powersave-off.conf'
+  expect "cloud-init is off" '[[ -e /etc/cloud/cloud-init.disabled ]]'
+  expect "the apt timers are masked" \
+    '[[ "$(systemctl is-enabled apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer fstrim.timer e2scrub_all.timer | sort -u)" == masked ]]'
+  expect "a timer that is not installed is reported, not an error" 'grep -q "logrotate.timer is not present" /tmp/provision-1.log'
+  expect "journald: volatile, 16M" 'grep -qx "Storage=volatile" /etc/systemd/journald.conf.d/90-celestial.conf && grep -qx "RuntimeMaxUse=16M" /etc/systemd/journald.conf.d/90-celestial.conf'
+  expect "watchdog: 15 s" 'grep -qx "RuntimeWatchdogSec=15s" /etc/systemd/system.conf.d/90-celestial-watchdog.conf'
+  expect "fstab: /boot/firmware is read-only" \
+    'awk "\$2 == \"/boot/firmware\" { print \$4 }" /etc/fstab | grep -qx "defaults,noauto,ro"'
+  expect "fstab: one line for /data, with the check unit required" \
+    '[[ "$(awk "\$2 == \"/data\"" /etc/fstab)" == "/var/lib/celestial/data.img /data ext4 loop,noatime,nofail,errors=remount-ro,x-systemd.requires=celestial-data-check.service 0 0" ]]'
+
+  expect "the image is 1 GiB, root's, mode 0600, and fully allocated" \
+    '[[ "$(stat -c "%s %a %U" /var/lib/celestial/data.img)" == "1073741824 600 root" ]] && (($(du -k /var/lib/celestial/data.img | cut -f 1) >= 1048576))'
+  expect "/data is mounted from the image through data.mount" \
+    'mountpoint -q /data && [[ "$(systemctl is-active data.mount)" == active && "$(systemctl is-active celestial-data-check.service)" == active ]]'
+  expect "/data is mounted noatime, errors=remount-ro" 'findmnt -n -o OPTIONS /data | grep -q noatime && findmnt -n -o OPTIONS /data | grep -q errors=remount-ro'
+  expect "releases and state are root's 0755, app is celestial's 0750" \
+    '[[ "$(stat -c "%U:%G %a" /data/releases /data/state /data/app | tr "\n" " ")" == "root:root 755 root:root 755 celestial:celestial 750 " ]]'
+  expect "256 MiB of the filesystem is reserved for root" \
+    '[[ "$(dumpe2fs -h /var/lib/celestial/data.img 2> /dev/null | sed -n "s/^Reserved block count: *//p")" == 65536 ]]'
+  truncate --size=64G /var/lib/celestial/grown.img
+  expect "format-data refuses a file that is far longer than what is allocated for it" \
+    '! /usr/local/lib/celestial/format-data /var/lib/celestial/grown.img 2> /tmp/grown.log && grep -q "not the preallocated image" /tmp/grown.log && [[ "$(du -k /var/lib/celestial/grown.img | cut -f 1)" == 0 ]]'
+  rm -f /var/lib/celestial/grown.img
+  mkdir -p /mnt/root-view && mount --bind / /mnt/root-view
+  expect "the directory under the mount is immutable" 'lsattr -d /mnt/root-view/data | cut -d " " -f 1 | grep -q i'
+  umount /mnt/root-view
+
+  echo "-- when the app has filled /data, root still has room for an update"
+  runuser -u celestial -- dd if=/dev/zero of=/data/app/fill bs=1M status=none 2> /dev/null
+  expect "user celestial is stopped by a full disk" '! runuser -u celestial -- dd if=/dev/zero of=/data/app/more bs=1M count=1 status=none 2> /dev/null'
+  expect "root can still write 150 MB (the updater's minimum) and the state file" \
+    'dd if=/dev/zero of=/data/releases/room bs=1M count=150 status=none && echo "{}" > /data/state/release.json'
+  rm -f /data/app/fill /data/app/more /data/releases/room /data/state/release.json
+
+  echo "-- second run of provision.sh changes nothing"
+  runuser -u celestial -- touch /data/app/marker
+  before="$(sha256sum /boot/firmware/config.txt /boot/firmware/cmdline.txt /etc/fstab /etc/celestial/device.env)"
+  inode="$(stat -c %i /var/lib/celestial/data.img)"
+  # What the fstab line written by the first run does at the restart of a real Pi
+  mount -o remount,ro tmpfs /boot/firmware
+  expect "provision.sh exits 0 again" '/device/provision.sh --force --data-size=1 /root/release /root/selector > /tmp/provision-2.log 2>&1'
+  expect "config.txt, cmdline.txt, fstab and device.env are byte for byte the same" \
+    '[[ "$(sha256sum /boot/firmware/config.txt /boot/firmware/cmdline.txt /etc/fstab /etc/celestial/device.env)" == "$before" ]]'
+  expect "the data image was not recreated and its content is still there" \
+    '[[ "$(stat -c %i /var/lib/celestial/data.img)" == "$inode" && -e /data/app/marker ]]'
+  expect "the boot partition was made writable for the run and is read-only again" \
+    'grep -q "Making /boot/firmware writable" /tmp/provision-2.log && findmnt -n -o OPTIONS /boot/firmware | tr "," "\n" | grep -qx ro && [[ "$(wc -l < /var/log/celestial-test-initramfs)" == 2 ]]'
+  expect "the second run says so" 'grep -q "exists (1024 MiB) and is kept as it is" /tmp/provision-2.log && grep -q "isolcpus=3 is already there" /tmp/provision-2.log'
+  rm -f /data/app/marker
+
+  finish provision
+}
+
+phase_units() {
+  local panel app updater selects fallbacks deadlines
+
+  echo "-- after the boot"
+  wait_until 30 "the panel, the app and the updater run" all_running
+  expect "/data was checked and mounted at boot" \
+    '[[ "$(systemctl is-active celestial-data-check.service data.mount | tr "\n" " ")" == "active active " ]]'
+  expect "the selector chose once" '[[ "$(calls select)" == 1 ]]'
+  expect "current points at the factory copy and select.json says data is usable" \
+    '[[ "$(readlink /run/celestial/current)" == /usr/local/lib/celestial/factory ]] && grep -q "\"data_usable\": true" /run/celestial/select.json'
+  expect "the app was started with --data=/data/app" '[[ "$(command_line app)" == *"--data=/data/app"* ]]'
+  expect "the app runs as celestial and holds port 80" \
+    '[[ "$(ps -o user= -p "$(main_process app)")" == celestial ]] && fetch_status && [[ "$(status_number late_ticks)" == 2 ]]'
+  expect "the app sees the system read-only, and its two directories writable" \
+    '! nsenter --target "$(main_process app)" --mount -- touch /usr/local/probe 2> /dev/null && nsenter --target "$(main_process app)" --mount -- sh -c "touch /data/app/probe /run/celestial/volatile/probe && rm /data/app/probe /run/celestial/volatile/probe"'
+  expect "the panel cannot be chosen by the OOM killer, may lock memory, and has 1 MiB stacks" \
+    '[[ "$(cat "/proc/$(main_process panel)/oom_score_adj")" == -1000 ]] && grep -q "^Max locked memory *unlimited" "/proc/$(main_process panel)/limits" && grep -q "^Max stack size *1048576 " "/proc/$(main_process panel)/limits"'
+  expect "the deadline timer is armed with about three minutes to go" \
+    'systemctl list-timers celestial-deadline.timer --no-legend | grep -E -q " (2min [0-9]+s|3min) "'
+  echo "        (monotonic start times, microseconds: select $(systemctl show -p ActiveEnterTimestampMonotonic --value celestial-select.service)," \
+    "panel $(systemctl show -p ActiveEnterTimestampMonotonic --value celestial-panel.service)," \
+    "sysinit.target $(systemctl show -p ActiveEnterTimestampMonotonic --value sysinit.target)," \
+    "multi-user.target $(systemctl show -p ActiveEnterTimestampMonotonic --value multi-user.target))"
+
+  echo "-- a restart of the app leaves the panel alone"
+  panel="$(main_process panel)" app="$(main_process app)" selects="$(calls select)"
+  systemctl restart celestial-app.service
+  expect "systemctl restart: new app, same panel" '[[ "$(main_process app)" != "$app" && "$(main_process panel)" == "$panel" ]]'
+  app="$(main_process app)"
+  kill -KILL "$app"
+  wait_until 15 "a killed app comes back by itself" '[[ "$(systemctl is-active celestial-app.service)" == active && "$(main_process app)" != "$app" ]]'
+  expect "still the same panel, and no new generation" '[[ "$(main_process panel)" == "$panel" && "$(calls select)" == "$selects" ]]'
+
+  echo "-- a new generation restarts all three and re-arms the deadline"
+  panel="$(main_process panel)" app="$(main_process app)" updater="$(main_process updater)"
+  sleep 3
+  restart_generation
+  expect "all three are new processes and the selector chose again" \
+    '[[ "$(main_process panel)" != "$panel" && "$(main_process app)" != "$app" && "$(main_process updater)" != "$updater" && "$(calls select)" == $((selects + 1)) ]]'
+  expect "the deadline timer counts from this generation" \
+    'systemctl list-timers celestial-deadline.timer --no-legend | grep -E -q " (2min 5[5-9]s|3min) "'
+
+  echo "-- an app that crashes at every start reaches the start limit, and only then the fallback runs"
+  fallbacks="$(calls fallback)"
+  touch "$CONTROL/app-crashes"
+  kill -KILL "$(main_process app)"
+  sleep 5
+  expect "after the first failed starts the fallback has NOT run" '[[ "$(calls fallback)" == "$fallbacks" ]]'
+  wait_until 40 "at the start limit the fallback runs" '(($(calls fallback) > fallbacks))'
+  rm "$CONTROL/app-crashes"
+  expect "it was called as: selector fallback celestial-app.service" '[[ "$(grep "^fallback" "$SELECTOR_CALLS" | tail -n 1)" == "fallback celestial-app.service" ]]'
+  wait_until 60 "the generation the selector restarted runs" all_running
+  expect "no celestial unit is left failed" '[[ -z "$(systemctl list-units --failed --no-legend "celestial-*")" ]]'
+
+  echo "-- a unit that stops badly as a generation makes way for the next is not blamed on the next"
+  touch "$CONTROL/panel-stops-badly"
+  restart_generation
+  fallbacks="$(calls fallback)"
+  restart_generation
+  wait_until 15 "systemd started the fallback unit for it" \
+    'journalctl -u "celestial-fallback@*" --no-pager | grep -q "celestial-panel.service failed while it was being restarted"'
+  expect "but the selector was not asked to fall back" '[[ "$(calls fallback)" == "$fallbacks" ]]'
+  rm "$CONTROL/panel-stops-badly"
+  restart_generation
+
+  echo "-- when the selector's select fails, the factory copy starts by fixed path"
+  touch "$CONTROL/select-fails"
+  restart_generation
+  expect "select.json is the wrapper's: factory, data not usable, with the reason" \
+    'grep -q "\"slot\":\"factory\"" /run/celestial/select.json && grep -q "\"data_usable\":false" /run/celestial/select.json && grep -q "the selector failed" /run/celestial/select.json'
+  expect "current points at the factory copy" '[[ "$(readlink /run/celestial/current)" == /usr/local/lib/celestial/factory ]]'
+  expect "the app was started with the directory in /run, which is celestial's" \
+    '[[ "$(command_line app)" == *"--data=/run/celestial/volatile"* && "$(stat -c "%U %a" /run/celestial/volatile)" == "celestial 750" ]]'
+  rm "$CONTROL/select-fails"
+  restart_generation
+  expect "with the selector working again the app is back on /data/app" '[[ "$(command_line app)" == *"--data=/data/app"* ]]'
+
+  echo "-- when the selector's fallback fails too, the generation is still restarted (after 30 s)"
+  selects="$(calls select)" fallbacks="$(calls fallback)" app="$(main_process app)"
+  touch "$CONTROL/fallback-fails" "$CONTROL/panel-crashes"
+  kill -KILL "$(main_process panel)"
+  wait_until 40 "the panel reaches its start limit and the fallback is called for it" \
+    '[[ "$(grep "^fallback" "$SELECTOR_CALLS" | tail -n +$((fallbacks + 1)) | head -n 1)" == "fallback celestial-panel.service" ]]'
+  expect "the app ran on undisturbed while the panel failed" '[[ "$(main_process app)" == "$app" ]]'
+  rm "$CONTROL/panel-crashes"
+  wait_until 60 "the generation is restarted although the selector could not do it" '(($(calls select) > selects))'
+  wait_until 30 "and runs" all_running
+  rm "$CONTROL/fallback-fails"
+  expect "no celestial unit is left failed" '[[ -z "$(systemctl list-units --failed --no-legend "celestial-*")" ]]'
+
+  echo "-- an app that stops feeding the watchdog is killed and started again"
+  panel="$(main_process panel)" app="$(main_process app)"
+  touch "$CONTROL/app-freezes"
+  wait_until 90 "the frozen app is replaced" '[[ "$(main_process app)" != "$app" && "$(main_process app)" != 0 ]]'
+  rm "$CONTROL/app-freezes"
+  expect "systemd says it was the watchdog" 'journalctl -u celestial-app.service --no-pager | grep -q "Watchdog timeout"'
+  expect "the panel was not touched" '[[ "$(main_process panel)" == "$panel" ]]'
+  wait_until 30 "the app runs again" all_running
+
+  echo "-- the deadline fires once per generation (timer shortened to 4 s for this check)"
+  mkdir -p /run/systemd/system/celestial-deadline.timer.d
+  printf '[Timer]\nOnActiveSec=\nOnActiveSec=4\n' > /run/systemd/system/celestial-deadline.timer.d/test.conf
+  systemctl daemon-reload
+  deadlines="$(calls deadline)"
+  restart_generation
+  sleep 8
+  expect "selector deadline ran once" '[[ "$(calls deadline)" == $((deadlines + 1)) ]]'
+  expect "the timer that has fired still counts as active, so the next restart reaches it" \
+    '[[ "$(systemctl show --property=ActiveState --value celestial-deadline.timer)" == active && "$(systemctl show --property=SubState --value celestial-deadline.timer)" == elapsed ]]'
+  restart_generation
+  sleep 8
+  expect "and once more for the next generation" '[[ "$(calls deadline)" == $((deadlines + 2)) ]]'
+  rm -r /run/systemd/system/celestial-deadline.timer.d
+  systemctl daemon-reload
+  restart_generation
+
+  echo "-- without /data the display still starts, and nothing is written under the mount point"
+  systemctl stop data.mount
+  expect "a write to the unmounted /data fails" '! touch /data/probe 2> /dev/null'
+  restart_generation
+  expect "select.json says data is not usable and the app got the directory in /run" \
+    'grep -q "\"data_usable\": false" /run/celestial/select.json && [[ "$(command_line app)" == *"--data=/run/celestial/volatile"* ]]'
+  expect "a new generation did not mount /data again" '! mountpoint -q /data'
+  systemctl start data.mount
+  restart_generation
+  expect "with /data back the app is on /data/app" '[[ "$(command_line app)" == *"--data=/data/app"* ]]'
+
+  finish units
+}
+
+phase_acceptance() {
+  local fallbacks output
+
+  echo "-- the acceptance scripts against the stand-in app"
+  output="$(bash /device/acceptance/loads.sh quiet 3 2>&1)"
+  expect "loads.sh quiet adds up the panel's reports" 'grep -E -q "^panel: samples=[2-4] unanswered=0 ticks=[0-9]+ frames_shown=[0-9]+ late_ticks=[4-8] worst_overrun_us=1250 longest_repeat_run=1 major_faults=\+0 " <<< "$output"'
+  output="$(bash /device/acceptance/loads.sh spawn 3 2>&1)"
+  expect "loads.sh spawn starts processes and reports how many" 'grep -E -q "^spawn: started [0-9]{3,} processes" <<< "$output" && grep -q "^panel: samples=" <<< "$output"'
+  expect "loads.sh without a URL for wifi is a usage error" '! bash /device/acceptance/loads.sh wifi 3 > /dev/null 2>&1'
+
+  output="$(bash /device/acceptance/soak.sh 1 2> /dev/null)"
+  expect "soak.sh 1 prints a header and two samples of 15 fields" \
+    '[[ "$(wc -l <<< "$output")" == 3 && "$(awk -F , "{ print NF }" <<< "$output" | sort -u)" == 15 ]]'
+  expect "the samples hold the panel's numbers" 'grep -E -q "^1,[0-9]+,[0-9T:-]+,ok,30,29,2,1250,1900,1,7,48312," <<< "$output"'
+  systemctl stop celestial-app.service
+  output="$(bash /device/acceptance/soak.sh 1 127.0.0.1:80 2> /dev/null | head -n 2)"
+  systemctl start celestial-app.service
+  expect "with the app stopped a sample says so and keeps its 15 fields" \
+    'grep -q ",no answer," <<< "$output" && [[ "$(tail -n 1 <<< "$output" | awk -F , "{ print NF }")" == 15 ]]'
+
+  fallbacks="$(calls fallback)"
+  output="$(bash /device/acceptance/cycle.sh 6 2>&1)"
+  expect "cycle.sh 6 restarts panel and app six times without a failure" 'grep -q "^=== done: 6 cycles, 0 failures" <<< "$output"'
+  expect "six restarts in a minute did not trip the app's start limit" '[[ "$(calls fallback)" == "$fallbacks" ]] && all_running'
+
+  output="$(printf '4\n9\n2\n' | bash /device/acceptance/blind.sh panel 1 2 \
+    "--refresh-hz=150 --refreshes-per-frame=5" "--refresh-hz=120 --refreshes-per-frame=4" 2>&1)"
+  expect "blind.sh panel says nothing about the settings until every trial is rated" \
+    '[[ "$(sed "/^=== what each trial was/q" <<< "$output" | grep -c refresh-hz)" == 0 ]]'
+  expect "then names each trial's setting beside its rating and the panel's numbers (a rating of 9 is asked again)" \
+    '[[ "$(grep -E -c "^trial [12] \| --refresh-hz=(150 --refreshes-per-frame=5|120 --refreshes-per-frame=4) \| rating [42] \| panel: samples=" <<< "$output")" == 2 && "$(grep -c "refresh-hz=150" <<< "$output")" == 1 ]]'
+  expect "the panel was started with each setting, and afterwards with none" \
+    '[[ "$(tail -n 3 /var/log/celestial-test-panel-starts | sort | tr "\n" ";")" == "started with: ;started with: --refresh-hz=120 --refreshes-per-frame=4;started with: --refresh-hz=150 --refreshes-per-frame=5;" && ! -e /run/systemd/system/celestial-panel.service.d ]]'
+  expect "all three still run" all_running
+
+  output="$(timeout 120 bash /device/acceptance/survey.sh 2>&1)"
+  expect "survey.sh runs to its end where most of what it reads is missing" 'grep -q "^=== Heat again" <<< "$output" && grep -q "^=== celestial" <<< "$output"'
+
+  finish acceptance
+}
+
+# Stops everything that uses /data, unmounts it, and overwrites part of the image, as a failing card would
+damage_image() {
+  systemctl stop celestial-select.service
+  systemctl stop data.mount
+  wait_until 20 "the image is released once /data is unmounted" '[[ -z "$(losetup --associated /var/lib/celestial/data.img)" ]]'
+  dd if="$1" of=/var/lib/celestial/data.img bs=1k count="$2" conv=notrunc status=none
+  sync
+}
+
+phase_damage_repairable() {
+  echo "-- damaging the data filesystem in a way e2fsck can repair (the first superblock is gone)"
+  runuser -u celestial -- sh -c 'echo kept > /data/app/kept'
+  expect "format-data refuses an image that is mounted" \
+    '! /usr/local/lib/celestial/format-data /var/lib/celestial/data.img 2> /dev/null && [[ -e /data/app/kept ]]'
+  damage_image /dev/zero 64
+  expect "the filesystem can no longer be mounted as it is" '! mount -o loop,ro /var/lib/celestial/data.img /mnt 2> /dev/null'
+  finish damage-repairable
+}
+
+phase_after_repair() {
+  echo "-- after a boot with the repairable damage"
+  wait_until 30 "the panel, the app and the updater run" all_running
+  expect "the check repaired the filesystem and said so" \
+    '[[ "$(systemctl is-active celestial-data-check.service)" == active ]] && journalctl -u celestial-data-check.service --no-pager | grep -q "FILE SYSTEM WAS MODIFIED"'
+  expect "/data is mounted with what was stored in it" 'mountpoint -q /data && [[ "$(cat /data/app/kept)" == kept ]]'
+  expect "the app is on /data/app" '[[ "$(command_line app)" == *"--data=/data/app"* ]]'
+  finish after-repair
+}
+
+phase_damage_gutted() {
+  echo "-- damaging the data filesystem so that e2fsck can only save an empty one (noise over the first 8 MiB)"
+  damage_image /dev/urandom 8192
+  finish damage-gutted
+}
+
+phase_after_gutted() {
+  echo "-- after a boot with the gutted filesystem"
+  wait_until 30 "the panel, the app and the updater run" all_running
+  expect "the check repaired what it could; what was stored is gone" \
+    '[[ "$(systemctl is-active celestial-data-check.service)" == active ]] && mountpoint -q /data && [[ ! -e /data/app/kept ]]'
+  expect "the repair did not grow the image file (e2fsck was kept inside it by a loop device)" \
+    '[[ "$(stat -c %s /var/lib/celestial/data.img)" == 1073741824 ]]'
+  expect "the three directories were put back with their owners" \
+    '[[ "$(stat -c "%U:%G %a" /data/releases /data/state /data/app | tr "\n" " ")" == "root:root 755 root:root 755 celestial:celestial 750 " ]]'
+  expect "so data is usable and the app is on /data/app" \
+    'grep -q "\"data_usable\": true" /run/celestial/select.json && [[ "$(command_line app)" == *"--data=/data/app"* ]]'
+  finish after-gutted
+}
+
+phase_damage_beyond_repair() {
+  echo "-- damaging the data filesystem beyond repair (noise over the whole image)"
+  damage_image /dev/urandom 1048576
+  finish damage-beyond-repair
+}
+
+phase_unusable() {
+  echo "-- after a boot with a data filesystem that cannot be repaired"
+  wait_until 30 "the boot does not wait for /data: the panel, the app and the updater run" all_running
+  expect "the check failed and said why" \
+    '[[ "$(systemctl is-failed celestial-data-check.service)" == failed ]] && journalctl -u celestial-data-check.service --no-pager | grep -q "could not repair"'
+  expect "the loop device used for the check was given back" '[[ -z "$(losetup --associated /var/lib/celestial/data.img)" ]]'
+  expect "the mount was not attempted" \
+    '! mountpoint -q /data && [[ "$(systemctl show --property=ActiveState --value data.mount)" == inactive && "$(systemctl show --property=Result --value data.mount)" == success ]] && [[ -z "$(losetup --associated /var/lib/celestial/data.img)" ]]'
+  expect "the selector ran after that and found data unusable" 'grep -q "\"data_usable\": false" /run/celestial/select.json'
+  expect "the app got the directory in /run" '[[ "$(command_line app)" == *"--data=/run/celestial/volatile"* ]]'
+  expect "nothing can be written under the mount point" '! touch /data/probe 2> /dev/null'
+
+  echo "-- erasing the storage, as the recovery page does"
+  systemctl start --no-block celestial-erase-data.service
+  finish unusable
+}
+
+phase_after_erase() {
+  echo "-- after the erase and the restart"
+  wait_until 30 "the panel, the app and the updater run" all_running
+  expect "the check unit made the new filesystem" \
+    '[[ "$(systemctl is-active celestial-data-check.service)" == active ]] && journalctl -u celestial-data-check.service --no-pager | grep -q "holds a new, empty filesystem"'
+  expect "/data is mounted and empty" 'mountpoint -q /data && [[ -z "$(find /data/app /data/releases /data/state -mindepth 1)" ]]'
+  expect "the request to erase is gone, so the next boot keeps what is stored" '[[ ! -e /var/lib/celestial/erase-requested ]]'
+  expect "releases and state are root's 0755, app is celestial's 0750" \
+    '[[ "$(stat -c "%U:%G %a" /data/releases /data/state /data/app | tr "\n" " ")" == "root:root 755 root:root 755 celestial:celestial 750 " ]]'
+  expect "256 MiB is reserved for root; the image is still 1 GiB and fully allocated" \
+    '[[ "$(dumpe2fs -h /var/lib/celestial/data.img 2> /dev/null | sed -n "s/^Reserved block count: *//p")" == 65536 && "$(stat -c %s /var/lib/celestial/data.img)" == 1073741824 ]] && (($(du -k /var/lib/celestial/data.img | cut -f 1) >= 1048576))'
+  expect "the selector finds data usable and the app is on /data/app" \
+    'grep -q "\"data_usable\": true" /run/celestial/select.json && [[ "$(command_line app)" == *"--data=/data/app"* ]]'
+  finish after-erase
+}
+
+case "${1:-}" in
+  provision) phase_provision ;;
+  units) phase_units ;;
+  acceptance) phase_acceptance ;;
+  damage-repairable) phase_damage_repairable ;;
+  after-repair) phase_after_repair ;;
+  damage-gutted) phase_damage_gutted ;;
+  after-gutted) phase_after_gutted ;;
+  damage-beyond-repair) phase_damage_beyond_repair ;;
+  unusable) phase_unusable ;;
+  after-erase) phase_after_erase ;;
+  *)
+    echo "usage: integration.sh <phase>; run.sh has the phases in their order" >&2
+    exit 2
+    ;;
+esac

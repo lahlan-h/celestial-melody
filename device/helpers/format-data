@@ -1,0 +1,54 @@
+#!/bin/sh
+# Makes a new, empty data filesystem inside the image file: everything in it is lost.
+#   format-data /var/lib/celestial/data.img
+# provision.sh runs this once to create the filesystem; check-data runs it at boot when the recovery
+# page's "erase storage" was used. The image must not be mounted.
+#
+# Frozen: installed once by provision.sh and never updated.
+set -eu
+
+IMAGE="${1:?usage: format-data <image file>}"
+# 65536 blocks of 4 KiB = 256 MiB that only root may use. The app (user celestial) is the only thing that
+# can fill /data, and it stops at this line, so the updater always has room: it refuses to start an
+# install with under 150 MB free and a release unpacks to at most 128 MB.
+ROOT_RESERVED_BLOCKS=65536
+
+if [ ! -f "$IMAGE" ]; then
+  echo "celestial: $IMAGE does not exist; provision.sh creates it" >&2
+  exit 1
+fi
+# Writing a new filesystem under a mounted one would corrupt whatever still uses it
+if [ -n "$(losetup --associated "$IMAGE")" ]; then
+  echo "celestial: $IMAGE is attached to a loop device, so it is mounted; not touching it" >&2
+  exit 1
+fi
+
+# The image is preallocated, so what it holds on disk is what it is long. A file much longer than that has
+# been grown by something (e2fsck given the file itself does it), and the fallocate below would then fill
+# the card to match. Half is a wide margin: mkfs releases a few per cent at most.
+size="$(stat -c %s "$IMAGE")"
+allocated=$(($(stat -c %b "$IMAGE") * $(stat -c %B "$IMAGE")))
+if [ "$allocated" -lt $((size / 2)) ]; then
+  echo "celestial: $IMAGE is $size bytes long but holds $allocated; it is not the preallocated image" >&2
+  exit 1
+fi
+
+# In /run because that is there from the first moment of the boot, when /tmp may not be yet
+skeleton="$(mktemp -d /run/celestial-skeleton.XXXXXX)"
+trap 'rm -rf "$skeleton"' EXIT
+install -d -o root -g root -m 0755 "$skeleton/releases" "$skeleton/state"
+install -d -o celestial -g celestial -m 0750 "$skeleton/app"
+
+echo "celestial: creating an ext4 filesystem in $IMAGE"
+# -d puts the directories in as the filesystem is made, so it never exists without them (a power cut
+#    between mkfs and a later mkdir would otherwise leave a /data the app cannot use and nothing repairs).
+# nodiscard: mkfs would otherwise punch the preallocated blocks out of the image file, and a full root
+#    filesystem could later make writes to /data fail.
+# lazy_*_init=0: write the inode tables and journal now, not from a kernel thread during the first hours
+#    of running, when SD card writes are being measured against the display.
+mkfs.ext4 -q -F -L celestial-data -E nodiscard,lazy_itable_init=0,lazy_journal_init=0 -d "$skeleton" "$IMAGE"
+tune2fs -r "$ROOT_RESERVED_BLOCKS" "$IMAGE" > /dev/null
+# Allocates again any block mkfs released while zeroing; changes no data
+fallocate --length "$size" "$IMAGE"
+sync "$IMAGE"
+echo "celestial: $IMAGE holds a new, empty filesystem"

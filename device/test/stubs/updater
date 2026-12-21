@@ -1,0 +1,8 @@
+#!/bin/bash
+# Stand-in for the updater in device/test/run.sh.
+if [[ "${1:-}" == "--version" ]]; then
+  echo "0.0.0-stub"
+  exit 0
+fi
+[[ -e /etc/celestial-test/updater-crashes ]] && exit 1
+exec sleep infinity

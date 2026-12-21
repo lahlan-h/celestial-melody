@@ -1,0 +1,34 @@
+#!/bin/sh
+# Runs when a unit of the running generation has hit its start limit. celestial-fallback@.service runs
+# this with the failed unit's name.
+#
+# What to do about it is the selector's decision (roll back, mark the release bad, or at the factory copy
+# wait and try again). This wrapper exists so that the last rung never ends in a unit that stays failed:
+# if the selector itself fails, the generation is restarted anyway after the same 30 seconds the selector
+# waits at the factory copy.
+#
+# Frozen: installed once by provision.sh and never updated.
+set -u
+
+SELECTOR=/usr/local/lib/celestial/selector
+unit="${1:?usage: unit-kept-failing <unit name>}"
+
+# systemd also starts this when a unit fails while it is being STOPPED (it ignored SIGTERM, or exited with
+# an error), which happens as the old generation makes way for a new one. The selector would then blame the
+# release that is just starting. The two are told apart by what comes next: a unit that is being restarted
+# has a job queued or is already running again; one at its start limit is failed and has neither. (The
+# failed unit's result in MONITOR_SERVICE_RESULT cannot tell them apart: measured with systemd 257, it is
+# "exit-code" in both cases.)
+state="$(systemctl show --property=ActiveState --value "$unit")"
+job="$(systemctl show --property=Job --value "$unit")"
+if [ "$state" != failed ] || [ "${job:-0}" != 0 ]; then
+  echo "celestial: $unit failed while it was being restarted (now $state); nothing to fall back from" >&2
+  exit 0
+fi
+
+"$SELECTOR" fallback "$unit" && exit 0
+
+echo "celestial: selector fallback $unit failed; restarting the generation in 30 seconds regardless" >&2
+sleep 30
+systemctl reset-failed 'celestial-*'
+exec systemctl restart --no-block celestial-select.service

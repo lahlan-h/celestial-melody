@@ -1,0 +1,13 @@
+# Started through OnFailure= when a unit of the generation has reached its start limit. The instance name
+# is the failed unit's full name, for example celestial-fallback@celestial-app.service.service.
+[Unit]
+Description=celestial: %i kept failing
+# Never refused: this is the only way out of a generation that cannot run
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# %i, not %I: unescaping would turn the "-" in the unit name into "/"
+ExecStart=/usr/local/lib/celestial/unit-kept-failing %i
+# At the factory copy the selector waits 30 seconds before it tries again
+TimeoutStartSec=2min

@@ -1,0 +1,37 @@
+# The app: renders the frames and serves the pages on port 80, as the unprivileged user celestial.
+[Unit]
+Description=celestial: app
+Requires=celestial-select.service
+# After the panel only so that the socket is usually there at the first attempt. There is no Requires= or
+# PartOf= on the panel: a restart of the app must never restart the panel, nor the other way round.
+After=celestial-select.service celestial-panel.service
+PartOf=celestial-select.service
+# Five starts in ten minutes. The window is long because a frozen app is only killed after WatchdogSec=,
+# so a release that freezes at every start manages a start every half minute or so.
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=celestial-fallback@%n.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=celestial
+Group=celestial
+EnvironmentFile=-/etc/celestial/device.env
+# start-app execs /run/celestial/current/app with --data=/data/app, or with --data=/run/celestial/volatile
+# when /data is not usable
+ExecStart=/usr/local/lib/celestial/start-app
+# READY=1 comes only once the panel socket is connected; the render loop then sends WATCHDOG=1
+TimeoutStartSec=60
+WatchdogSec=30
+Restart=always
+RestartSec=2
+# See celestial-panel.service: OnFailure= only at the start limit
+RestartMode=direct
+# Port 80 without being root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+# The whole system is read-only to the app except its own two directories. The leading "-" lets the unit
+# start when a directory is missing, which is the case for /data/app whenever /data is not mounted.
+ProtectSystem=strict
+ReadWritePaths=-/data/app -/run/celestial/volatile
