@@ -1,23 +1,12 @@
 import { env } from "./env";
 
-import {
-  animations,
-  drawQR,
-  drawAlbumArt,
-  drawRecord,
-  drawStatusIndicator,
-  STARTUP_ANIMATION_MS,
-} from "@celestial-melody/display";
-import type { Frame, Scene } from "@celestial-melody/display";
+import { drawAlbumArt, STARTUP_ANIMATION_MS } from "@celestial-melody/display";
+import type { Frame } from "@celestial-melody/display";
 import { serve } from "@hono/node-server";
-import { Screen } from "./screen";
+import { ScreenThread } from "./screen-thread";
 import app from "./server";
 import { softwareUpdater } from "./software-update";
 import { spotify } from "./spotify";
-
-const { default: Matrix } = env.MATRIX_MIMIC
-  ? await import("@celestial-melody/ada5407-mimic")
-  : await import("@celestial-melody/ada5407");
 
 const {
   startHotspot,
@@ -36,34 +25,21 @@ const CONNECT_INTERVAL_MS = 5_000;
 const LOGIN_INTERVAL_MS = 1_000;
 const PLAYBACK_INTERVAL_MS = 3_000;
 
-const RECORD_RADIANS_PER_MS = (env.RECORD_REVOLUTIONS_PER_MINUTE * 2 * Math.PI) / 60_000;
-
 // One missed check is Wi-Fi or Spotify dropping out for a moment; this many in a row is worth showing
 const FAILED_PLAYBACK_CHECKS_BEFORE_CONNECTION_TROUBLE = 3;
 
 const UPDATED_STATUS_MS = 5_000;
 const UPDATE_FAILED_STATUS_MS = 60_000;
 
-const screen = new Screen(new Matrix());
+const screen = new ScreenThread(
+  env.MATRIX_MIMIC ? new (await import("@celestial-melody/ada5407-mimic")).default() : undefined,
+);
 
 // Docker stops the app with SIGTERM, which on its own ends the process without running the handler below
 process.on("SIGTERM", () => process.exit(0));
 // The panel goes on showing the last row it was sent once the app has gone, and one lit row looks like a
 // fault. This runs however the app ends: an update, a reset, or a crash
 process.on("exit", () => screen.turnOff());
-
-/**
- * Returns a scene that is one picture, for as long as it is shown
- */
-const still = (frame: Frame): Scene => ({ drawFrame: () => frame });
-
-// Joining the Wi-Fi can outlast the startup animation. The logo with the boot's blinking dot says the
-// display is still starting rather than stuck, until the next scene takes its place
-const stillStarting: Scene = {
-  drawFrame(elapsedMs) {
-    return drawStatusIndicator(animations.resting.drawFrame(elapsedMs), "starting", elapsedMs);
-  },
-};
 
 /**
  * Executes when joining a Wi-Fi network fails, and resets Pi for another attempt
@@ -96,7 +72,7 @@ async function setupWiFi(): Promise<void> {
   await startHotspot(env.HOTSPOT_SSID, env.HOTSPOT_PASSWORD);
 
   // 10.42.0.1 is NetworkManager's default hotspot address
-  screen.show(still(drawQR(`http://10.42.0.1:${env.PORT}`)));
+  screen.show({ name: "qr", url: `http://10.42.0.1:${env.PORT}` });
 
   // The API joins the network; this only waits for it to succeed
   while (!(await isConnected())) await sleep(CONNECT_INTERVAL_MS);
@@ -108,7 +84,7 @@ async function setupWiFi(): Promise<void> {
  * Shows the login QR and waits until the user has logged in to Spotify from their phone
  */
 async function setupSpotify(): Promise<void> {
-  screen.show(still(drawQR(`http://${await getHomeNetworkIpAddress()}:${env.PORT}`)));
+  screen.show({ name: "qr", url: `http://${await getHomeNetworkIpAddress()}:${env.PORT}` });
 
   // The API completes the login; this only waits for it to succeed
   while (!spotify.isLoggedIn()) await sleep(LOGIN_INTERVAL_MS);
@@ -131,21 +107,10 @@ async function fetchAlbumArt(albumArtUrl: string): Promise<Frame> {
 async function spinRecord(): Promise<void> {
   let albumArtUrl: string | undefined;
   let albumArt: Frame | undefined;
-  let isSpinning = false;
-  let rotationRadians = 0;
-  let lastDrawnAtElapsedMs = 0;
   let failedPlaybackChecksInARow = 0;
 
-  screen.show({
-    drawFrame(elapsedMs) {
-      // Turned by the time that has passed rather than by a set amount a frame, so a late frame shows the
-      // record where it should be by then instead of slowing it down
-      if (isSpinning) rotationRadians += RECORD_RADIANS_PER_MS * (elapsedMs - lastDrawnAtElapsedMs);
-      lastDrawnAtElapsedMs = elapsedMs;
-
-      return albumArt ? drawRecord(albumArt, rotationRadians) : animations.resting.drawFrame(elapsedMs);
-    },
-  });
+  screen.updateRecord({ albumArt, isSpinning: false });
+  screen.show({ name: "record" });
 
   while (spotify.isLoggedIn()) {
     try {
@@ -155,7 +120,7 @@ async function spinRecord(): Promise<void> {
       else if (playback.albumArtUrl !== albumArtUrl) albumArt = await fetchAlbumArt(playback.albumArtUrl);
 
       albumArtUrl = playback?.albumArtUrl;
-      isSpinning = playback?.isPlaying ?? false;
+      screen.updateRecord({ albumArt, isSpinning: playback?.isPlaying ?? false });
 
       failedPlaybackChecksInARow = 0;
       screen.hideStatus("connectionTrouble");
@@ -190,10 +155,14 @@ async function start(): Promise<void> {
  * @celestial-melody program entry point
  */
 async function main(): Promise<void> {
-  // Nothing else draws until Wi-Fi is sorted out below, so the animation plays while that happens
-  screen.show(animations.startup);
+  await screen.isReady;
 
-  const startupAnimationIsOver = sleep(STARTUP_ANIMATION_MS).then(() => screen.show(stillStarting));
+  // Nothing else draws until Wi-Fi is sorted out below, so the animation plays while that happens
+  screen.show({ name: "startup" });
+
+  const startupAnimationIsOver = sleep(STARTUP_ANIMATION_MS).then(() =>
+    screen.show({ name: "stillStarting" }),
+  );
 
   // Wait for Pi's NetworkManager to start running before continuing
   while (!(await ping())) await sleep(PING_INTERVAL_MS);
