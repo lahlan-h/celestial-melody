@@ -1,0 +1,4 @@
+node v26.12.1, 20 s of the record at 30 fps asked for
+frames handed to the mimic by the render loop: 588 in all, gaps in ms: least 32.2, median 33.9, 95% under 34.8, 99% under 34.9, most 35.0, mean 34.0
+frames Ink wrote to the terminal:               295 in all, gaps in ms: least 58.1, median 67.9, 95% under 69.2, 99% under 72.1, most 97.6, mean 68.0
+Ink wrote 8.6 MB, 29 kB a frame written

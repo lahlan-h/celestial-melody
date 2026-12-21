@@ -1,0 +1,56 @@
+[17:15:21] temp=49.9'C throttled=0x0
+--- F1: flicker --seconds=9 --label=F1 --led-pwm-dither-bits=2 --led-limit-refresh=200 --font=/kit/10x20.bdf 
+refreshes: 1801 in 9.0 s = 200.0 Hz | gap in ms: least 3.656, median 4.957, 99% under 5.310, 99.9% under 6.340, most 6.687
+late refreshes (over 1.2 of the median, and not made up by the next): 1, at 4.02s(+1.7ms)
+temperature: 48.9 C at start, 48.3 C before the picture, 47.8 C at end
+threads (core, realtime priority, share of one core):  [core 1, priority 50, 12%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+--- F2: flicker --seconds=9 --label=F2 --font=/kit/10x20.bdf 
+refreshes: 998 in 9.0 s = 110.8 Hz | gap in ms: least 8.971, median 8.984, 99% under 9.901, 99.9% under 11.306, most 11.306
+late refreshes (over 1.2 of the median, and not made up by the next): 3, at 4.63s(+1.9ms) 7.83s(+1.9ms) 7.94s(+2.3ms)
+temperature: 48.3 C at start, 47.8 C before the picture, 47.8 C at end
+threads (core, realtime priority, share of one core):  [core 0, priority 50, 8%]  [core 3, priority 99, 64%]
+realtime budget (sched_rt_runtime_us): 990000
+--- F3: flicker --seconds=9 --label=F3 --led-pwm-dither-bits=1 --font=/kit/10x20.bdf 
+refreshes: 1866 in 9.0 s = 207.3 Hz | gap in ms: least 4.748, median 4.864, 99% under 4.999, 99.9% under 6.362, most 6.399
+late refreshes (over 1.2 of the median, and not made up by the next): 5, at 2.85s(+1.3ms) 2.86s(+1.5ms) 2.88s(+1.1ms) 2.89s(+1.5ms) 2.89s(+1.4ms)
+temperature: 47.8 C at start, 48.3 C before the picture, 47.8 C at end
+threads (core, realtime priority, share of one core):  [core 0, priority 50, 13%]  [core 3, priority 99, 89%]
+realtime budget (sched_rt_runtime_us): 990000
+--- F4: flicker --seconds=9 --label=F4 --led-pwm-dither-bits=2 --font=/kit/10x20.bdf 
+refreshes: 3262 in 9.0 s = 362.4 Hz | gap in ms: least 2.610, median 2.738, 99% under 3.871, 99.9% under 5.359, most 5.781
+late refreshes (over 1.2 of the median, and not made up by the next): 61, at 0.07s(+0.6ms) 0.07s(+1.2ms) 2.04s(+0.6ms) 3.76s(+1.5ms) 3.76s(+1.8ms) 3.77s(+1.3ms) 3.77s(+1.8ms) 3.78s(+3.0ms) 3.78s(+1.8ms) 5.92s(+0.6ms) 6.01s(+0.9ms) 6.52s(+2.5ms)
+temperature: 49.4 C at start, 48.3 C before the picture, 48.9 C at end
+threads (core, realtime priority, share of one core):  [core 0, priority 50, 19%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+--- F5: flicker --seconds=9 --label=F5 --led-pwm-lsb-nanoseconds=65 --font=/kit/10x20.bdf 
+refreshes: 1853 in 9.0 s = 205.8 Hz | gap in ms: least 4.836, median 4.846, 99% under 5.037, 99.9% under 6.569, most 6.936
+late refreshes (over 1.2 of the median, and not made up by the next): 5, at 4.11s(+1.2ms) 4.11s(+1.6ms) 4.12s(+1.7ms) 4.13s(+2.1ms) 7.76s(+1.2ms)
+temperature: 49.4 C at start, 48.3 C before the picture, 48.3 C at end
+threads (core, realtime priority, share of one core):  [core 1, priority 50, 13%]  [core 3, priority 99, 89%]
+realtime budget (sched_rt_runtime_us): 990000
+--- F6: flicker --seconds=9 --label=F6 --led-pwm-dither-bits=1 --led-limit-refresh=150 --font=/kit/10x20.bdf 
+refreshes: 1351 in 9.0 s = 150.1 Hz | gap in ms: least 5.016, median 6.681, 99% under 6.930, 99.9% under 8.143, most 8.223
+late refreshes (over 1.2 of the median, and not made up by the next): 0
+temperature: 49.4 C at start, 48.3 C before the picture, 48.3 C at end
+threads (core, realtime priority, share of one core):  [core 1, priority 50, 10%]  [core 3, priority 99, 92%]
+realtime budget (sched_rt_runtime_us): 990000
+--- F7: flicker --seconds=9 --label=F7 --led-pwm-lsb-nanoseconds=65 --led-limit-refresh=150 --font=/kit/10x20.bdf 
+refreshes: 1352 in 9.0 s = 150.1 Hz | gap in ms: least 5.216, median 6.666, 99% under 6.881, 99.9% under 7.545, most 7.804
+late refreshes (over 1.2 of the median, and not made up by the next): 0
+temperature: 49.4 C at start, 48.3 C before the picture, 48.3 C at end
+threads (core, realtime priority, share of one core):  [core 2, priority 50, 10%]  [core 3, priority 99, 92%]
+realtime budget (sched_rt_runtime_us): 990000
+SIGBUS: bus error
+PC=0x55866e3054 m=3 sigcode=2 addr=0x55879b0078
+
+goroutine 0 gp=0x4000002fc0 m=3 mp=0x400006f008 [idle]:
+celestial-melody-diagnostics/panel-tests.sh: line 30: /usr/bin/docker: Input/output error
+celestial-melody-diagnostics/panel-tests.sh: line 30: /usr/bin/docker: Input/output error
+celestial-melody-diagnostics/panel-tests.sh: line 30: /usr/bin/docker: Input/output error
+celestial-melody-diagnostics/panel-tests.sh: line 30: /usr/bin/docker: Input/output error
+celestial-melody-diagnostics/panel-tests.sh: line 36: /usr/bin/docker: Input/output error
+celestial-melody-diagnostics/panel-tests.sh: line 36: /usr/bin/docker: Input/output error
+celestial-melody-diagnostics/panel-tests.sh: line 30: /usr/bin/docker: Input/output error
+celestial-melody-diagnostics/panel-tests.sh: line 29: 35588 Bus error               docker run --rm --privileged -v "$KIT":/kit:ro --entrypoint /kit/hwtest "$DISPLAY_IMAGE" "$@" --font=/kit/10x20.bdf 2>&1
+celestial-melody-diagnostics/panel-tests.sh: line 100: kill: (35587) - No such process

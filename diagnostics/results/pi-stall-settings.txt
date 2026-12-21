@@ -1,0 +1,6 @@
+[17:32:06] temp=48.9'C throttled=0x0
+[17:32:13] temp=48.3'C throttled=0x0
+SIGBUS: bus error
+PC=0x557aca6d7c m=9 sigcode=2 addr=0x557c239620
+
+goroutine 0 gp=0x40001036c0 m=9 mp=0x400026f808 [idle]:

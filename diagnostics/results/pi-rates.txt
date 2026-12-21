@@ -1,0 +1,62 @@
+total 31116
+drwx------ 2 pi pi     4096 Dec 21 16:30 .
+drwx------ 6 pi pi     4096 Dec 21 16:30 ..
+-rw-r--r-- 1 pi pi   974681 Dec 21 16:16 10x20.bdf
+-rwxr-xr-x 1 pi pi  1344560 Dec 21 16:24 hwtest
+-rw-r--r-- 1 pi pi     6533 Dec 21 16:30 node-panel-test.mts
+-rwxr-xr-x 1 pi pi     2046 Dec 21 16:30 panel-tests.sh
+-rw-r--r-- 1 pi pi 14745600 Dec 21 16:25 record-product-drawing.rgb
+-rw-r--r-- 1 pi pi 14745600 Dec 21 16:25 record-reference-drawing.rgb
+-rw-r--r-- 1 pi pi    27815 Dec 21 16:25 test-cover.jpg
+/dev/mmcblk0p2   29G  3.6G   24G  13% /
+[16:30:26] temp=49.4'C throttled=0x0
+--- field --seconds=4 --led-pwm-bits=11 --led-pwm-dither-bits=0 --font=/kit/10x20.bdf 
+refreshes: 445 in 4.0 s = 111.2 Hz | gap in ms: least 8.970, median 8.982, 99% under 9.104, 99.9% under 10.781, most 10.781
+late refreshes (over 1.2 of the median, and not made up by the next): 1, at 2.06s(+1.8ms)
+temperature: 48.3 C at start, 48.3 C before the picture, 47.8 C at end
+threads (core, realtime priority, share of one core):  [core 2, priority 50, 3%]  [core 3, priority 99, 64%]
+realtime budget (sched_rt_runtime_us): 990000
+--- field --seconds=4 --led-pwm-bits=11 --led-pwm-dither-bits=2 --font=/kit/10x20.bdf 
+refreshes: 1464 in 4.0 s = 365.8 Hz | gap in ms: least 2.622, median 2.739, 99% under 3.103, 99.9% under 4.697, most 4.700
+late refreshes (over 1.2 of the median, and not made up by the next): 7, at 0.82s(+0.7ms) 1.81s(+0.7ms) 1.81s(+2.0ms) 1.81s(+1.5ms) 3.81s(+0.7ms) 3.97s(+2.0ms) 3.97s(+1.6ms)
+temperature: 49.4 C at start, 48.9 C before the picture, 48.3 C at end
+threads (core, realtime priority, share of one core):  [core 1, priority 50, 5%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+--- field --seconds=4 --led-pwm-bits=10 --led-pwm-dither-bits=0 --font=/kit/10x20.bdf 
+refreshes: 451 in 4.0 s = 112.7 Hz | gap in ms: least 8.855, median 8.867, 99% under 9.057, 99.9% under 9.988, most 9.988
+late refreshes (over 1.2 of the median, and not made up by the next): 0
+temperature: 49.4 C at start, 48.3 C before the picture, 47.8 C at end
+threads (core, realtime priority, share of one core):  [core 1, priority 50, 3%]  [core 3, priority 99, 64%]
+realtime budget (sched_rt_runtime_us): 990000
+--- field --seconds=4 --led-pwm-bits=10 --led-pwm-dither-bits=2 --font=/kit/10x20.bdf 
+refreshes: 1441 in 4.0 s = 360.2 Hz | gap in ms: least 2.623, median 2.740, 99% under 4.021, 99.9% under 5.512, most 5.839
+late refreshes (over 1.2 of the median, and not made up by the next): 42, at 0.47s(+1.2ms) 0.48s(+0.9ms) 0.54s(+0.6ms) 2.07s(+1.0ms) 2.08s(+0.7ms) 2.08s(+0.6ms) 2.10s(+0.6ms) 2.13s(+0.6ms) 2.27s(+1.3ms) 2.27s(+0.9ms) 2.29s(+0.8ms) 2.30s(+0.6ms)
+temperature: 48.3 C at start, 48.3 C before the picture, 48.3 C at end
+threads (core, realtime priority, share of one core):  [core 1, priority 50, 5%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+--- field --seconds=4 --led-pwm-bits=9 --led-pwm-dither-bits=0 --font=/kit/10x20.bdf 
+refreshes: 457 in 4.0 s = 114.2 Hz | gap in ms: least 8.745, median 8.752, 99% under 8.861, 99.9% under 9.475, most 9.475
+late refreshes (over 1.2 of the median, and not made up by the next): 0
+temperature: 49.4 C at start, 48.9 C before the picture, 47.8 C at end
+threads (core, realtime priority, share of one core):  [core 1, priority 50, 3%]  [core 3, priority 99, 63%]
+realtime budget (sched_rt_runtime_us): 990000
+--- field --seconds=4 --led-pwm-bits=9 --led-pwm-dither-bits=2 --font=/kit/10x20.bdf 
+refreshes: 1513 in 4.0 s = 378.0 Hz | gap in ms: least 2.613, median 2.633, 99% under 2.819, 99.9% under 4.515, most 4.935
+late refreshes (over 1.2 of the median, and not made up by the next): 5, at 2.77s(+2.3ms) 2.77s(+0.9ms) 2.92s(+0.7ms) 2.93s(+1.9ms) 2.93s(+1.0ms)
+temperature: 49.4 C at start, 49.4 C before the picture, 48.3 C at end
+threads (core, realtime priority, share of one core):  [core 1, priority 50, 4%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+--- field --seconds=4 --led-pwm-bits=8 --led-pwm-dither-bits=0 --font=/kit/10x20.bdf 
+refreshes: 463 in 4.0 s = 115.7 Hz | gap in ms: least 8.610, median 8.638, 99% under 8.760, 99.9% under 9.543, most 9.543
+late refreshes (over 1.2 of the median, and not made up by the next): 0
+temperature: 49.4 C at start, 48.9 C before the picture, 47.8 C at end
+threads (core, realtime priority, share of one core):  [core 0, priority 50, 2%]  [core 3, priority 99, 63%]
+realtime budget (sched_rt_runtime_us): 990000
+--- field --seconds=4 --led-pwm-bits=8 --led-pwm-dither-bits=2 --font=/kit/10x20.bdf 
+refreshes: 1566 in 4.0 s = 391.3 Hz | gap in ms: least 2.503, median 2.519, 99% under 3.830, 99.9% under 4.503, most 4.705
+late refreshes (over 1.2 of the median, and not made up by the next): 36, at 0.43s(+0.6ms) 0.71s(+1.0ms) 0.71s(+1.7ms) 0.71s(+1.1ms) 0.72s(+1.9ms) 0.72s(+1.4ms) 0.73s(+0.9ms) 2.80s(+0.5ms) 2.80s(+2.2ms) 2.81s(+0.7ms) 3.13s(+0.6ms) 3.14s(+1.5ms)
+temperature: 48.3 C at start, 48.3 C before the picture, 48.3 C at end
+threads (core, realtime priority, share of one core):  [core 0, priority 50, 4%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+
+[exited with code 0]

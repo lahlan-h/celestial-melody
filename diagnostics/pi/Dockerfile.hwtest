@@ -1,0 +1,25 @@
+# Builds hwtest for the Pi on the Mac, so nothing is ever compiled on the Pi. The matrix library is the
+# copy the product itself runs: the one inside the rpi-led-matrix npm package, unchanged.
+# The library is handed over as a build context of its own, as .dockerignore keeps node_modules out of the
+# main one. Run from the repository's top folder, after npm ci:
+#   docker build --platform linux/arm64 --build-context matrix-library=node_modules/rpi-led-matrix/vendor \
+#     --output diagnostics/pi/kit diagnostics/pi -f diagnostics/pi/Dockerfile.hwtest
+FROM node:22-bookworm-slim AS build
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends make g++ \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY --from=matrix-library lib lib
+COPY --from=matrix-library include include
+COPY --from=matrix-library fonts/10x20.bdf 10x20.bdf
+COPY hwtest.cc hwtest.cc
+# Linked statically, so the one file runs in any container on the Pi. Built for the Pi Zero 2 W's
+# Cortex-A53 rather than for whatever machine does the building
+RUN gcc -O3 -mcpu=cortex-a53 -Iinclude -Ilib -c lib/hardware-mapping.c -o hardware-mapping.o \
+  && g++ -O3 -mcpu=cortex-a53 -static -std=c++11 -fno-exceptions -Iinclude -Ilib \
+      -DDEFAULT_HARDWARE='"adafruit-hat-pwm"' \
+      hwtest.cc lib/*.cc hardware-mapping.o -lpthread -lrt -lm -o hwtest
+
+FROM scratch
+COPY --from=build /build/hwtest /hwtest
+COPY --from=build /build/10x20.bdf /10x20.bdf

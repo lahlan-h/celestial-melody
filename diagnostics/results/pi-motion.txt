@@ -1,0 +1,39 @@
+[16:55:15] temp=51.5'C throttled=0x0
+--- M1: bar --seconds=12 --label=M1 --led-pwm-dither-bits=2 --led-limit-refresh=200 --font=/kit/10x20.bdf 
+refreshes: 2399 in 12.0 s = 199.8 Hz | gap in ms: least 3.249, median 4.973, 99% under 6.371, 99.9% under 7.031, most 7.436
+late refreshes (over 1.2 of the median, and not made up by the next): 26, at 0.33s(+2.1ms) 0.39s(+1.0ms) 0.52s(+1.0ms) 0.86s(+1.7ms) 0.91s(+1.7ms) 0.96s(+1.9ms) 2.00s(+2.5ms) 2.04s(+1.3ms) 2.09s(+1.6ms) 3.14s(+2.3ms) 4.02s(+1.8ms) 4.27s(+1.6ms)
+temperature: 49.9 C at start, 49.4 C before the picture, 50.5 C at end
+threads (core, realtime priority, share of one core):  [core 2, priority 50, 22%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+--- M2: play --seconds=12 --label=M2 --frames=/kit/record-product-drawing.rgb --led-pwm-dither-bits=2 --led-limit-refresh=200 --font=/kit/10x20.bdf 
+refreshes: 2400 in 12.0 s = 200.0 Hz | gap in ms: least 3.163, median 4.961, 99% under 6.133, 99.9% under 7.160, most 7.381
+late refreshes (over 1.2 of the median, and not made up by the next): 23, at 0.11s(+1.9ms) 0.16s(+1.6ms) 0.21s(+1.2ms) 1.24s(+1.5ms) 1.64s(+1.2ms) 2.36s(+1.7ms) 2.41s(+1.7ms) 3.49s(+1.2ms) 3.53s(+1.5ms) 3.53s(+2.4ms) 3.57s(+1.6ms) 4.61s(+1.8ms)
+temperature: 49.9 C at start, 49.4 C before the picture, 49.9 C at end
+threads (core, realtime priority, share of one core):  [core 2, priority 50, 21%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+--- M3: play --seconds=12 --label=M3 --frames=/kit/record-reference-drawing.rgb --led-pwm-dither-bits=2 --led-limit-refresh=200 --font=/kit/10x20.bdf 
+refreshes: 2400 in 12.0 s = 200.0 Hz | gap in ms: least 3.129, median 4.970, 99% under 6.189, 99.9% under 7.155, most 7.293
+late refreshes (over 1.2 of the median, and not made up by the next): 22, at 0.75s(+1.6ms) 0.80s(+1.6ms) 0.84s(+1.4ms) 1.65s(+2.1ms) 1.68s(+2.1ms) 1.88s(+1.8ms) 1.92s(+1.9ms) 3.00s(+2.2ms) 4.13s(+1.8ms) 4.17s(+1.2ms) 5.25s(+1.2ms) 5.29s(+1.6ms)
+temperature: 49.9 C at start, 49.4 C before the picture, 49.9 C at end
+threads (core, realtime priority, share of one core):  [core 1, priority 50, 21%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+--- M4: node product --seconds=12 --label=M4
+frames: 305 in 12 s = 25.4 a second
+gap between frames reaching the panel in ms: least 5.26, median 34.68, 99% under 163.28, 99.9% under 979.72, most 979.72
+drawing a frame in ms: least 0.73, median 0.85, 99% under 56.76, 99.9% under 954.83, most 954.83
+handing a frame to the panel (waits for its refresh) in ms: least 2.10, median 4.55, 99% under 12.49, 99.9% under 44.93, most 44.93
+temperature: 50.464 C at start, 49.926 C at end, node v22.24.0
+--- M5: node play --seconds=12 --label=M5 --frames=/kit/record-reference-drawing.rgb
+refreshes: 2334 in 12 s = 194.5 Hz
+gap in ms: least 2.10, median 4.97, 99% under 7.66, 99.9% under 11.50, most 197.96
+late refreshes (over 1.2 of the median, and not made up by the next): 66
+temperature: 51.002 C at start, 49.926 C at end, node v22.24.0
+--- M6: play --seconds=12 --label=M6 --frames=/kit/record-reference-drawing.rgb --refreshes-per-frame=6 --frame-step=6 --led-pwm-dither-bits=2 --led-limit-refresh=200 --font=/kit/10x20.bdf 
+refreshes: 2400 in 12.0 s = 200.0 Hz | gap in ms: least 1.902, median 4.978, 99% under 6.036, 99.9% under 7.083, most 9.361
+late refreshes (over 1.2 of the median, and not made up by the next): 17, at 0.39s(+1.3ms) 0.43s(+1.0ms) 0.56s(+1.5ms) 1.51s(+1.2ms) 1.55s(+1.1ms) 2.63s(+1.4ms) 3.76s(+4.4ms) 3.80s(+1.5ms) 4.88s(+1.3ms) 4.92s(+2.1ms) 6.00s(+2.1ms) 6.05s(+1.5ms)
+temperature: 48.9 C at start, 49.4 C before the picture, 49.4 C at end
+threads (core, realtime priority, share of one core):  [core 0, priority 50, 20%]  [core 3, priority 99, 100%]
+realtime budget (sched_rt_runtime_us): 990000
+[16:57:46] temp=49.9'C throttled=0x0
+
+display started again: running

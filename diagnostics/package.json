@@ -1,0 +1,6 @@
+{
+  "name": "celestial-melody-diagnostics",
+  "private": true,
+  "description": "Scripts that measure the display. Nothing here ships to the Pi.",
+  "type": "module"
+}

@@ -1,0 +1,44 @@
+Mon 21 Dec 17:40:52 AEDT 2026
+ 17:40:52 up 8 min,  1 user,  load average: 0.02, 0.13, 0.08
+get_rsts=20
+throttled=0x0
+temp=43.5'C
+--- containers before
+celestial-melody-celestial-melody-1  Exited (0) 8 minutes ago
+celestial-melody-watchtower-1  Up 8 minutes (healthy)
+ Container celestial-melody-celestial-melody-1  Started
+--- filesystem and SD card messages this boot
+Dec 21 17:31:36 celestial kernel: mmc0: host does not support reading read-only switch, assuming write-enable
+Dec 21 17:31:36 celestial kernel: mmc0: new high speed SDHC card at address aaaa
+Dec 21 17:31:36 celestial kernel: mmcblk0: mmc0:aaaa SL32G 29.7 GiB
+Dec 21 17:31:36 celestial kernel:  mmcblk0: p1 p2
+Dec 21 17:31:36 celestial kernel: mmcblk0: mmc0:aaaa SL32G 29.7 GiB (quirks 0x00004000)
+Dec 21 17:31:36 celestial kernel: EXT4-fs (mmcblk0p2): mounted filesystem bd2046fa-cbbe-4093-8372-500abf23f499 ro with ordered data mode. Quota mode: none.
+Dec 21 17:31:36 celestial kernel: EXT4-fs (mmcblk0p2): re-mounted bd2046fa-cbbe-4093-8372-500abf23f499 r/w.
+--- fsck at boot
+Dec 21 17:31:39 celestial systemd-fsck[369]: Dirty bit is set. Fs was not properly unmounted and some data may be corrupt.
+Dec 21 17:31:39 celestial systemd-fsck[369]:  Automatically removing dirty bit.
+Dec 21 17:31:39 celestial systemd-fsck[369]: *** Filesystem was changed ***
+Dec 21 17:31:39 celestial systemd-fsck[369]: /dev/mmcblk0p1: 536 files, 137504/1032408 clusters
+--- root filesystem
+/dev/mmcblk0p2 on / type ext4 (rw,noatime)
+--- ramoops overlay and pstore
+ramoops.dtbo
+ramoops-pi4.dtbo
+ramoops-pi5.dtbo
+ls: cannot open directory '/sys/fs/pstore': Permission denied
+--- containers after
+celestial-melody-celestial-melody-1  Up 30 seconds
+celestial-melody-watchtower-1  Up 9 minutes (healthy)
+Destroying matrix
+Destroying matrix
+Destroying matrix
+Destroying matrix
+Destroying matrix
+Destroying matrix
+display process 1480
+    TID CLS RTPRIO PSR %CPU COMMAND
+   1506  FF     99   3 99.7 node
+celestial-melody-celestial-melody-1  Up 44 seconds
+celestial-melody-watchtower-1  Up 9 minutes (healthy)
+temp=45.6'C
