@@ -15,12 +15,20 @@ const (
 	// looking idle, and its failure is how a viewer that vanished is noticed while the picture is still.
 	keepAliveComment = ": keep-alive\n\n"
 
+	// Streams stay open, so without a limit of their own they could use up every connection the device
+	// allows
+	maxStreams = 8
+
 	frameBytes = len(frame.Frame{}.Pix)
 )
 
 // ServeHTTP streams the preview as server-sent events until the viewer goes away: one "frame" event
 // for each frame handed out, whose data is the base64 of the frame's bytes.
 func (h *Hub) ServeHTTP(response http.ResponseWriter, request *http.Request) {
+	if h.viewerCount.Load() >= maxStreams {
+		http.Error(response, "too many previews are open", http.StatusServiceUnavailable)
+		return
+	}
 	controller := http.NewResponseController(response)
 
 	// Each write gets its own deadline, so that a viewer who has stopped reading is dropped instead

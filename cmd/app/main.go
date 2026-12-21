@@ -16,7 +16,11 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/app"
 	"github.com/lahlan-h/celestial-melody/internal/buildinfo"
+	"github.com/lahlan-h/celestial-melody/internal/httpguard"
 )
+
+// maxConnections is far more than a household's phones and laptops use, and little enough memory.
+const maxConnections = 64
 
 const (
 	exitDone   = 0
@@ -89,7 +93,7 @@ func run(ctx context.Context, arguments []string, stdout, stderr io.Writer) int 
 		return exitFailed
 	}
 	logger.Printf("version %s, serving on %s", buildinfo.Version, listener.Addr())
-	if err := program.Run(ctx, listener); err != nil {
+	if err := program.Run(ctx, httpguard.LimitConnections(listener, maxConnections)); err != nil {
 		logger.Print(err)
 		return exitFailed
 	}

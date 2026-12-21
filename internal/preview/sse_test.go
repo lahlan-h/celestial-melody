@@ -118,6 +118,20 @@ func readFrameEvent(t *testing.T, stream *bufio.Reader) *frame.Frame {
 	return picture
 }
 
+func TestAPreviewBeyondTheLimitIsTurnedAway(t *testing.T) {
+	hub := NewHub(0)
+	for range maxStreams {
+		hub.Subscribe(t.Context())
+	}
+
+	response := httptest.NewRecorder()
+	hub.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/preview", nil))
+
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", response.Code)
+	}
+}
+
 func TestTheStreamCarriesEachFrameAsAnEvent(t *testing.T) {
 	hub := NewHub(0)
 	served := serve(t, hub)

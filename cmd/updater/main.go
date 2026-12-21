@@ -18,9 +18,13 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/buildinfo"
 	"github.com/lahlan-h/celestial-melody/internal/bundle"
+	"github.com/lahlan-h/celestial-melody/internal/httpguard"
 	"github.com/lahlan-h/celestial-melody/internal/registry"
 	"github.com/lahlan-h/celestial-melody/internal/updater"
 )
+
+// maxConnections is far more than a household's phones and laptops use, and little enough memory.
+const maxConnections = 64
 
 const (
 	exitDone   = 0
@@ -219,5 +223,5 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer,
 	if err != nil {
 		return err
 	}
-	return service.Serve(ctx, listener)
+	return service.Serve(ctx, httpguard.LimitConnections(listener, maxConnections))
 }

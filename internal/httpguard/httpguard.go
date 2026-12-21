@@ -3,6 +3,7 @@
 package httpguard
 
 import (
+	"encoding/json"
 	"mime"
 	"net"
 	"net/http"
@@ -17,7 +18,9 @@ const HeaderName = "X-Celestial"
 func StateChanging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if reason := refusal(request); reason != "" {
-			http.Error(response, reason, http.StatusForbidden)
+			response.Header().Set("Content-Type", "application/json")
+			response.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(response).Encode(map[string]string{"error": reason})
 			return
 		}
 		next.ServeHTTP(response, request)
@@ -33,7 +36,7 @@ func refusal(request *http.Request) string {
 		return "Content-Type must be application/json"
 	}
 	if !isLocalHost(request.Host) {
-		return "this device only answers to its own address"
+		return "open this page as http://celestial.local or by the device's IP address to change anything"
 	}
 	return ""
 }
