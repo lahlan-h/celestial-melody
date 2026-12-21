@@ -35,4 +35,6 @@ COPY --from=build /app/node_modules /app/node_modules
 COPY --from=build /app/package.json /app/package.json
 COPY --from=build /app/packages /app/packages
 
-CMD ["node", "--import", "tsx", "src/index.ts"]
+# On the Pi Zero 2 W, V8's top compiler never finishes a job: its threads run flat out, the Pi heats up and
+# the drawing code is left uncompiled. The compiler below it finishes, and draws a frame just as fast
+CMD ["node", "--no-turbofan", "--import", "tsx", "src/index.ts"]
