@@ -197,12 +197,13 @@ How they hold together:
   restarted together only by a restart of `celestial-select.service`, which is how the selector switches
   releases (`systemctl reset-failed 'celestial-*'`, then `systemctl restart --no-block celestial-select.service`).
 - **Start limits:** panel 10 starts in 2 minutes; app 5 in 10 minutes; updater 5 in 10 minutes. A unit that
-  hits its limit triggers `celestial-fallback@`, and the selector decides: roll back, or at the factory copy
-  wait 30 s and start the generation again. `RestartMode=direct` is what makes this fire once, at the limit,
+  hits its limit triggers `celestial-fallback@`, and the selector decides: go to the release before,
+  or, at the factory copy, wait 30 s and start that one unit again (the updater keeps running there, because
+  installing a release is the way out). `RestartMode=direct` is what makes this fire once, at the limit,
   and not at every crash.
 - **If the selector itself fails**, the device still lights up. `helpers/select-generation` then points
-  `/run/celestial/current` at the factory copy by its fixed path, and `helpers/unit-kept-failing` restarts
-  the generation after 30 s when `selector fallback` fails. No path ends in a unit that stays failed.
+  `/run/celestial/current` at the factory copy by its fixed path, and `helpers/unit-kept-failing` does
+  the restarting itself after 30 s when `selector fallback` fails. No path ends in a unit that stays failed.
 - **If `/data` cannot be used**, `helpers/start-app` gives the app `--data=/run/celestial/volatile`, a
   directory in memory, so the display runs and forgets its settings at the next restart. `/data/app` is
   used only when the selector found `/data` usable for this generation and the directory is writable.
@@ -224,11 +225,12 @@ How they hold together:
 /usr/local/lib/celestial/start-app             chooses the app's data directory
 /usr/local/lib/celestial/unit-kept-failing     runs `selector fallback`, with its backstop
 /usr/local/lib/celestial/check-data            the check, or the erase, before /data is mounted
-/usr/local/lib/celestial/format-data           makes a new, empty data filesystem
+/usr/local/lib/celestial/format-data           makes the image file anew, with an empty filesystem
 /usr/local/lib/celestial/factory/            the factory copy of the release
 /etc/celestial/device.env                    settings fixed at provisioning (root, 0600)
 /etc/systemd/system/celestial-*              the units
 /var/lib/celestial/data.img                  the data filesystem, as one preallocated file
+/var/lib/celestial/data.size                 how large that file is to be, for when an erase makes it anew
 /var/lib/celestial/erase-requested           present only between an erase request and the next boot
 /data/releases/  /data/state/                releases installed by the updater; the selector's state
 /data/app/                                   the app's settings (user celestial)

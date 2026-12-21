@@ -36,6 +36,8 @@ names, and installs exactly that when told to:
    Then the release is kept. If not, or if it says nothing for three minutes, or if it crashes over and over,
    the previous release comes back and the page says why.
 
+"Go back" on the page does the same by hand: to the release before, or to the factory copy when there is none.
+
 Up to step 2 the running release is untouched, so a power cut or a lost connection costs nothing. After it, a
 pending release has two starts to prove itself. Below the two installed releases there is always the factory
 copy, on the part of the card that updates never write to.
