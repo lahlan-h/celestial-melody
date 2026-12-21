@@ -44,7 +44,7 @@ func TestHealthHasTheShapeTheUpdaterReads(t *testing.T) {
 	want := map[string]any{
 		"version": testVersion,
 		"ready":   false,
-		"panel":   map[string]any{"connected": false, "answered_ratio": 0.0, "lit": false},
+		"panel":   map[string]any{"connected": false, "answered_ratio": 0.0, "lit": false, "off_for_heat": false},
 	}
 	if !reflect.DeepEqual(report, want) {
 		t.Errorf("/healthz = %s\nwant %v", body, want)

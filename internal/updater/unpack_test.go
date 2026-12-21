@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -183,6 +184,21 @@ func TestUnpackStopsAtTheSizeLimits(t *testing.T) {
 
 	if _, err := unpackInto(t, registrytest.Gzip(registrytest.Tar(big(limit-100)...)), limit); err != nil {
 		t.Errorf("a release just within the limit was refused: %v", err)
+	}
+}
+
+func TestUnpackIsNotFooledByASizeThatOverflowsTheTotal(t *testing.T) {
+	var archive bytes.Buffer
+	writer := tar.NewWriter(&archive)
+	writer.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "release/app", Size: 3, Mode: 0o755})
+	writer.Write([]byte("app"))
+	// Its content never comes: the size alone has to be refused
+	writer.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "release/panel", Size: math.MaxInt64})
+
+	_, err := unpackInto(t, registrytest.Gzip(archive.Bytes()), maxUnpackedBytes)
+
+	if err == nil || !strings.Contains(err.Error(), "unpacks to more than") {
+		t.Fatalf("error = %v, want the size limit", err)
 	}
 }
 

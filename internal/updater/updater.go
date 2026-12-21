@@ -178,9 +178,11 @@ func (u *Updater) Start(ctx context.Context) error {
 	}
 
 	if status.Running != nil {
-		digest, err := bundle.ReadDigest(status.Running.Directory)
-		if id := strings.TrimPrefix(digest, "sha256:"); err == nil && validID(id) {
-			u.runningID = id
+		// Only the factory release has to be asked: its id is not its name
+		u.runningID = status.Running.ID
+		if !validID(u.runningID) {
+			digest, _ := bundle.ReadDigest(status.Running.Directory)
+			u.runningID = strings.TrimPrefix(digest, "sha256:")
 		}
 	}
 

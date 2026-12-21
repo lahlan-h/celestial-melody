@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	resultInstalled   = "installed"
 	resultRefused     = "refused"
 	resultInterrupted = "interrupted"
 	// The real file is a few hundred bytes.

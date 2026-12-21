@@ -417,6 +417,20 @@ func TestInstallOfTheRunningReleaseSaysItIsUpToDate(t *testing.T) {
 	}
 }
 
+func TestTheRunningReleaseIsKnownEvenWhenItsDigestFileIsLost(t *testing.T) {
+	d := newDevice(t)
+	published := d.publish(registrytest.OCIIndex)
+	d.selector.status.Current = published.ID
+	d.selector.status.Running = &Running{ID: published.ID, Slot: "current",
+		Directory: filepath.Join(d.releases(), published.ID)}
+
+	status := d.install(d.start())
+
+	if status.LastResult == nil || status.LastResult.Reason != "already up to date" {
+		t.Errorf("last result = %+v", status.LastResult)
+	}
+}
+
 // installedButNotRunning puts the published release on the device as one that kept failing.
 func installedButNotRunning(t *testing.T, d *device) registrytest.Published {
 	t.Helper()

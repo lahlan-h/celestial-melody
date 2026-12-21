@@ -73,10 +73,11 @@ func unpack(layer io.Reader, limit int64, create createFile) error {
 		}
 		seen[name] = true
 
-		total += header.Size
-		if header.Size < 0 || total > limit {
+		// Subtracted, because adding a size near the largest number there is would wrap around
+		if header.Size < 0 || header.Size > limit-total {
 			return fmt.Errorf("the layer unpacks to more than %d MB", limit>>20)
 		}
+		total += header.Size
 		if err := writeFile(create, name, permissions, archive, header.Size); err != nil {
 			return err
 		}

@@ -73,6 +73,14 @@ func (u *Updater) commit(ctx context.Context) {
 	// The attempt on disk is the one that led here; it knows the version of what was replaced
 	attempt, _ := u.readAttempt()
 	result := u.resultOfOutcome(status.LastOutcome, attempt)
+	if attempt != nil && status.Pending == "" {
+		// Closed, or it would pass for an interrupted install once a later change of release is the
+		// selector's last outcome
+		attempt.Result = resultInstalled
+		if err := u.writeAttempt(*attempt); err != nil {
+			u.config.Log.Printf("record the finished attempt: %v", err)
+		}
+	}
 	u.mutex.Lock()
 	defer u.mutex.Unlock()
 	u.lastResult = result
@@ -104,6 +112,7 @@ func (u *Updater) probeApp(ctx context.Context) string {
 			Connected     bool    `json:"connected"`
 			AnsweredRatio float64 `json:"answered_ratio"`
 			Lit           bool    `json:"lit"`
+			OffForHeat    bool    `json:"off_for_heat"`
 		} `json:"panel"`
 	}
 	if err := json.Unmarshal(body, &health); err != nil {
@@ -116,6 +125,8 @@ func (u *Updater) probeApp(ctx context.Context) string {
 		return "the app was not ready"
 	case !health.Panel.Connected:
 		return "the panel was not connected to the app"
+	case health.Panel.OffForHeat:
+		// Dark on purpose: a hot device is not the new release's fault
 	case health.Panel.AnsweredRatio < minAnsweredRatio:
 		return fmt.Sprintf("the panel showed only %.0f%% of its frames in time", health.Panel.AnsweredRatio*100)
 	case !health.Panel.Lit:

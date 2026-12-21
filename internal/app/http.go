@@ -63,6 +63,8 @@ type panelHealth struct {
 	AnsweredRatio float64 `json:"answered_ratio"`
 	// Lit is true once a frame with any light in it has been sent.
 	Lit bool `json:"lit"`
+	// OffForHeat is true while the app keeps the panel off because the device is too hot.
+	OffForHeat bool `json:"off_for_heat"`
 }
 
 type health struct {
@@ -76,6 +78,7 @@ func (a *App) panelHealth() panelHealth {
 		Connected:     a.display.connected.Load(),
 		AnsweredRatio: a.display.answered(),
 		Lit:           a.display.lit.Load(),
+		OffForHeat:    a.display.governed.Load().PanelOff,
 	}
 }
 

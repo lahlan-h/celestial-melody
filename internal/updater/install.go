@@ -18,8 +18,10 @@ const (
 	// An install needs room for the download and for the release it becomes.
 	minFreeBytes = 150 << 20
 
-	versionLimit   = 5 * time.Second
-	selfCheckLimit = time.Minute
+	versionLimit = 5 * time.Second
+	// The self-check downloads the release once more within a limit of its own, the same as this
+	// install's. A shorter one here would refuse every update on a slow connection.
+	selfCheckLimit = 5*time.Minute + 30*time.Second
 	// What a staged program may find its tools with; nothing else of this process's environment
 	// reaches it.
 	stagedPath = "PATH=/usr/sbin:/usr/bin:/sbin:/bin"
