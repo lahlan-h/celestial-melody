@@ -5,7 +5,7 @@
 #   ssh -t pi@celestial.local sudo celestial-install/device/acceptance/survey.sh | tee survey.txt
 # Without sudo it still runs; the parts that need root say so.
 #
-# It answers the questions the investigation left open: whether the kernel can run the panel's core
+# It answers the questions that only the Pi can settle: whether the kernel can run the panel's core
 # without timer ticks, which core handles which interrupt, how much memory the firmware and the kernel
 # keep back, what the SD card is, whether the supply sagged, and whether the last reset left a message.
 set -uo pipefail

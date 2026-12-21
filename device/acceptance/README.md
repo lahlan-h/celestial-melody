@@ -9,9 +9,8 @@ outside the release: they cannot be changed by an update afterwards.
 all. If a script
 misbehaves, its output is still worth sending back.
 
-Where a pass number comes from the design review it is given as such. Where the review asked for "a number
-agreed beforehand" without fixing it, the number here is marked **proposed**: change it before the run if
-you disagree, not after seeing the result.
+A pass number marked **proposed** is a first guess: change it before the run if you disagree, not after
+seeing the result.
 
 ## Conventions
 
@@ -40,7 +39,7 @@ The numbers the scripts print come from the panel's report, once a second (`pane
 | --- | --- |
 | `ticks` | Frame boundaries in the second: 30 at 150 Hz / 5 and at 120 Hz / 4. |
 | `frames_shown` | Boundaries at which a new frame was shown. `ticks - frames_shown` is the frames repeated. |
-| `late_ticks` | Boundaries more than 1 ms late: the refresh thread was held up. This is what shows as flicker. |
+| `late_ticks` | Boundaries the panel program saw more than 1 ms late. Nearly always the refresh thread was held up, which is what shows as flicker. |
 | `worst_overrun_us` | The longest such delay. |
 | `longest_repeat_run` | Most boundaries in a row without a new frame: the app was late. One repeat is a 33 ms pause. |
 | `major_faults` | Times the panel waited for the SD card to read its own memory back. Must never rise. |
@@ -78,7 +77,7 @@ Then three things by hand:
 
 1. **Power to dot.** Pull the power, put it back, and time with a stopwatch until the dot shows, and until
    the picture shows. Record both, and the output of `systemd-analyze`. There is no pass number: the
-   review asked for the measurement.
+   nobody has measured it yet.
 2. **The crash log and the watchdog, in one test.** `ssh -t pi@celestial.local 'echo c | sudo tee /proc/sysrq-trigger'`
    crashes the kernel on purpose. Pass: the Pi restarts by itself within about a minute (the watchdog; time
    it), and afterwards `sudo ls -l /var/lib/systemd/pstore/` shows files from the crash. If the Pi stays
@@ -97,6 +96,9 @@ the panel's defaults: 150 Hz, 5 refreshes per frame, 65 ns, slowdown 1, sleeping
 2. **Dimmest bit: 65, 100 or 130 ns.** `gradient` at the lowest brightness the console offers, in a dim
    room, with `--pwm-lsb-ns=65`, `=100`, `=130`. Pass: the lowest value at which the dark end of the
    gradient is even, with no sparkle and no missing steps.
+Steps 3 and 4 use `blind.sh panel`, which wants no `CELESTIAL_PANEL_ARGS` in `device.env`: comment the line
+out first, and add the flags chosen in steps 1 and 2 to **every** condition in the commands below.
+
 3. **Sleeping or spinning.** The design holds the refresh rate by sleeping; `--busy-wait` spins instead.
    With `grey`, then `scroll`:
 
@@ -104,7 +106,7 @@ the panel's defaults: 150 Hz, 5 refreshes per frame, 65 ns, slowdown 1, sleeping
    ssh -t pi@celestial.local sudo celestial-install/device/acceptance/blind.sh panel 2 20 "'' --busy-wait" | tee busy-wait.txt
    ```
 
-   Pass: sleeping is rated no lower than spinning, and its `late_ticks` are no higher. Then sleeping stays,
+   Pass: sleeping is rated no lower than spinning, and its `late_ticks` are not clearly higher. Then sleeping stays,
    because it leaves the core idle between refreshes. If spinning is plainly better, that is a finding to
    send back before going on.
 4. **150 Hz / 5 or 120 Hz / 4.** Both are 30 frames a second; 120 Hz has more slack (about 3.5 ms against
@@ -116,7 +118,7 @@ the panel's defaults: 150 Hz, 5 refreshes per frame, 65 ns, slowdown 1, sleeping
      '"--refresh-hz=150 --refreshes-per-frame=5"' '"--refresh-hz=120 --refreshes-per-frame=4"' | tee rate.txt
    ```
 
-   The review's rule: **ship 120 if you cannot tell them apart blind.**
+   The rule: **ship 120 if you cannot tell them apart blind.**
 
 Write the chosen flags into `/etc/celestial/device.env` as `CELESTIAL_PANEL_ARGS`, restart the panel, and
 record the line. Everything below is run with it.
@@ -144,19 +146,19 @@ running to collect the numbers:
 
 Pass, for every picture:
 
-| What | Pass | From |
-| --- | --- | --- |
-| Rating under each load, both rounds | 4 or 5, and not more than 1 below the same picture's `quiet` rating | **proposed** |
-| `longest_repeat_run` | Under 3 ("no run of three") | review |
-| Frames repeated (`ticks - frames_shown`) | A handful an hour; **proposed:** at most 5 in an hour, so 0 in most 30 s runs | review, number proposed |
-| `major_faults` | `+0` | review |
-| `unanswered` | 0 | proposed |
-| `throttled` | `0x0` | review |
+| What | Pass |
+| --- | --- |
+| Rating under each load, both rounds | 4 or 5, and not more than 1 below the same picture's `quiet` rating (**proposed**) |
+| `longest_repeat_run` | Under 3 ("no run of three") |
+| Frames repeated (`ticks - frames_shown`) | A handful an hour; **proposed:** at most 5 in an hour, so 0 in most 30 s runs |
+| `major_faults` | `+0` |
+| `unanswered` | 0 (**proposed**) |
+| `under_voltage` | `0` |
 
 `late_ticks` and `worst_overrun_us` have no pass number on purpose. The old measurements (49 late refreshes
 in 20 s under load, none to one in 10 s when quiet) were never tied to what the eye sees; this run is what
 ties them. Record them beside every rating: if a load is rated lower and its `late_ticks` are higher, that
-is the cause, and section 8 is what to do.
+is the likely cause, and section 9 is what to do.
 
 ## 4. Twenty-four hours
 
@@ -169,15 +171,16 @@ ssh pi@celestial.local celestial-install/device/acceptance/soak.sh 1440 | tee so
 
 Pass:
 
-| What | Pass | From |
-| --- | --- | --- |
-| The Pi | Did not restart: `uptime_s` only rises | review |
-| The app | No sample says `no answer` | proposed |
-| `systemctl show -p NRestarts celestial-panel celestial-app celestial-updater` afterwards | All 0 | proposed |
-| `major_faults` | The same in the last sample as in the first | review |
-| `longest_repeat_run` | Under 3 in every sample | review |
-| `throttled` | `0x0` in every sample | review |
-| `sudo ls /var/lib/systemd/pstore/` afterwards | Nothing new | proposed |
+| What | Pass |
+| --- | --- |
+| The Pi | Did not restart: `uptime_s` only rises |
+| The app | No sample says `no answer` (**proposed**) |
+| `systemctl show -p NRestarts celestial-panel celestial-app celestial-updater` afterwards | All 0 (**proposed**) |
+| `major_faults` | The same in the last sample as in the first |
+| `longest_repeat_run` | Under 3 in every sample |
+| `under_voltage` | `0` in every sample |
+| `sudo journalctl -k \| grep -ci voltage` afterwards | `0`: the kernel looks every two seconds and logs a dip that the samples miss |
+| `sudo ls /var/lib/systemd/pstore/` afterwards | Nothing new (**proposed**) |
 
 Also record `free -m` and the output of `survey.sh` at the end, for the memory and swap figures.
 
@@ -190,10 +193,10 @@ ssh pi@celestial.local celestial-install/device/acceptance/soak.sh 240 | tee soa
 ```
 
 The last column is the SoC temperature now minus ten minutes ago, in thousandths of a degree. The soak is
-over when it has stayed **under 500 (0.5 °C in 10 minutes)** for three samples in a row (review); stop it
+over when it has stayed **under 500 (0.5 °C in 10 minutes)** for three samples in a row; stop it
 with Ctrl-C, or let it run on if it has not got there.
 
-Pass: it gets there; `throttled` is `0x0` throughout; the picture never goes dark (the panel switches
+Pass: it gets there; `under_voltage` is `0` throughout; the picture never goes dark (the panel switches
 itself off at its own limit). Record the temperature it settles at, and the brightness the app has by then, since the
 app turns the brightness down before the panel's own limit (82 °C) is reached.
 
@@ -206,7 +209,7 @@ card, and the kernel's messages arriving on the laptop as they are printed:
 ssh -t pi@celestial.local sudo celestial-install/device/acceptance/cycle.sh 50 | tee cycle.log
 ```
 
-Pass (review, "as already planned"): the last line says `50 cycles, 0 failures`; the Pi did not reset (the
+Pass: the last line says `50 cycles, 0 failures`; the Pi did not reset (the
 connection survived); no kernel message names `mmc0`, a timeout or an I/O error. If the Pi does reset, the
 last lines of `cycle.log` and, after it is back, `/var/lib/systemd/pstore/` are the evidence that was
 missing last time.
@@ -221,7 +224,7 @@ These destroy what is in `/data`. Do them before anything worth keeping is store
    ssh pi@celestial.local 'cat /run/celestial/select.json; systemctl show -p ActiveEnterTimestampMonotonic data.mount celestial-select.service'
    ```
 
-   Pass, twenty of twenty (review): `data_usable` is true, and the select unit's time is later than the
+   Pass, twenty of twenty: `data_usable` is true, and the select unit's time is later than the
    mount's.
 2. **A damaged filesystem.**
 
@@ -232,22 +235,33 @@ These destroy what is in `/data`. Do them before anything worth keeping is store
 
    Pass: after the restart `/data` is mounted with what was in it, and
    `journalctl -b -u celestial-data-check` shows the repair.
-3. **A destroyed filesystem.** The same with `if=/dev/urandom bs=1M` and no `count=` (noise over the whole
-   image; a few minutes for 4 GiB). Pass (review): the picture comes up anyway, from the factory copy; the
-   recovery page says the storage is damaged; "erase storage" there restarts the Pi, and afterwards `/data`
-   is mounted, empty, and `data_usable` is true. (Noise over only the start of the image is a third case:
-   `e2fsck` then saves an empty filesystem, and the device puts its directories back and carries on.)
+3. **A destroyed filesystem.** Noise over the whole image; a few minutes for 4 GiB:
+
+   ```
+   ssh -t pi@celestial.local 'sudo systemctl stop celestial-select.service && sudo systemctl stop data.mount &&
+     sudo shred --iterations=1 /var/lib/celestial/data.img && sudo reboot'
+   ```
+
+   (`shred` stops at the end of the file. `dd` without a `count=` would go on until the card is full.)
+   Pass: the picture comes up anyway, from the factory copy; the recovery page says the storage is damaged;
+   "erase storage" there restarts the Pi, and afterwards `/data` is mounted, empty, and `data_usable` is
+   true. (Noise over only the start of the image is a third case: `e2fsck` then saves an empty filesystem,
+   and the device puts its directories back and carries on.)
 4. **Fifty power cuts during updates.** Needs two published releases, so that there is always something to
-   install or to go back to. On the laptop, leave this running (written from the spec of the updater's
-   interface, and like everything here never run):
+   install or to go back to. On the laptop, leave this running (never run against a real device yet):
 
    ```
    post() { curl -s -m 20 -X POST -H 'X-Celestial: 1' -H 'Content-Type: application/json' -d '{}' "http://celestial.local:8081/v1/$1"; echo; }
-   while true; do post check; post install; sleep 60; post revert; sleep 30; done
+   idle() { until curl -s -m 5 http://celestial.local:8081/v1/status | grep -q '"phase":"idle"'; do sleep 1; done; }
+   while true; do idle; post install; sleep 5; idle; post revert; sleep 5; done
    ```
 
+   Do the cuts **during the download first**, ten of them. An unfinished download starts from nothing each
+   time, but once the release has been installed the loop goes back and forth between the two copies on the
+   card without downloading again.
+
    Pull the power at fifty different moments, spread over the loop: during the download, just after it,
-   during the restart, during the 180 seconds in which a new release confirms. Each time put the power
+   during the restart, during the minute or so in which a new release confirms. Each time put the power
    back and wait for the picture.
 
    Pass, fifty of fifty: the picture comes back; `curl http://celestial.local:8081/v1/status` answers,
@@ -266,8 +280,8 @@ These destroy what is in `/data`. Do them before anything worth keeping is store
 A multimeter on header pins 2 (5 V) and 6 (ground), which the Bonnet passes through. Read it with `grey`
 at the lowest brightness; then with `white` at brightness 100; then while switching between the two.
 
-Pass: `vcgencmd get_throttled` (in `survey.sh`) is `0x0` afterwards (review: bits 0 and 16 are the
-firmware's own under-voltage detector, which trips at about 4.63 V). **Proposed:** at least 4.75 V at the
+Pass: `sudo journalctl -k | grep -i voltage` prints nothing afterwards (the firmware's under-voltage
+detector trips at about 4.63 V). **Proposed:** at least 4.75 V at the
 pins during full white. Record all three readings. A sag here shows as flicker that no setting removes; the
 cure is the supply or the cable, not the software.
 

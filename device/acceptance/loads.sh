@@ -4,7 +4,6 @@
 #   sudo ./loads.sh spawn <seconds>           starts processes as fast as it can, and does nothing else
 #   sudo ./loads.sh wifi <seconds> <url>      downloads the URL over and over to /dev/null in ONE process
 #   sudo ./loads.sh sd <seconds>              reads the SD card directly, past the page cache, in ONE process
-#   sudo ./loads.sh all <seconds> <url>       quiet, spawn, wifi and sd, one after the other
 #
 # While a load runs, the app's /api/status is read once a second (without starting processes, see lib.sh)
 # and the panel's one-second reports are added up, so every load ends with one line of numbers to set
@@ -18,38 +17,45 @@ SD_CARD=/dev/mmcblk0
 NETWORK_COUNTER=/sys/class/net/wlan0/statistics/rx_bytes
 
 usage() {
-  sed -n '2,8s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
+  sed -n '2,7s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
   exit 2
 }
 
 stamp() {
-  echo "$(printf '%(%H:%M:%S)T' -1) (uptime $(uptime_seconds) s)"
+  read_uptime
+  printf '%(%H:%M:%S)T (uptime %s s)\n' -1 "$UPTIME"
 }
 
 # Adds up the panel's reports for the given number of seconds and prints one line.
 watch_panel() {
   local seconds="$1" end samples=0 unanswered=0
-  local ticks=0 shown=0 late=0 worst=0 longest_repeat=0 faults_first="" faults_last="" value
-  end=$(($(uptime_seconds) + seconds))
-  while (($(uptime_seconds) < end)); do
+  local ticks=0 shown=0 late=0 worst=0 longest_repeat=0 faults_first="" faults_last="" temperature
+  read_uptime
+  end=$((UPTIME + seconds))
+  while ((UPTIME < end)); do
     if fetch_status; then
       samples=$((samples + 1))
-      value="$(status_number ticks)"; ticks=$((ticks + ${value:-0}))
-      value="$(status_number frames_shown)"; shown=$((shown + ${value:-0}))
-      value="$(status_number late_ticks)"; late=$((late + ${value:-0}))
-      value="$(status_number worst_overrun_us)"; ((${value:-0} > worst)) && worst="$value"
-      value="$(status_number longest_repeat_run)"; ((${value:-0} > longest_repeat)) && longest_repeat="$value"
-      faults_last="$(status_number major_faults)"
+      read_number ticks; ticks=$((ticks + ${NUMBER:-0}))
+      read_number frames_shown; shown=$((shown + ${NUMBER:-0}))
+      read_number late_ticks; late=$((late + ${NUMBER:-0}))
+      read_number worst_overrun_us; ((${NUMBER:-0} > worst)) && worst="$NUMBER"
+      read_number longest_repeat_run; ((${NUMBER:-0} > longest_repeat)) && longest_repeat="$NUMBER"
+      read_number major_faults
+      faults_last="$NUMBER"
       faults_first="${faults_first:-$faults_last}"
     else
       unanswered=$((unanswered + 1))
     fi
     pause 1
+    read_uptime
   done
+  read_line "$SOC_TEMPERATURE_FILE"
+  temperature="$LINE"
+  read_line "$UNDER_VOLTAGE_FILE"
   echo "panel: samples=$samples unanswered=$unanswered ticks=$ticks frames_shown=$shown late_ticks=$late" \
     "worst_overrun_us=$worst longest_repeat_run=$longest_repeat" \
     "major_faults=+$((${faults_last:-0} - ${faults_first:-0}))" \
-    "soc_temperature_mc=$(first_line "$SOC_TEMPERATURE_FILE") throttled=$(first_line "$THROTTLE_FLAGS_FILE")"
+    "soc_temperature_mc=$temperature under_voltage=$LINE"
 }
 
 load_quiet() {
@@ -58,10 +64,12 @@ load_quiet() {
 
 load_spawn() {
   local end started=0
-  end=$(($(uptime_seconds) + $1))
-  while (($(uptime_seconds) < end)); do
+  read_uptime
+  end=$((UPTIME + $1))
+  while ((UPTIME < end)); do
     /bin/true
     started=$((started + 1))
+    read_uptime
   done
   echo "spawn: started $started processes, $((started / $1)) a second"
 }
@@ -73,10 +81,12 @@ load_wifi() {
   for ((repeat = 0; repeat < 2000; repeat++)); do
     arguments+=(--output /dev/null "$url")
   done
-  before="$(first_line "$NETWORK_COUNTER")"
+  read_line "$NETWORK_COUNTER"
+  before="$LINE"
   curl --silent --show-error --fail --max-time "$seconds" "${arguments[@]}"
   status=$?
-  after="$(first_line "$NETWORK_COUNTER")"
+  read_line "$NETWORK_COUNTER"
+  after="$LINE"
   if [[ "$status" != 0 && "$status" != 28 ]]; then
     echo "wifi: curl failed with status $status; this was NOT a full load"
   fi
@@ -105,22 +115,16 @@ seconds="$2"
 url="${3:-}"
 
 case "$kind" in
-  quiet | spawn | sd | wifi | all) ;;
+  quiet | spawn | sd | wifi) ;;
   *) usage ;;
 esac
-if [[ "$kind" == wifi || "$kind" == all ]]; then
+if [[ "$kind" == wifi ]]; then
   [[ -n "$url" ]] || usage
   command -v curl > /dev/null || { echo "loads.sh: curl is not installed" >&2; exit 1; }
 fi
-if [[ "$kind" == sd || "$kind" == all ]]; then
+if [[ "$kind" == sd ]]; then
   [[ -r "$SD_CARD" ]] || { echo "loads.sh: cannot read $SD_CARD; run this with sudo" >&2; exit 1; }
 fi
 
 open_pause_pipe
-if [[ "$kind" == all ]]; then
-  for each in quiet spawn wifi sd; do
-    run_load "$each" "$seconds" "$url"
-  done
-else
-  run_load "$kind" "$seconds" "$url"
-fi
+run_load "$kind" "$seconds" "$url"

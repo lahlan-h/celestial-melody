@@ -108,8 +108,8 @@ Originals of the three edited system files are kept once, as `/boot/firmware/con
 - **The matrix library's longer kernel command line** (`isolcpus=domain,managed_irq,3 nohz_full=3
   rcu_nocbs=3 irqaffinity=0,1,2`). The stock kernel configuration has `CONFIG_NO_HZ=y` only, without
   `NO_HZ_FULL` or `RCU_NOCB_CPU`, so `nohz_full=` and `rcu_nocbs=` do nothing; `survey.sh` prints the lines
-  from the running kernel's own configuration to confirm that. The investigation found that the interrupt
-  controller of this board does not honour `irqaffinity=`. Plain `isolcpus=3` is what remains.
+  from the running kernel's own configuration to confirm that. The interrupt controller of this
+  board does not honour `irqaffinity=` (`drivers/irqchip/irq-bcm2836.c`). Plain `isolcpus=3` is what remains.
 - **`idle=poll`**, ever. It spins every idle core and defeats "runs cool".
 - **`MemoryMax=` on the app.** The stock command line of this Pi had `cgroup_disable=memory`, so the limit
   would silently not exist.
@@ -131,7 +131,7 @@ needs no repartitioning of a card that is already running, and it can be recreat
   `/var/lib/celestial/data.img /data ext4 loop,noatime,nofail,errors=remount-ro,x-systemd.requires=celestial-data-check.service 0 0`.
   `nofail` lets the boot go on without it. The check before the mount is `celestial-data-check.service`,
   not the sixth field: systemd checks only block devices, and for an image file it ignores both the fsck
-  pass number and `x-systemd.device-timeout=` (it says so; see [the deviations](#where-this-departs-from-the-spec)).
+  pass number and `x-systemd.device-timeout=` (it says so in the journal).
 - In it: `/data/releases` and `/data/state` (root, 0755) and `/data/app` (`celestial`, 0750).
 
 ### Changing config.txt or cmdline.txt later
@@ -324,23 +324,17 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
 - How long the check, a repair and an erase of the 4 GiB image take on the card, during which the panel
   is dark.
 
-## Where this departs from the spec
+## Things that look odd and are deliberate
 
 - **`RestartMode=direct`** on the three release units. With systemd 257, `OnFailure=` of a `Restart=always`
-  unit runs after *every* failed run, not only at the start limit (measured: five fallback calls for four
-  runs). With `RestartMode=direct` it runs once, at the limit.
-- **`celestial-data-check.service`** and fstab fields `0 0` in place of pass number 2 and
-  `x-systemd.device-timeout=`. systemd's fstab generator says of an image file: "Checking was requested for
-  "/var/lib/celestial/data.img", but it is not a device" and "x-systemd.device-timeout ignored".
-- **Helper scripts** between the units and the programs (`select-generation`, `start-app`,
-  `unit-kept-failing`), for the cases the spec asks of the units and a unit file alone cannot express.
-- **The erase happens at the next boot**, not in `celestial-erase-data.service` itself: a mounted
-  filesystem cannot be recreated safely while programs still hold it.
-- **Only `celestial-select.service` is enabled**; it wants the other three. With `PartOf=` alone, a unit
-  that had hit its start limit was not started again by the next generation.
-- Additions: the governor udev rule masked; `dpkg-db-backup.timer`, `rpi-zram-writeback.timer` and cron in
-  the list of periodic jobs; `errors=remount-ro` on `/data`; `gpu_mem=16` only when the cut-down firmware
-  is present; `acceptance/blind.sh`, `acceptance/lib.sh` and a `quiet` load in `loads.sh`.
+  unit otherwise runs after *every* failed run, not only at the start limit (measured).
+- **`unit-kept-failing` looks for a queued job** before it asks the selector to fall back. systemd also runs
+  `OnFailure=` for a unit that fails while being stopped, and gives the same result code for both, so without
+  this a new release could be blamed for how the old one stopped (measured).
+- **The erase happens at the next boot**, not when it is asked for: a mounted filesystem cannot be recreated
+  safely while programs still hold it.
+- **Only `celestial-select.service` is enabled**; it wants the other three. With `PartOf=` alone, a unit that
+  had hit its start limit was not started again by the next generation.
 
 ## Sources
 

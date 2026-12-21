@@ -8,11 +8,14 @@
 
 STATUS_ADDRESS="${STATUS_ADDRESS:-127.0.0.1:80}"
 
-# Seconds since boot, whole. The boot clock does not jump when the Pi first learns the time.
-uptime_seconds() {
-  local uptime
-  read -r uptime _ < /proc/uptime
-  echo "${uptime%.*}"
+# Each function that reads something leaves it in a variable of its own instead of printing it: catching
+# printed text with $(...) makes bash fork, which is a process started.
+
+# Puts the seconds since boot, whole, into UPTIME. The boot clock does not jump when the Pi first learns
+# the time.
+read_uptime() {
+  read -r UPTIME _ < /proc/uptime
+  UPTIME="${UPTIME%.*}"
 }
 
 # Opens the pipe that pause reads from. Call once, before the first pause.
@@ -42,25 +45,36 @@ fetch_status() {
   STATUS_JSON="${response#*$'\r\n\r\n'}"
 }
 
-# Prints the first number stored under a key anywhere in STATUS_JSON, or nothing. The panel's statistics
+# Puts the first number stored under a key anywhere in STATUS_JSON into NUMBER, or nothing. The panel's statistics
 # keep the names of the panel protocol (late_ticks, worst_overrun_us and so on) wherever the app nests them.
-status_number() {
+read_number() {
+  # shellcheck disable=SC2034
+  NUMBER=""
   if [[ "$STATUS_JSON" =~ \"$1\"[[:space:]]*:[[:space:]]*(-?[0-9]+) ]]; then
-    echo "${BASH_REMATCH[1]}"
+    # shellcheck disable=SC2034
+    NUMBER="${BASH_REMATCH[1]}"
   fi
 }
 
-# Prints a file's first line, or nothing when it cannot be read.
-first_line() {
-  local line=""
+# Puts a file's first line into LINE, or nothing when it cannot be read.
+read_line() {
+  LINE=""
   if [[ -r "$1" ]]; then
-    read -r line < "$1" || true
+    read -r LINE < "$1" || true
   fi
-  echo "$line"
 }
 
 # Read by the scripts that source this file
 # shellcheck disable=SC2034
 SOC_TEMPERATURE_FILE=/sys/class/thermal/thermal_zone0/temp
+# 1 while the 5 V supply is too low, 0 while it is not. The kernel's rpi_volt sensor is the only one of the
+# firmware's throttle flags that Raspberry Pi kernels since 6.12 publish in a file.
 # shellcheck disable=SC2034
-THROTTLE_FLAGS_FILE=/sys/devices/platform/soc/soc:firmware/get_throttled
+UNDER_VOLTAGE_FILE=""
+for sensor in /sys/class/hwmon/hwmon*; do
+  read_line "$sensor/name"
+  if [[ "$LINE" == rpi_volt ]]; then
+    # shellcheck disable=SC2034
+    UNDER_VOLTAGE_FILE="$sensor/in0_lcrit_alarm"
+  fi
+done

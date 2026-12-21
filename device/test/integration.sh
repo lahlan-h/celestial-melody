@@ -34,9 +34,12 @@ expect() {
 # Counted on the boot clock, like systemd's own timeouts: the wall clock of a virtual machine on a busy
 # laptop jumps, and a wait measured on it can end before the 30 seconds of a watchdog have passed.
 wait_until() {
-  local deadline=$(($(uptime_seconds) + $1))
+  local deadline
+  read_uptime
+  deadline=$((UPTIME + $1))
   until eval "$3"; do
-    if (($(uptime_seconds) >= deadline)); then
+    read_uptime
+    if ((UPTIME >= deadline)); then
       echo "  FAIL  $2 (not within $1 s)"
       failures=$((failures + 1))
       return
@@ -248,7 +251,7 @@ phase_units() {
     '[[ "$(readlink /run/celestial/current)" == /usr/local/lib/celestial/factory ]] && grep -q "\"data_usable\": true" /run/celestial/select.json'
   expect "the app was started with --data=/data/app" '[[ "$(command_line app)" == *"--data=/data/app"* ]]'
   expect "the app runs as celestial and holds port 80" \
-    '[[ "$(ps -o user= -p "$(main_process app)")" == celestial ]] && fetch_status && [[ "$(status_number late_ticks)" == 2 ]]'
+    '[[ "$(ps -o user= -p "$(main_process app)")" == celestial ]] && fetch_status && read_number late_ticks && [[ "$NUMBER" == 2 ]]'
   expect "the app sees the system read-only, and its two directories writable" \
     '! nsenter --target "$(main_process app)" --mount -- touch /usr/local/probe 2> /dev/null && nsenter --target "$(main_process app)" --mount -- sh -c "touch /data/app/probe /run/celestial/volatile/probe && rm /data/app/probe /run/celestial/volatile/probe"'
   expect "the panel cannot be chosen by the OOM killer, may lock memory, and has 1 MiB stacks" \

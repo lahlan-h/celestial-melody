@@ -5,7 +5,7 @@
 #   ssh pi@celestial.local celestial-install/device/acceptance/soak.sh 1440 | tee soak.csv
 #
 # The panel's numbers are its latest one-second report (see panel/PROTOCOL.md, STATS): a sample a minute
-# sees one second in sixty. major_faults is a running total. The temperature and throttle columns are
+# sees one second in sixty. major_faults is a running total. The temperature and under-voltage columns are
 # read straight from the kernel, so they are there even when the app is not.
 # The last column is the SoC temperature now minus ten samples ago: the thermal soak ends when it stays
 # under 500 (0.5 degrees C in ten minutes).
@@ -24,35 +24,40 @@ STATUS_ADDRESS="${2:-$STATUS_ADDRESS}"
 PANEL_KEYS=(ticks frames_shown late_ticks worst_overrun_us overrun_sum_us longest_repeat_run major_faults temperature_mc)
 
 open_pause_pipe
-start="$(uptime_seconds)"
+read_uptime
+start="$UPTIME"
 recent_temperatures=()
 
-echo "sample,uptime_s,time,app,ticks,frames_shown,late_ticks,worst_overrun_us,overrun_sum_us,longest_repeat_run,major_faults,panel_temperature_mc,soc_temperature_mc,throttled,soc_change_10min_mc"
+echo "sample,uptime_s,time,app,ticks,frames_shown,late_ticks,worst_overrun_us,overrun_sum_us,longest_repeat_run,major_faults,panel_temperature_mc,soc_temperature_mc,under_voltage,soc_change_10min_mc"
 
 for ((sample = 0; sample <= minutes; sample++)); do
   # Each sample is due on the minute from the start, so the time a sample takes does not add up
   due=$((start + sample * 60))
-  now="$(uptime_seconds)"
-  if ((due > now)); then
-    pause $((due - now))
+  read_uptime
+  if ((due > UPTIME)); then
+    pause $((due - UPTIME))
+    read_uptime
   fi
 
-  line="$sample,$(uptime_seconds),$(printf '%(%Y-%m-%dT%H:%M:%S)T' -1)"
+  printf -v line '%s,%s,%(%Y-%m-%dT%H:%M:%S)T' "$sample" "$UPTIME" -1
   if fetch_status; then
     line+=",ok"
     for key in "${PANEL_KEYS[@]}"; do
-      line+=",$(status_number "$key")"
+      read_number "$key"
+      line+=",$NUMBER"
     done
   else
     line+=",no answer,,,,,,,,"
   fi
 
-  temperature="$(first_line "$SOC_TEMPERATURE_FILE")"
+  read_line "$SOC_TEMPERATURE_FILE"
+  temperature="$LINE"
   change=""
   recent_temperatures+=("$temperature")
   if ((${#recent_temperatures[@]} > 10)) && [[ -n "$temperature" && -n "${recent_temperatures[0]}" ]]; then
     change=$((temperature - recent_temperatures[0]))
     recent_temperatures=("${recent_temperatures[@]:1}")
   fi
-  echo "$line,$temperature,$(first_line "$THROTTLE_FLAGS_FILE"),$change"
+  read_line "$UNDER_VOLTAGE_FILE"
+  echo "$line,$temperature,$LINE,$change"
 done
