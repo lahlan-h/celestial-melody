@@ -111,6 +111,9 @@ Originals of the three edited system files are kept once, as `/boot/firmware/con
   from the running kernel's own configuration to confirm that. The interrupt controller of this
   board does not honour `irqaffinity=` (`drivers/irqchip/irq-bcm2836.c`). Plain `isolcpus=3` is what remains.
 - **`idle=poll`**, ever. It spins every idle core and defeats "runs cool".
+- **Counting boots that end early**, to give up on a kept release that resets the whole Pi. A gift that is
+  unplugged a few times in a row would lose a good release that way, and a weak supply would look the same.
+  The recovery page can leave such a release by hand.
 - **`MemoryMax=` on the app.** The stock command line of this Pi had `cgroup_disable=memory`, so the limit
   would silently not exist.
 

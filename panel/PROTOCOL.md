@@ -176,5 +176,6 @@ OFF again if it still wants the panel dark.
 1. Connect, retrying while the panel is absent or restarting.
 2. Read HELLO; refuse a wrong magic or size.
 3. Wait for a TICK. Read every other waiting message too (more TICKs, STATS). Render one frame, send
-   one FRAME.
+   one FRAME. If STATS says the panel is off by request (state 1), it will never send a TICK: an earlier
+   client switched it off. Send a FRAME unprompted to wake it, or leave it off on purpose.
 4. Treat the end of the connection as "the panel is restarting": go to 1.
