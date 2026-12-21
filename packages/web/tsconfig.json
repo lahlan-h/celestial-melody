@@ -1,7 +1,0 @@
-{
-  "extends": "@celestial-melody/typescript-config/base.json",
-  "compilerOptions": {
-    "types": ["vite/client"]
-  },
-  "include": ["src", "components", "hooks", "pages", "assets"]
-}

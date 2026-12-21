@@ -1,18 +1,13 @@
-# node
-node_modules
-
 # claude
 CLAUDE.md
 .claude
 
-# secrets 
+# secrets
 .env*
 !.env.example
 
 # build output
-dist
-.turbo
-__pycache__
-
-# device config
-packages/core/data
+/build
+/panel/build
+/web/dist
+node_modules
