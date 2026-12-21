@@ -76,7 +76,7 @@ and check, in its output:
 Then three things by hand:
 
 1. **Power to dot.** Pull the power, put it back, and time with a stopwatch until the dot shows, and until
-   the picture shows. Record both, and the output of `systemd-analyze`. There is no pass number: the
+   the picture shows. Record both, and the output of `systemd-analyze`. There is no pass number:
    nobody has measured it yet.
 2. **The crash log and the watchdog, in one test.** `ssh -t pi@celestial.local 'echo c | sudo tee /proc/sysrq-trigger'`
    crashes the kernel on purpose. Pass: the Pi restarts by itself within about a minute (the watchdog; time
