@@ -13,12 +13,14 @@ class Matrix implements Display {
         rows: HEIGHT,
         cols: WIDTH,
         hardwareMapping: GpioMapping.AdafruitHatPwm, // (ada3211 GPIO 4 and GPIO 18 are soldered together)
-        // Without dithering a Pi Zero 2 W refreshes the panel at 110Hz, which visibly flickers. Showing
-        // the two dimmest colour bits on alternate refreshes takes it to 350Hz
-        pwmDitherBits: 2,
-        // A refresh that runs late keeps the LEDs lit for longer, so uneven refreshes show as the whole
-        // panel shimmering. Measured on the Pi, 200Hz is a rate every refresh can keep to
-        limitRefreshRateHz: 200,
+        // At the driver's 130ns a Pi Zero 2 W refreshes the panel at 110Hz, which visibly flickers. Halving
+        // the pulses takes it to 205Hz. Dithering the dimmest colour bits is faster still, but then the
+        // thread that refreshes the panel never sleeps, and the kernel's own work on that thread's core
+        // is left waiting. With these pulses it is off the core for 8% of the time (docs/diagnosis.md)
+        pwmLsbNanoseconds: 65,
+        // A panel left to refresh as fast as it can was seen to dim and flicker; held to a fixed rate it
+        // was steady. Measured on the Pi, 150Hz is a rate every refresh can keep to
+        limitRefreshRateHz: 150,
       },
       {
         ...LedMatrix.defaultRuntimeOptions(),
