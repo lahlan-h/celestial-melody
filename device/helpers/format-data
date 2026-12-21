@@ -1,37 +1,41 @@
 #!/bin/sh
-# Makes a new, empty data filesystem inside the image file: everything in it is lost.
+# Makes the image file of the data filesystem anew, with an empty filesystem in it: everything that was in
+# it is lost, and it does not matter what state it was in or whether it was there at all.
 #   format-data /var/lib/celestial/data.img
-# provision.sh runs this once to create the filesystem; check-data runs it at boot when the recovery
-# page's "erase storage" was used. The image must not be mounted.
+# provision.sh runs this once; check-data runs it at boot when the recovery page's "erase storage" was used.
+# The image must not be mounted.
 #
 # Frozen: installed once by provision.sh and never updated.
 set -eu
 
 IMAGE="${1:?usage: format-data <image file>}"
+# How large the image is, in bytes, as chosen when the device was set up
+SIZE_FILE=/var/lib/celestial/data.size
+DEFAULT_SIZE=4294967296
 # 65536 blocks of 4 KiB = 256 MiB that only root may use. The app (user celestial) is the only thing that
 # can fill /data, and it stops at this line, so the updater always has room: it refuses to start an
 # install with under 150 MB free and a release unpacks to at most 128 MB.
 ROOT_RESERVED_BLOCKS=65536
 
-if [ ! -f "$IMAGE" ]; then
-  echo "celestial: $IMAGE does not exist; provision.sh creates it" >&2
-  exit 1
-fi
 # Writing a new filesystem under a mounted one would corrupt whatever still uses it
-if [ -n "$(losetup --associated "$IMAGE")" ]; then
+if [ -e "$IMAGE" ] && [ -n "$(losetup --associated "$IMAGE")" ]; then
   echo "celestial: $IMAGE is attached to a loop device, so it is mounted; not touching it" >&2
   exit 1
 fi
 
-# The image is preallocated, so what it holds on disk is what it is long. A file much longer than that has
-# been grown by something (e2fsck given the file itself does it), and the fallocate below would then fill
-# the card to match. Half is a wide margin: mkfs releases a few per cent at most.
-size="$(stat -c %s "$IMAGE")"
-allocated=$(($(stat -c %b "$IMAGE") * $(stat -c %B "$IMAGE")))
-if [ "$allocated" -lt $((size / 2)) ]; then
-  echo "celestial: $IMAGE is $size bytes long but holds $allocated; it is not the preallocated image" >&2
-  exit 1
-fi
+size="$(cat "$SIZE_FILE" 2> /dev/null || true)"
+case "$size" in
+  '' | *[!0-9]*)
+    echo "celestial: $SIZE_FILE does not say how large the image is; making it $DEFAULT_SIZE bytes" >&2
+    size="$DEFAULT_SIZE"
+    ;;
+esac
+
+# Never the old file: a damaged card can have cut it short, and e2fsck can have made it far too long.
+# fallocate reserves every block now, so a full root filesystem can never make a write to /data fail.
+rm -f "$IMAGE"
+umask 077
+fallocate --length "$size" "$IMAGE"
 
 # In /run because that is there from the first moment of the boot, when /tmp may not be yet
 skeleton="$(mktemp -d /run/celestial-skeleton.XXXXXX)"

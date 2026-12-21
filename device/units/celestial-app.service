@@ -24,6 +24,9 @@ ExecStart=/usr/local/lib/celestial/start-app
 # READY=1 comes only once the panel socket is connected; the render loop then sends WATCHDOG=1
 TimeoutStartSec=60
 WatchdogSec=30
+# An app that ignores SIGTERM would, at systemd's 90 seconds, start too rarely ever to reach the start limit
+# above, and would hold up every change of release for as long
+TimeoutStopSec=10
 Restart=always
 RestartSec=2
 # See celestial-panel.service: OnFailure= only at the start limit

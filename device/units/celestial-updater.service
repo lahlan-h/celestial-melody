@@ -15,3 +15,5 @@ Restart=always
 RestartSec=5
 # See celestial-panel.service: OnFailure= only at the start limit
 RestartMode=direct
+# A change of release waits for every program of the old one to end
+TimeoutStopSec=10

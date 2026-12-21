@@ -205,10 +205,6 @@ phase_provision() {
     '[[ "$(stat -c "%U:%G %a" /data/releases /data/state /data/app | tr "\n" " ")" == "root:root 755 root:root 755 celestial:celestial 750 " ]]'
   expect "256 MiB of the filesystem is reserved for root" \
     '[[ "$(dumpe2fs -h /var/lib/celestial/data.img 2> /dev/null | sed -n "s/^Reserved block count: *//p")" == 65536 ]]'
-  truncate --size=64G /var/lib/celestial/grown.img
-  expect "format-data refuses a file that is far longer than what is allocated for it" \
-    '! /usr/local/lib/celestial/format-data /var/lib/celestial/grown.img 2> /tmp/grown.log && grep -q "not the preallocated image" /tmp/grown.log && [[ "$(du -k /var/lib/celestial/grown.img | cut -f 1)" == 0 ]]'
-  rm -f /var/lib/celestial/grown.img
   mkdir -p /mnt/root-view && mount --bind / /mnt/root-view
   expect "the directory under the mount is immutable" 'lsattr -d /mnt/root-view/data | cut -d " " -f 1 | grep -q i'
   umount /mnt/root-view
@@ -316,16 +312,17 @@ phase_units() {
   restart_generation
   expect "with the selector working again the app is back on /data/app" '[[ "$(command_line app)" == *"--data=/data/app"* ]]'
 
-  echo "-- when the selector's fallback fails too, the generation is still restarted (after 30 s)"
-  selects="$(calls select)" fallbacks="$(calls fallback)" app="$(main_process app)"
+  echo "-- when the selector's fallback fails too, the unit is still started again (after 30 s), and only the unit"
+  selects="$(calls select)" fallbacks="$(calls fallback)" app="$(main_process app)" updater="$(main_process updater)"
   touch "$CONTROL/fallback-fails" "$CONTROL/panel-crashes"
   kill -KILL "$(main_process panel)"
   wait_until 40 "the panel reaches its start limit and the fallback is called for it" \
     '[[ "$(grep "^fallback" "$SELECTOR_CALLS" | tail -n +$((fallbacks + 1)) | head -n 1)" == "fallback celestial-panel.service" ]]'
   expect "the app ran on undisturbed while the panel failed" '[[ "$(main_process app)" == "$app" ]]'
   rm "$CONTROL/panel-crashes"
-  wait_until 60 "the generation is restarted although the selector could not do it" '(($(calls select) > selects))'
-  wait_until 30 "and runs" all_running
+  wait_until 60 "the panel runs again although the selector could not start it" all_running
+  expect "the updater, which may be in the middle of an install, was left alone" \
+    '[[ "$(main_process updater)" == "$updater" && "$(calls select)" == "$selects" ]]'
   rm "$CONTROL/fallback-fails"
   expect "no celestial unit is left failed" '[[ -z "$(systemctl list-units --failed --no-legend "celestial-*")" ]]'
 
@@ -477,7 +474,8 @@ phase_unusable() {
   expect "the app got the directory in /run" '[[ "$(command_line app)" == *"--data=/run/celestial/volatile"* ]]'
   expect "nothing can be written under the mount point" '! touch /data/probe 2> /dev/null'
 
-  echo "-- erasing the storage, as the recovery page does"
+  echo "-- erasing the storage, as the recovery page does, when even the image file is gone"
+  rm /var/lib/celestial/data.img
   systemctl start --no-block celestial-erase-data.service
   finish unusable
 }

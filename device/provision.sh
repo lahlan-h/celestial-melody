@@ -19,6 +19,7 @@ FACTORY_DIRECTORY="$INSTALL_DIRECTORY/factory"
 SETTINGS_FILE=/etc/celestial/device.env
 UNIT_DIRECTORY=/etc/systemd/system
 DATA_IMAGE=/var/lib/celestial/data.img
+DATA_SIZE_FILE=/var/lib/celestial/data.size
 DATA_MOUNT_POINT=/data
 BOOT_DIRECTORY=/boot/firmware
 BOOT_CONFIG="$BOOT_DIRECTORY/config.txt"
@@ -489,9 +490,8 @@ create_data_filesystem() {
       fail "the root filesystem has $((available / 1024 / 1024)) MiB free; a $data_size_gib GiB image needs $((needed / 1024 / 1024)) MiB"
     fi
     note "preallocating $data_size_gib GiB"
-    rm -f "$DATA_IMAGE.new"
-    fallocate --length "${data_size_gib}GiB" "$DATA_IMAGE.new"
-    chmod 0600 "$DATA_IMAGE.new"
+    # Recorded so that an erase, years later, makes it the same size again
+    echo "$((data_size_gib * 1024 * 1024 * 1024))" > "$DATA_SIZE_FILE"
     "$INSTALL_DIRECTORY/format-data" "$DATA_IMAGE.new"
     mv "$DATA_IMAGE.new" "$DATA_IMAGE"
   fi
