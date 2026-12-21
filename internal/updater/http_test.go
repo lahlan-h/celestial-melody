@@ -150,6 +150,7 @@ func TestEraseDataIsRefusedWhileStorageIsUsable(t *testing.T) {
 func TestRevertGoesBackThroughTheSelector(t *testing.T) {
 	d := newDevice(t)
 	d.selector.status.Current, d.selector.status.Previous = idCurrent, idPrevious
+	d.selector.status.Running = &Running{ID: idCurrent, Slot: "current", Directory: d.factory}
 	u := d.start()
 
 	code, _, raw := call(t, u, http.MethodPost, "/v1/revert", false)
@@ -169,7 +170,8 @@ func TestRevertIsRefusedWhenItCannotBeDone(t *testing.T) {
 		{"a release is pending", func(d *device, _ *Updater) {
 			d.selector.status.Previous, d.selector.status.Pending = idPrevious, idTarget
 		}, "a new version is still being confirmed"},
-		{"there is no previous release", func(*device, *Updater) {}, "there is no previous version to go back to"},
+		{"the factory release runs", func(*device, *Updater) {},
+			"the device already runs the version it was made with; there is nothing to go back to"},
 		{"a job is running", func(d *device, u *Updater) {
 			d.selector.status.Previous = idPrevious
 			u.begin(PhaseDownloading)

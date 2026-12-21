@@ -252,7 +252,7 @@ func TestFallbackOnAPendingReleaseRollsItBackNamingTheUnit(t *testing.T) {
 	}
 }
 
-func TestFallbackOnTheFactoryReleaseWaitsThenRestartsWithoutHoldingTheLock(t *testing.T) {
+func TestFallbackOnTheFactoryReleaseWaitsThenStartsOnlyTheFailedUnitWithoutHoldingTheLock(t *testing.T) {
 	f := newFixture(t)
 	f.mustSelect()
 	selector := f.selector()
@@ -281,8 +281,11 @@ func TestFallbackOnTheFactoryReleaseWaitsThenRestartsWithoutHoldingTheLock(t *te
 	if !reflect.DeepEqual(f.sleeps, []time.Duration{30 * time.Second}) {
 		t.Fatalf("slept %v, want one wait of 30 s", f.sleeps)
 	}
-	if commandsBeforeTheWait != 0 || !reflect.DeepEqual(f.commands, restartCommands) {
-		t.Fatalf("want the restart after the wait; %d commands ran before it, all commands: %q",
+	const unit = "celestial-app.service"
+	// A new generation would stop the updater too, perhaps in the middle of the install that is the cure
+	startCommands := []string{"systemctl reset-failed " + unit, "systemctl start --no-block " + unit}
+	if commandsBeforeTheWait != 0 || !reflect.DeepEqual(f.commands, startCommands) {
+		t.Fatalf("want the unit started after the wait; %d commands ran before it, all commands: %q",
 			commandsBeforeTheWait, f.commands)
 	}
 	if !lockWasFree {
@@ -482,7 +485,7 @@ func TestEveryVerbWorksOnAnUnusableStateFileAsOnAnEmptyOne(t *testing.T) {
 		"switch":   {run: switchTo(idC)},
 		"commit":   {run: commit, refusal: "no release is pending"},
 		"rollback": {run: rollbackWhy, refusal: "no release is pending"},
-		"revert":   {run: revert, refusal: "no previous release"},
+		"revert":   {run: revert, refusal: "no release to go back to"},
 		"deadline": {run: deadline},
 		"fallback": {run: fallbackApp},
 	}
@@ -636,8 +639,8 @@ func TestRefusedVerbsLeaveTheStateUntouchedAndRestartNothing(t *testing.T) {
 			tableState(statePendingTwoTries), commit, "not the one running"},
 		"rollback without a pending release": {
 			tableState(stateCurrentAndPrevious), rollbackWhy, "no release is pending"},
-		"revert without a previous release": {
-			tableState(stateOnlyCurrent), revert, "no previous release"},
+		"revert with nothing installed": {
+			tableState(stateEmpty), revert, "no release to go back to"},
 		"revert while a release is pending": {
 			tableState(statePendingTwoTries), revert, "is pending"},
 		"switch while a release is pending": {

@@ -262,7 +262,7 @@ func TestSwitchDecision(t *testing.T) {
 			if !sameState(decided.state, want) {
 				t.Fatalf("state = %+v, want %+v", decided.state, want)
 			}
-			if !decided.write || !decided.restart || decided.wait || decided.orFactory {
+			if !decided.write || !decided.restart || decided.startUnit != "" || decided.orFactory {
 				t.Fatalf("a switch writes the state and restarts the generation, got %+v", decided)
 			}
 		})
@@ -355,7 +355,7 @@ func TestCommitDecision(t *testing.T) {
 			if !sameState(decided.state, test.want) {
 				t.Fatalf("state = %+v (outcome %+v), want %+v", decided.state, decided.state.LastOutcome, test.want)
 			}
-			if !decided.write || decided.restart || decided.wait || decided.orFactory {
+			if !decided.write || decided.restart || decided.startUnit != "" || decided.orFactory {
 				t.Fatalf("a commit writes the state and restarts nothing, got %+v", decided)
 			}
 		})
@@ -401,7 +401,7 @@ func TestRollbackDecision(t *testing.T) {
 			if !sameState(decided.state, test.want) {
 				t.Fatalf("state = %+v (outcome %+v), want %+v", decided.state, decided.state.LastOutcome, test.want)
 			}
-			if !decided.write || !decided.restart || !decided.orFactory || decided.wait {
+			if !decided.write || !decided.restart || !decided.orFactory || decided.startUnit != "" {
 				t.Fatalf("a rollback writes, restarts, and forces the factory if it cannot write; got %+v", decided)
 			}
 		})
@@ -430,18 +430,23 @@ func TestRevertDecision(t *testing.T) {
 			want: filled(State{Current: idA, Previous: idB, LastOutcome: reverted(idB, idA)})},
 
 		{name: "an empty state is refused",
-			state: tableState(stateEmpty), facts: usableFacts(), refusal: "no previous release"},
-		{name: "only a current release is refused",
-			state: tableState(stateOnlyCurrent), facts: usableFacts(idB), refusal: "no previous release"},
+			state: tableState(stateEmpty), facts: usableFacts(), refusal: "no release to go back to"},
+		{name: "a device that is already back on the factory release is refused",
+			state: filled(State{Current: idB, Bad: []string{idB}}), facts: usableFacts(idB),
+			refusal: "no release to go back to"},
+		{name: "the first installed release is left for the factory release",
+			state: tableState(stateOnlyCurrent), facts: usableFacts(idB),
+			want: filled(State{Current: idB, Bad: []string{idB}, LastOutcome: reverted(idB, "")})},
 		{name: "a pending release refuses",
 			state: tableState(statePendingTwoTries), facts: usableFacts(idA, idB, idC), refusal: "is pending"},
 		{name: "a pending release without tries refuses",
 			state: tableState(statePendingNoTries), facts: usableFacts(idA, idB, idC), refusal: "is pending"},
-		{name: "a previous release whose directory is missing or short is refused",
-			state: tableState(stateCurrentAndPrevious), facts: usableFacts(idB), refusal: "is incomplete"},
-		{name: "a previous release marked bad is refused",
+		{name: "a previous release whose directory is missing or short is passed over for the factory release",
+			state: tableState(stateCurrentAndPrevious), facts: usableFacts(idB),
+			want: filled(State{Current: idB, Previous: idA, Bad: []string{idB}, LastOutcome: reverted(idB, "")})},
+		{name: "a previous release marked bad is passed over for the factory release",
 			state: filled(State{Current: idB, Previous: idA, Bad: []string{idA}}), facts: usableFacts(idA, idB),
-			refusal: "is marked bad"},
+			want: filled(State{Current: idB, Previous: idA, Bad: []string{idA, idB}, LastOutcome: reverted(idB, "")})},
 		{name: "data that is not mounted refuses",
 			state:   tableState(stateCurrentAndPrevious),
 			facts:   usableFacts(idA, idB).withUnusableData("/data is not a mount point"),
@@ -471,7 +476,7 @@ func TestRevertDecision(t *testing.T) {
 			if !sameState(decided.state, test.want) {
 				t.Fatalf("state = %+v (outcome %+v), want %+v", decided.state, decided.state.LastOutcome, test.want)
 			}
-			if !decided.write || !decided.restart || decided.wait || decided.orFactory {
+			if !decided.write || !decided.restart || decided.startUnit != "" || decided.orFactory {
 				t.Fatalf("a revert writes the state and restarts the generation, got %+v", decided)
 			}
 		})
@@ -523,7 +528,7 @@ func TestDeadlineDecision(t *testing.T) {
 			decided := decideDeadline(test.state, test.facts, testTime)
 
 			if !test.rollsBack {
-				if decided.write || decided.restart || decided.wait || !sameState(decided.state, test.state) {
+				if decided.write || decided.restart || decided.startUnit != "" || !sameState(decided.state, test.state) {
 					t.Fatalf("the deadline must do nothing here, got %+v", decided)
 				}
 				return
@@ -532,7 +537,7 @@ func TestDeadlineDecision(t *testing.T) {
 			if !sameState(decided.state, want) {
 				t.Fatalf("state = %+v (outcome %+v), want %+v", decided.state, decided.state.LastOutcome, want)
 			}
-			if !decided.write || !decided.restart || !decided.orFactory || decided.wait {
+			if !decided.write || !decided.restart || !decided.orFactory || decided.startUnit != "" {
 				t.Fatalf("the deadline writes, restarts, and forces the factory if it cannot write; got %+v", decided)
 			}
 		})
@@ -546,10 +551,10 @@ func TestFallbackDecision(t *testing.T) {
 		name  string
 		state State
 		facts Facts
-		// want is the state afterwards; wantWrite and wantWait say what else the decision holds.
-		want      State
-		wantWrite bool
-		wantWait  bool
+		// want is the state afterwards; wantWrite and startsUnitAlone say what else the decision holds.
+		want            State
+		wantWrite       bool
+		startsUnitAlone bool
 	}{
 		{name: "a failing pending release is rolled back",
 			state: tableState(statePendingOneTry), facts: usableFacts(idA, idB, idC).runningFrom(SlotPending, idC),
@@ -578,18 +583,18 @@ func TestFallbackDecision(t *testing.T) {
 		{name: "a release the state no longer names only restarts the generation",
 			state: tableState(stateCurrentAndPrevious), facts: usableFacts(idA, idB).runningFrom(SlotPending, idC),
 			want: tableState(stateCurrentAndPrevious)},
-		{name: "a failing factory release waits and restarts",
+		{name: "a failing unit of the factory release is started again by itself",
 			state: tableState(stateEverythingBad), facts: usableFacts().runningFrom(SlotFactory, FactoryID),
-			want: tableState(stateEverythingBad), wantWait: true},
-		{name: "a failing factory release on an empty device waits and restarts",
+			want: tableState(stateEverythingBad), startsUnitAlone: true},
+		{name: "a failing unit of the factory release on an empty device is started again by itself",
 			state: tableState(stateEmpty), facts: usableFacts().runningFrom(SlotFactory, FactoryID),
-			want: tableState(stateEmpty), wantWait: true},
+			want: tableState(stateEmpty), startsUnitAlone: true},
 		{name: "no select.json is treated like the factory release",
 			state: tableState(statePendingOneTry), facts: usableFacts(idA, idB, idC),
-			want: tableState(statePendingOneTry), wantWait: true},
+			want: tableState(statePendingOneTry), startsUnitAlone: true},
 		{name: "a running id that is not a release id is treated like the factory release",
 			state: tableState(stateEmpty), facts: usableFacts().runningFrom(SlotCurrent, ""),
-			want: tableState(stateEmpty), wantWait: true},
+			want: tableState(stateEmpty), startsUnitAlone: true},
 	}
 
 	for _, test := range cases {
@@ -599,12 +604,12 @@ func TestFallbackDecision(t *testing.T) {
 			if !sameState(decided.state, test.want) {
 				t.Fatalf("state = %+v (outcome %+v), want %+v", decided.state, decided.state.LastOutcome, test.want)
 			}
-			if !decided.restart {
-				t.Fatal("a fallback always restarts the generation")
+			if decided.restart == test.startsUnitAlone || (decided.startUnit == unit) != test.startsUnitAlone {
+				t.Fatalf("restart=%v startUnit=%q: want either a new generation or the unit alone (%v)",
+					decided.restart, decided.startUnit, test.startsUnitAlone)
 			}
-			if decided.write != test.wantWrite || decided.wait != test.wantWait || decided.orFactory != test.wantWrite {
-				t.Fatalf("write=%v wait=%v orFactory=%v, want write=%v wait=%v orFactory=%v",
-					decided.write, decided.wait, decided.orFactory, test.wantWrite, test.wantWait, test.wantWrite)
+			if decided.write != test.wantWrite || decided.orFactory != test.wantWrite {
+				t.Fatalf("write=%v orFactory=%v, want both %v", decided.write, decided.orFactory, test.wantWrite)
 			}
 			if !strings.Contains(decided.why, unit) {
 				t.Fatalf("why = %q, want it to name the unit", decided.why)

@@ -288,8 +288,18 @@ func TestTheWholeLifeOfADeviceThroughTheCommandLine(t *testing.T) {
 	d.expectNoRestart("a deadline with nothing pending")
 	d.refused("no release is pending", "commit")
 	d.refused("no release is pending", "rollback", "--reason=nothing to roll back")
-	d.refused("there is no previous release", "revert")
 	d.expectNoRestart("refused verbs")
+
+	// The first release has no previous one, so the way back from it is the factory release
+	d.succeed("revert")
+	d.expectRestart("revert to the factory release")
+	d.startGeneration("factory", "factory")
+	d.refused("there is no release to go back to", "revert")
+	d.succeed("switch", firstID)
+	d.expectRestart("switch")
+	d.startGeneration("pending", firstID)
+	d.succeed("commit")
+	d.startGeneration("current", firstID)
 
 	// The second release again, confirmed this time, so that there is a previous release to revert to
 	d.succeed("switch", secondID)
@@ -331,7 +341,10 @@ func TestTheWholeLifeOfADeviceThroughTheCommandLine(t *testing.T) {
 	if waited := time.Since(started); waited < 400*time.Millisecond {
 		t.Fatalf("fallback on the factory release returned after %v, want a wait of 400 ms", waited)
 	}
-	d.expectRestart("fallback on factory")
+	want := "reset-failed celestial-app.service\nstart --no-block celestial-app.service\n"
+	if asked := d.restarts(); asked != want {
+		t.Fatalf("after fallback on factory systemctl was asked %q, want only the unit started: %q", asked, want)
+	}
 	if !strings.Contains(stderr, "nothing below the factory release") {
 		t.Fatalf("fallback on the factory release logged %q", stderr)
 	}
@@ -394,7 +407,7 @@ func TestExitCodesTellSuccessRefusalAndWrongUsageApart(t *testing.T) {
 	d.refused("does not verify", "switch", firstID)
 	d.refused("no release is pending", "commit")
 	d.refused("no release is pending", "rollback", "--reason=why")
-	d.refused("there is no previous release", "revert")
+	d.refused("there is no release to go back to", "revert")
 	if asked := d.restarts(); asked != "" {
 		t.Errorf("refused verbs must restart nothing; systemctl was asked %q", asked)
 	}

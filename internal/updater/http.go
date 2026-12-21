@@ -101,7 +101,7 @@ func (u *Updater) action(act func(ctx context.Context) error) http.Handler {
 	})
 }
 
-// Revert goes back to the previous release, by the selector's verb of that name.
+// Revert goes back to the previous release, or to the factory release when there is none, by the selector's verb of that name.
 func (u *Updater) Revert(ctx context.Context) error {
 	if !u.begin(PhaseSwitching) {
 		return refusal{"the updater is busy; try again when it is idle"}
@@ -114,9 +114,9 @@ func (u *Updater) Revert(ctx context.Context) error {
 	case status.Pending != "":
 		u.end()
 		return refusal{"a new version is still being confirmed"}
-	case status.Previous == "":
+	case status.Running != nil && status.Running.Slot == "factory":
 		u.end()
-		return refusal{"there is no previous version to go back to"}
+		return refusal{"the device already runs the version it was made with; there is nothing to go back to"}
 	}
 
 	if err := u.config.Selector.Revert(ctx); err != nil {

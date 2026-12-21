@@ -31,10 +31,13 @@ type decision struct {
 	// orFactory is for the verbs that take a failing release out of service: when the state cannot be
 	// written they force the factory release instead of giving up.
 	orFactory bool
-	// wait holds the restart back, so that a failing factory release does not restart in a tight loop.
-	wait    bool
+	// restart starts a new generation.
 	restart bool
-	why     string
+	// startUnit names one failed unit to start again by itself, after a wait. A failing part of the
+	// factory release gets this in place of a new generation: that would also stop the updater, which is
+	// the only way out from there, before it could finish an install.
+	startUnit string
+	why       string
 }
 
 // decideSelect picks the release one generation runs: pending, current, previous, then factory.
@@ -234,26 +237,30 @@ func rollback(state State, reason, at string) decision {
 	}
 }
 
-// decideRevert swaps the current and the previous release at the user's request.
+// decideRevert leaves the current release at the user's request: for the previous one, or for the factory
+// release when there is no previous one that can start. The left release can still be switched to again.
 func decideRevert(state State, facts Facts, at string) (decision, error) {
 	switch {
 	case !facts.DataUsable:
 		return decision{}, errors.New("the data filesystem is unusable: " + facts.DataProblem)
 	case state.Pending != "":
 		return decision{}, fmt.Errorf("release %s is pending", state.Pending)
-	case state.Previous == "":
-		return decision{}, errors.New("there is no previous release")
-	}
-	if problem := startProblem(state, facts, state.Previous); problem != "" {
-		return decision{}, fmt.Errorf("the previous release %s %s", state.Previous, problem)
 	}
 
 	next := state
-	next.Current, next.Previous = state.Previous, state.Current
-	next.LastOutcome = &Outcome{
-		At: at, From: state.Current, To: state.Previous, Result: ResultInstalled, Reason: reasonReverted,
+	outcome := &Outcome{At: at, From: state.Current, Result: ResultInstalled, Reason: reasonReverted}
+	next.LastOutcome = outcome
+	if state.Previous != "" && startProblem(state, facts, state.Previous) == "" {
+		outcome.To = state.Previous
+		next.Current, next.Previous = state.Previous, state.Current
+		return decision{state: next, write: true, restart: true, why: "reverted to release " + state.Previous}, nil
 	}
-	return decision{state: next, write: true, restart: true, why: "reverted to release " + state.Previous}, nil
+	if state.Current == "" || state.isBad(state.Current) {
+		return decision{}, errors.New("there is no release to go back to")
+	}
+	// The mark is what makes the next generation pass this release over
+	next.Bad = append(state.badWithout(state.Current), state.Current)
+	return decision{state: next, write: true, restart: true, why: "reverted to the factory release"}, nil
 }
 
 // decideDeadline rolls the running pending release back if it has still not been confirmed.
@@ -269,8 +276,8 @@ func decideFallback(state State, facts Facts, unit, at string) decision {
 	running := facts.Running
 	if running == nil || running.Slot == SlotFactory || !ValidID(running.ID) {
 		return decision{
-			state: state, wait: true, restart: true,
-			why: unit + " kept failing and there is nothing below the factory release: restarting it after a wait",
+			state: state, startUnit: unit,
+			why: unit + " kept failing and there is nothing below the factory release: starting it again after a wait",
 		}
 	}
 

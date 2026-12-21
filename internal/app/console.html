@@ -157,7 +157,7 @@ function renderUpdater(updater) {
     + (last.reason ? ": " + last.reason : ""));
   element("check").disabled = !idle;
   element("install").disabled = !idle || !known.available || known.pending !== "" || !known.data_usable;
-  element("revert").disabled = !idle || known.previous === "" || known.pending !== "";
+  element("revert").disabled = !idle || !known.running || known.running.slot === "factory" || known.pending !== "";
 }
 
 async function refresh() {
@@ -212,7 +212,7 @@ element("install").onclick = () =>
   confirm("Install the new version? The display restarts and is watched for a minute.")
     && post("/api/update/install", {});
 element("revert").onclick = () =>
-  confirm("Go back to the previous version? The display restarts.") && post("/api/update/revert", {});
+  confirm("Go back to the version before this one? The display restarts.") && post("/api/update/revert", {});
 
 listen();
 refresh();

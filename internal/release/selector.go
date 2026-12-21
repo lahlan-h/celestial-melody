@@ -30,7 +30,7 @@ type Config struct {
 	Systemctl    string
 	// RunCommand runs a program to its end. It is how the generation is restarted.
 	RunCommand func(program string, arguments ...string) error
-	// FallbackWait is how long `fallback` holds back the restart of a failing factory release.
+	// FallbackWait is how long `fallback` waits before it starts a failed unit of the factory release again.
 	FallbackWait time.Duration
 	Sleep        func(time.Duration)
 	Now          func() time.Time
@@ -133,7 +133,7 @@ func (s *Selector) Rollback(reason string) error {
 	})
 }
 
-// Revert swaps the current and the previous release and restarts the generation.
+// Revert goes back to the previous release, or to the factory release, and restarts the generation.
 func (s *Selector) Revert() error {
 	return s.change("revert", func(state State, facts Facts) (decision, error) {
 		return decideRevert(state, facts, s.timestamp())
@@ -163,8 +163,9 @@ func (s *Selector) change(verb string, decide func(State, Facts) (decision, erro
 	s.logf("%s: %s", verb, decided.why)
 
 	// The lock is free by now: a slow systemctl must never keep the next `select` from running
-	if decided.wait {
+	if decided.startUnit != "" {
 		s.Sleep(s.FallbackWait)
+		return s.startUnit(decided.startUnit)
 	}
 	if decided.restart {
 		return s.restartGeneration()
@@ -281,6 +282,16 @@ func (s *Selector) point(selection Selection) error {
 		return err
 	}
 	return s.files.Rename(temporary, link)
+}
+
+func (s *Selector) startUnit(unit string) error {
+	if err := s.RunCommand(s.Systemctl, "reset-failed", unit); err != nil {
+		s.logf("could not reset %s: %v", unit, err)
+	}
+	if err := s.RunCommand(s.Systemctl, "start", "--no-block", unit); err != nil {
+		return fmt.Errorf("start %s again: %w", unit, err)
+	}
+	return nil
 }
 
 func (s *Selector) restartGeneration() error {

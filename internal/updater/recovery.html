@@ -70,7 +70,7 @@ function render(status) {
   document.getElementById("check").disabled = !idle;
   document.getElementById("install").disabled = !idle || !status.available || status.pending !== "" || !status.data_usable;
   document.getElementById("install").textContent = status.available ? "Install " + status.available.version : "Install";
-  document.getElementById("revert").disabled = !idle || status.previous === "" || status.pending !== "";
+  document.getElementById("revert").disabled = !idle || !status.running || status.running.slot === "factory" || status.pending !== "";
   document.getElementById("erase").hidden = status.data_usable;
   document.getElementById("erase").disabled = false;
 }
@@ -105,7 +105,7 @@ document.getElementById("check").onclick = () => act("/v1/check", "Check the reg
 document.getElementById("install").onclick = () =>
   act("/v1/install", "Install the new version? The display restarts and is watched for a minute.");
 document.getElementById("revert").onclick = () =>
-  act("/v1/revert", "Go back to the previous version? The display restarts.");
+  act("/v1/revert", "Go back to the version before this one? The display restarts.");
 document.getElementById("erase").onclick = () =>
   act("/v1/erase-data", "Erase the storage? Settings and photos are deleted for good and the device restarts.");
 
