@@ -1,0 +1,113 @@
+name: test and release
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test:
+    # The Pi runs 64-bit Raspberry Pi OS, so everything is tested and built on an arm64 machine
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      # The panel first: with it built, `make test` also runs the Go panel client against it
+      - name: build the panel and run its protocol test
+        run: make panel/build/panel
+
+      - name: vet and test the Go programs
+        run: make test
+
+      - name: test the panel client against the real panel
+        run: make test-panel
+
+      # A bad image, a failed health check, a dropped connection and a power cut, on a simulated device
+      - name: test updates end to end
+        run: make test-update
+
+  release:
+    # Only a version tag publishes, so a device is never offered a build that was not released on purpose
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04-arm
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Every program reports the VERSION file's version, which a tag that disagrees with it would mislabel
+      - name: check the tag matches the VERSION file
+        id: version
+        run: |
+          test "v$(cat VERSION)" = "$GITHUB_REF_NAME"
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Before anything is pushed: the image this Dockerfile builds, put through the updater's own check of
+      # what a device installs. The push below reuses this build.
+      - name: check a device would install the image
+        run: make verify-image
+
+      # Only the version tag for now. Devices follow `stable`, which moves at the very end.
+      - uses: docker/build-push-action@v7
+        id: build
+        with:
+          context: .
+          platforms: linux/arm64
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.ref_name }}
+          # One plain image manifest. With attestations the tag would name an index, and the release id a
+          # device computes (the digest of what the tag names) would not be the image's digest.
+          provenance: false
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: run the pushed image and wait for its health check
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker run --detach --name preview --publish 127.0.0.1:8080:8080 "$IMAGE@$DIGEST"
+          for attempt in $(seq 1 30); do
+            health="$(curl --silent --max-time 2 http://127.0.0.1:8080/healthz || true)"
+            case "$health" in
+              *"\"version\":\"$VERSION\""*'"ready":true'*) echo "$health"; exit 0 ;;
+            esac
+            sleep 1
+          done
+          echo "the image never answered as ready with version $VERSION; last answer: $health" >&2
+          docker logs preview >&2
+          exit 1
+
+      # The image's own updater, asked what a device would ask: can this be downloaded anonymously, and is
+      # it exactly one layer holding a release? It runs here, not in the image, which has neither the
+      # certificates nor the temporary directory the check needs and a device has.
+      - name: check a device would install the pushed image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          docker cp preview:/release/updater updater
+          ./updater verify "$IMAGE@$DIGEST"
+
+      - name: move stable to the release
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:stable" "$IMAGE@$DIGEST"
+          # A device's release id is the digest of what `stable` names: it must be the image just checked
+          ./updater verify "$IMAGE:stable" | tee verified
+          grep --quiet "is release ${DIGEST#sha256:}," verified

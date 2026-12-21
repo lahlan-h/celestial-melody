@@ -1,0 +1,11 @@
+# Everything a build does not read. The panel's build directory in particular: it holds binaries and
+# the downloaded matrix library from builds on this computer, which must not leak into a release.
+.git
+.claude
+.github
+node_modules
+build
+panel/build
+device
+docs
+**/.env*
