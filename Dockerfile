@@ -1,4 +1,6 @@
-FROM node:26-bookworm-slim AS build
+# Node 22, not the newest. The JavaScript compiler in Node 26 never finishes a job on the Pi Zero 2 W: its
+# threads run flat out, the Pi heats up and the drawing code is left uncompiled
+FROM node:22-bookworm-slim AS build
 WORKDIR /app
 
 # rpi-led-matrix compiles its native driver during npm ci
@@ -21,7 +23,7 @@ COPY packages packages
 RUN npm run build --workspace @celestial-melody/web
 
 
-FROM node:26-bookworm-slim
+FROM node:22-bookworm-slim
 WORKDIR /app/packages/core
 
 # nmcli is how core controls the host's NetworkManager
@@ -35,6 +37,4 @@ COPY --from=build /app/node_modules /app/node_modules
 COPY --from=build /app/package.json /app/package.json
 COPY --from=build /app/packages /app/packages
 
-# On the Pi Zero 2 W, V8's top compiler never finishes a job: its threads run flat out, the Pi heats up and
-# the drawing code is left uncompiled. The compiler below it finishes, and draws a frame just as fast
-CMD ["node", "--no-turbofan", "--import", "tsx", "src/index.ts"]
+CMD ["node", "--import", "tsx", "src/index.ts"]

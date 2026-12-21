@@ -66,8 +66,7 @@ measure() {
   done
 
   section "How long each frame takes to draw on this Pi, without touching the panel"
-  # Started the way the Dockerfile starts the display, so the frames are compiled the way its frames are
-  docker compose exec -T celestial-melody node --no-turbofan --import tsx --input-type=module -e '
+  docker compose exec -T celestial-melody node --import tsx --input-type=module -e '
     const display = await import("@celestial-melody/display");
     const albumArt = display.createFrame().fill(0x66);
     const FRAMES = 300;
