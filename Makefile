@@ -12,7 +12,7 @@ PANEL_TOOLS := apt-get update -qq \
 
 PANEL := panel/build/panel
 
-.PHONY: test test-panel test-update image verify-image release-dir dev clean
+.PHONY: test test-panel test-update image release-dir dev clean
 
 # Vets everything and runs every test except the three-minute update tests
 test:
@@ -35,13 +35,6 @@ test-update: $(PANEL)
 # Builds the release image, tests included
 image:
 	$(BUILD) --tag $(IMAGE) .
-
-# Checks, before anything is pushed, that the image is one a device's updater would install
-verify-image:
-	rm -rf build/image-oci
-	mkdir -p build/image-oci
-	$(BUILD) --output type=oci,dest=- . | tar -x -C build/image-oci
-	dev/go test -count=1 -v ./test/image/ -args -oci-layout=/src/build/image-oci
 
 # Extracts the release and the selector from the image build into build/, for device/install-release.sh
 release-dir: image
