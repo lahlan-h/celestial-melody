@@ -10,9 +10,13 @@ import (
 	"io"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
+	// The device has no zone files, and the display is in the zone of the place chosen for the weather
+	_ "time/tzdata"
 
 	"github.com/lahlan-h/celestial-melody/internal/app"
 	"github.com/lahlan-h/celestial-melody/internal/buildinfo"
@@ -29,6 +33,10 @@ const (
 
 	deviceListenAddress = ":80"
 	devListenAddress    = ":8080"
+
+	// The Pi has 415 MB for everything. Unpacking a photo needs up to 64 MB for a moment, which without a limit
+	// would stay with this process long after.
+	memoryLimitBytes = 120 << 20
 )
 
 func main() {
@@ -41,11 +49,11 @@ func run(ctx context.Context, arguments []string, stdout, stderr io.Writer) int 
 	flags := flag.NewFlagSet("app", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	dev := flags.Bool("dev", false,
-		"run without a panel or a Pi: a 30 Hz ticker asks for the frames and the device's metrics are made up")
+		"run without a panel or a Pi: a 30 Hz ticker asks for the frames and the rest of the device is made up")
 	listen := flags.String("listen", "",
 		"the address the pages are served on (default "+deviceListenAddress+", or "+devListenAddress+
 			" with --dev)")
-	data := flags.String("data", "/data/app", "the directory the settings are kept in")
+	data := flags.String("data", "/data/app", "the directory the settings and the photos are kept in")
 	panelSocket := flags.String("panel-socket", "/run/celestial/panel.sock", "the panel's socket")
 	updaterURL := flags.String("updater-url", "http://127.0.0.1:8081",
 		"where the updater of this release answers")
@@ -73,25 +81,34 @@ func run(ctx context.Context, arguments []string, stdout, stderr io.Writer) int 
 		}
 	}
 
+	// GOMEMLIMIT, where it is set, has already been obeyed
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(memoryLimitBytes)
+	}
+
 	logger := log.New(stderr, "app: ", 0)
+	listener, err := net.Listen("tcp", *listen)
+	if err != nil {
+		logger.Print(err)
+		return exitFailed
+	}
 	program, err := app.New(app.Config{
 		Version:       buildinfo.Version,
 		Dev:           *dev,
 		DataDirectory: *data,
 		PanelSocket:   *panelSocket,
 		UpdaterURL:    *updaterURL,
+		Port:          listener.Addr().(*net.TCPAddr).Port,
+		Getenv:        os.Getenv,
+		Transport:     http.DefaultTransport,
 		Log:           logger,
 	})
 	if err != nil {
+		listener.Close()
 		logger.Print(err)
 		return exitFailed
 	}
 
-	listener, err := net.Listen("tcp", *listen)
-	if err != nil {
-		logger.Print(err)
-		return exitFailed
-	}
 	logger.Printf("version %s, serving on %s", buildinfo.Version, listener.Addr())
 	if err := program.Run(ctx, httpguard.LimitConnections(listener, maxConnections)); err != nil {
 		logger.Print(err)

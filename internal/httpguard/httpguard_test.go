@@ -51,3 +51,29 @@ func TestStateChangingRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestUploadsTakeAPhotoAndNothingElse(t *testing.T) {
+	handler := Upload(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	for _, test := range []struct {
+		host, header, contentType string
+		wantStatus                int
+	}{
+		{"192.168.1.20", "1", "image/jpeg", http.StatusOK},
+		{"192.168.1.20", "1", "image/png", http.StatusOK},
+		{"192.168.1.20", "1", "application/json", http.StatusForbidden},
+		{"192.168.1.20", "1", "image/svg+xml", http.StatusForbidden},
+		{"192.168.1.20", "1", "multipart/form-data; boundary=x", http.StatusForbidden},
+		{"192.168.1.20", "", "image/jpeg", http.StatusForbidden},
+		{"celestial.example.com", "1", "image/jpeg", http.StatusForbidden},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("picture"))
+		request.Host = test.host
+		request.Header.Set(HeaderName, test.header)
+		request.Header.Set("Content-Type", test.contentType)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		if recorder.Code != test.wantStatus {
+			t.Errorf("%+v answered %d", test, recorder.Code)
+		}
+	}
+}

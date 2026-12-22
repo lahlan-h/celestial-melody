@@ -1,5 +1,6 @@
 // Package app is the program that draws the display and serves the device's pages. It joins the
-// render loop to the panel, the settings, the thermal governor and the HTTP routes.
+// render loop to the panel, the settings, the thermal governor, everything the display shows and the
+// HTTP routes.
 package app
 
 import (
@@ -7,21 +8,30 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/device"
+	"github.com/lahlan-h/celestial-melody/internal/director"
+	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/library"
 	"github.com/lahlan-h/celestial-melody/internal/panelclient"
+	"github.com/lahlan-h/celestial-melody/internal/pin"
 	"github.com/lahlan-h/celestial-melody/internal/preview"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/sdnotify"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
+	"github.com/lahlan-h/celestial-melody/internal/spotify"
 	"github.com/lahlan-h/celestial-melody/internal/thermal"
+	"github.com/lahlan-h/celestial-melody/internal/updater"
+	"github.com/lahlan-h/celestial-melody/internal/weather"
+	"github.com/lahlan-h/celestial-melody/internal/wifi"
 )
 
 const (
@@ -31,8 +41,13 @@ const (
 	// The preview travels over the same Wi-Fi chip whose interrupts compete with the panel
 	devicePreviewFramesPerSecond = 10
 
-	housekeepingInterval = time.Second
-	shutdownGrace        = 3 * time.Second
+	shutdownGrace = 3 * time.Second
+
+	// The start-up picture is complete after scene.StartupSeconds and stays for a moment
+	startupLength = (scene.StartupSeconds + 1) * time.Second
+
+	// Unpacking takes one photo at a time; a second one may be on its way over the network meanwhile
+	simultaneousUploads = 2
 
 	// The file systemd-timesyncd creates once it has set the clock from the network
 	clockSyncedFlag = "/run/systemd/timesync/synchronized"
@@ -42,16 +57,24 @@ const (
 type Config struct {
 	// Version is the version of the release this app belongs to.
 	Version string
-	// Dev runs the app without a panel and without a Pi: a ticker asks for the frames and the
-	// device's metrics are made up.
+	// Dev runs the app without a panel and without a Pi: a ticker asks for the frames, and everything only
+	// the device can do is simulated.
 	Dev bool
-	// DataDirectory is where the settings are kept.
+	// DataDirectory is where everything is kept: settings, photos, logins and the last forecast.
 	DataDirectory string
 	// PanelSocket is the panel's socket. Unused in Dev.
 	PanelSocket string
 	// UpdaterURL is where the updater of the same release answers, for example http://127.0.0.1:8081.
+	// Unused in Dev.
 	UpdaterURL string
-	Log        *log.Logger
+	// Port is the port the pages are served on, for the addresses the display tells people.
+	Port int
+	// Getenv reads the environment, which holds the Spotify app's credentials and the hotspot's name and
+	// password: os.Getenv.
+	Getenv func(name string) string
+	// Transport carries the requests to the weather service and to Spotify: http.DefaultTransport.
+	Transport http.RoundTripper
+	Log       *log.Logger
 }
 
 // App is the running app.
@@ -62,57 +85,127 @@ type App struct {
 	source   device.Source
 	governor *thermal.Governor
 	hub      *preview.Hub
+	director *director.Director
 	display  *display
-	updater  *http.Client
+	library  *library.Library
+	places   *weather.Client
+	weather  *weather.Service
+	spotify  *spotify.Service
+	guard    *pin.Guard
+	setup    *wifi.Setup
+	updater  updaterLink
+	// preview is what stands in for the device in --dev, nil on the device
+	preview *simulation
+	// isClockSet reports whether the wall clock has been set from the network
+	isClockSet func() bool
+
+	// uploads holds a place for each photo being received
+	uploads chan struct{}
 
 	// ready is true once start-up has finished: the moment systemd is told READY=1
 	ready atomic.Bool
+
+	// updaterSeen is the updater's last answer, nil until it has given one
+	updaterSeen atomic.Pointer[updater.Status]
+
+	// planning keeps two changes of the settings from being handed to the display in the wrong order. It
+	// guards onTrial.
+	planning sync.Mutex
+	// onTrial is true while the updater has yet to decide whether this release works. See planOf.
+	onTrial bool
+
+	// Used by the housekeeping goroutine alone
+	shownQRURL string
+	shownQuote scene.Quote
+	marks      marks
 }
 
-// New loads the settings and prepares everything, without drawing or serving anything yet.
+// New loads what is stored and prepares everything, without drawing or serving anything yet.
 func New(config Config) (*App, error) {
-	if !strings.HasPrefix(config.UpdaterURL, "http://") {
+	if !config.Dev && !strings.HasPrefix(config.UpdaterURL, "http://") {
 		return nil, fmt.Errorf("updater address %q is not an http:// address", config.UpdaterURL)
-	}
-	if _, err := scene.New(settings.DefaultScene); err != nil {
-		return nil, fmt.Errorf("the default scene is missing: %w", err)
 	}
 	governor, err := thermal.New(thermal.DefaultConfig())
 	if err != nil {
 		return nil, err
 	}
 
-	// A data directory that cannot be made is not a reason to stay dark: the settings store then
-	// answers with the defaults and says that nothing can be kept
+	// A data directory that cannot be made is not a reason to stay dark: whatever is kept there then
+	// starts from its defaults and says that nothing can be kept
 	if err := os.MkdirAll(config.DataDirectory, 0o750); err != nil {
 		config.Log.Printf("the data directory cannot be created: %v", err)
-	}
-	store := settings.Load(config.DataDirectory)
-	for _, warning := range store.Warnings() {
-		config.Log.Print(warning)
-	}
-	if chosen := store.Current().Scene; !slices.Contains(scene.Names(), chosen) {
-		config.Log.Printf("the stored scene %q is not one this version has; showing %q until another is chosen",
-			chosen, settings.DefaultScene)
 	}
 
 	app := &App{
 		config:   config,
 		started:  time.Now(),
-		settings: store,
 		governor: governor,
-		// The updater is on this device: a proxy from the environment has no business in between
-		updater: &http.Client{Transport: &http.Transport{}},
+		uploads:  make(chan struct{}, simultaneousUploads),
+		onTrial:  true,
 	}
+	transport := config.Transport
 	if config.Dev {
-		app.source = device.NewFake()
+		app.preview = newSimulation(config.Version)
+		app.source = app.preview.device
 		app.hub = preview.NewHub(0)
+		app.updater = app.preview.updater
+		app.setup = wifi.New(app.preview.network, config.Port, config.DataDirectory, config.Log)
+		app.isClockSet = app.preview.clockSynced.Load
+		transport = app.preview.interrupt(transport)
+		app.library = library.Open(config.DataDirectory, app.preview.freeBytes)
 	} else {
 		app.source = device.NewSystem("/proc", "/sys", config.DataDirectory)
 		app.hub = preview.NewHub(devicePreviewFramesPerSecond)
+		app.updater = newUpdaterClient(config.UpdaterURL)
+		hotspot := wifi.Credentials{SSID: config.Getenv("HOTSPOT_SSID"), Password: config.Getenv("HOTSPOT_PASSWORD")}
+		app.setup = wifi.New(wifi.NewNMCLI(hotspot, config.Log), config.Port, config.DataDirectory, config.Log)
+		app.isClockSet = isClockSynced
+		app.library = library.Open(config.DataDirectory, nil)
 	}
-	app.display = newDisplay(store, app.hub)
+
+	app.places = weather.NewClient(weather.ClientConfig{
+		ForecastURL: weather.DefaultForecastURL, PlacesURL: weather.DefaultPlacesURL, Transport: transport,
+	})
+	app.weather = weather.NewService(weather.Config{
+		Directory: config.DataDirectory, Client: app.places, Now: time.Now, Log: config.Log,
+	})
+	app.spotify = spotify.New(spotify.Config{
+		Credentials:   spotify.CredentialsFromEnvironment(config.Getenv),
+		DataDirectory: config.DataDirectory, Transport: transport, Log: config.Log,
+	})
+	app.guard = pin.Load(config.DataDirectory, config.Log)
+	app.settings = settings.Load(config.DataDirectory)
+	for _, warning := range append(app.settings.Warnings(), app.library.Warnings()...) {
+		config.Log.Print(warning)
+	}
+	if config.Dev {
+		app.furnishPreview()
+	}
+
+	app.director, err = director.New(director.Config{
+		NewScene: scene.New, LoadPhoto: app.loadPhoto, StartupLength: startupLength, Seed: rand.Uint64(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	app.display = newDisplay(app.settings, app.director, app.hub)
 	return app, nil
+}
+
+// loadPhoto is the library's Frame with a line in the journal, because the director passes over a photo
+// that cannot be read without a word.
+func (a *App) loadPhoto(id string) (*frame.Frame, error) {
+	picture, err := a.library.Frame(id)
+	// A photo deleted a moment ago is no news
+	if err != nil && !errors.Is(err, library.ErrPhotoNotFound) {
+		a.config.Log.Printf("a photo cannot be shown: %v", err)
+	}
+	return picture, err
+}
+
+func isClockSynced() bool {
+	_, err := os.Stat(clockSyncedFlag)
+	return err == nil
 }
 
 // Run draws frames and answers HTTP on the listener until the context ends, which is the ordinary
@@ -127,13 +220,25 @@ func (a *App) Run(ctx context.Context, listener net.Listener) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 
-	// The first reading comes before the first frame, so a Pi that starts hot starts dimmed
-	a.observeTemperature()
-	go a.keepHouse(ctx)
-	go a.writeJournal(ctx)
-	if watchdogInterval > 0 {
-		go a.feedWatchdog(ctx, watchdogInterval)
+	// The first round comes before the first frame, so a Pi that starts hot starts dimmed, and the display
+	// never shows a moment of what was not chosen
+	a.director.SetPlaylist(a.library.Playlist())
+	a.applySettings()
+	a.tidy()
+
+	var services sync.WaitGroup
+	for _, run := range []func(ctx context.Context){
+		a.keepHouse, a.writeJournal, a.followUpdater, a.director.Run, a.weather.Run, a.spotify.Run, a.setup.Run,
+	} {
+		services.Go(func() { run(ctx) })
 	}
+	if a.config.Dev {
+		services.Go(func() { a.placePreview(ctx) })
+	}
+	if watchdogInterval > 0 {
+		services.Go(func() { a.feedWatchdog(ctx, watchdogInterval) })
+	}
+	services.Go(func() { a.announceReady(ctx) })
 
 	failed := make(chan error, 2)
 	go func() { failed <- a.feedPanel(ctx) }()
@@ -142,7 +247,7 @@ func (a *App) Run(ctx context.Context, listener net.Listener) error {
 		Handler:           a.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		// The preview stream sets a deadline of its own for every write
+		// The preview stream and the uploads set deadlines of their own
 		WriteTimeout:   30 * time.Second,
 		IdleTimeout:    time.Minute,
 		MaxHeaderBytes: 16 << 10,
@@ -150,8 +255,6 @@ func (a *App) Run(ctx context.Context, listener net.Listener) error {
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 	go func() { failed <- server.Serve(listener) }()
-
-	go a.announceReady(ctx)
 
 	var cause error
 	select {
@@ -164,6 +267,16 @@ func (a *App) Run(ctx context.Context, listener net.Listener) error {
 	grace, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	server.Shutdown(grace)
+	stopped := make(chan struct{})
+	go func() {
+		services.Wait()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-grace.Done():
+		a.config.Log.Print("something was still running when the time to stop was over")
+	}
 
 	if cause == nil || errors.Is(cause, context.Canceled) || errors.Is(cause, http.ErrServerClosed) {
 		return nil
@@ -228,43 +341,6 @@ func (a *App) feedWatchdog(ctx context.Context, interval time.Duration) {
 		if err := sdnotify.Watchdog(); err != nil {
 			a.config.Log.Printf("the watchdog was not fed: %v", err)
 		}
-	}
-}
-
-// keepHouse does once a second what the render loop must not do itself: read files.
-func (a *App) keepHouse(ctx context.Context) {
-	ticker := time.NewTicker(housekeepingInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			a.observeTemperature()
-		}
-	}
-}
-
-// observeTemperature gives the thermal governor its reading and hands the result to the render loop.
-// The governor counts on one call a second.
-func (a *App) observeTemperature() {
-	var governed thermal.Output
-	if reading := a.source.Temperature(); reading.Available {
-		governed = a.governor.Observe(reading.Value)
-	} else {
-		governed = a.governor.ObserveFailure()
-	}
-
-	previous := a.display.governed.Swap(&governed)
-	if previous.Stage != governed.Stage {
-		a.config.Log.Printf("thermal stage is now %s (brightness cap %d%%, panel off: %t)",
-			governed.Stage, governed.BrightnessCapPercent, governed.PanelOff)
-	}
-
-	if a.config.Dev {
-		a.display.clockSynced.Store(true)
-	} else if _, err := os.Stat(clockSyncedFlag); err == nil {
-		a.display.clockSynced.Store(true)
 	}
 }
 

@@ -9,5 +9,4 @@ CLAUDE.md
 # build output
 /build
 /panel/build
-/web/dist
 node_modules

@@ -1,5 +1,7 @@
 # The owner's laptop has Docker and no Go, so every target runs in a container.
+#   make dev           the preview, on http://localhost:8080
 #   make test          the quick checks
+#   make web           the dashboard alone: its checks, then its build
 #   make test-update   the update tests: bad image, failed health check, network drop, power cut
 #   make image         the release image, runnable as a preview on port 8080
 
@@ -12,10 +14,26 @@ PANEL_TOOLS := apt-get update -qq \
 
 PANEL := panel/build/panel
 
-.PHONY: test test-panel test-update image release-dir dev clean
+# The dashboard, built into the Go package that embeds it. Its packages live in a volume, because those a Mac
+# installs in web/node_modules hold programs for a Mac.
+DASHBOARD := internal/webui/dist/index.html
+WEB_SOURCES := $(shell find web -name node_modules -prune -o -type f -print)
+NPM := docker run --rm --volume "$(CURDIR)":/src --workdir /src/web \
+  --volume celestial-melody-node-modules:/src/web/node_modules node:24-trixie-slim sh -ec
+NPM_INSTALL := cmp -s package-lock.json node_modules/installed || { npm ci --no-fund --no-audit; \
+  cp package-lock.json node_modules/installed; }
 
-# Vets everything and runs every test except the three-minute update tests
-test:
+.PHONY: web test test-panel test-update image release-dir dev clean
+
+# Type checks and tests the dashboard, then builds it
+web:
+	$(NPM) '$(NPM_INSTALL); npm run test; npm run build'
+
+$(DASHBOARD): $(WEB_SOURCES)
+	$(NPM) '$(NPM_INSTALL); npm run build'
+
+# Checks the dashboard, vets the Go code and runs every test except the three-minute update tests
+test: web
 	dev/go vet ./...
 	dev/go test -short -count=1 ./...
 
@@ -28,8 +46,9 @@ $(PANEL): VERSION panel/build.sh $(wildcard panel/src/* panel/test/*)
 test-panel: $(PANEL)
 	dev/go test -count=1 -v ./test/panel/ -args -require-panel
 
-# Installs good and bad releases on a simulated device with the real programs (about three minutes)
-test-update: $(PANEL)
+# Installs good and bad releases on a simulated device with the real programs (about three minutes). An app
+# without its dashboard answers its front page with an error, for which the updater rightly gives it up.
+test-update: $(PANEL) $(DASHBOARD)
 	dev/go test -count=1 -v -timeout 15m ./test/update/ -args -require-panel
 
 # Builds the release image, tests included
@@ -47,13 +66,16 @@ release-dir: image
 	$(BUILD) --target selector --output type=local,dest=build .
 	ls -l build/release build/selector
 
-# Runs the app without a panel or a Pi, on http://localhost:8080 (the same container as dev/go, plus the port)
-dev:
+# Runs the app without a panel or a Pi, on http://localhost:8080 (the same container as dev/go, plus the port).
+# Photos and settings stay in build/dev-data; delete it to start afresh.
+dev: $(DASHBOARD)
 	docker run --rm --interactive --tty --name celestial-melody-dev --publish 127.0.0.1:8080:8080 \
 	  --volume "$(CURDIR)":/src --workdir /src \
 	  --volume celestial-melody-go-modules:/go/pkg/mod \
 	  --volume celestial-melody-go-build:/root/.cache/go-build \
-	  --env CGO_ENABLED=0 golang:1.27-trixie go run ./cmd/app --dev --data=build/dev-data
+	  --env CGO_ENABLED=0 golang:1.27-trixie go run \
+	  -ldflags "-X github.com/lahlan-h/celestial-melody/internal/buildinfo.Version=$(VERSION)" \
+	  ./cmd/app --dev --data=build/dev-data
 
 # Removes what the targets above built
 clean:

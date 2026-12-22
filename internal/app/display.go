@@ -5,10 +5,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lahlan-h/celestial-melody/internal/director"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/panelclient"
 	"github.com/lahlan-h/celestial-melody/internal/preview"
-	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
 	"github.com/lahlan-h/celestial-melody/internal/thermal"
 )
@@ -20,18 +20,19 @@ import (
 // allowed to be full.
 type display struct {
 	settings *settings.Store
+	director *director.Director
 	hub      *preview.Hub
 
 	// Handed in by the housekeeping goroutine
 	governed    atomic.Pointer[thermal.Output]
 	clockSynced atomic.Bool
+	zone        atomic.Pointer[time.Location]
 
 	// Used by the render goroutine alone
-	sceneName   string
-	scene       scene.Scene
-	inputs      scene.Inputs
-	hasStarted  bool
-	statsToSkip int
+	ticksPerSecond int
+	hasStarted     bool
+	statsToSkip    int
+	dark           frame.Frame
 
 	// Read out by the HTTP handlers and the watchdog
 	signsOfLife   atomic.Uint64
@@ -48,15 +49,17 @@ type display struct {
 	journal chan panelclient.Event
 }
 
-func newDisplay(store *settings.Store, hub *preview.Hub) *display {
+func newDisplay(store *settings.Store, director *director.Director, hub *preview.Hub) *display {
 	d := &display{
 		settings: store,
+		director: director,
 		hub:      hub,
 		started:  make(chan struct{}),
 		journal:  make(chan panelclient.Event, 16),
 	}
 	// Nothing is known about the temperature yet, and a display that waited for it would start dark
 	d.governed.Store(&thermal.Output{BrightnessCapPercent: 100, Stage: thermal.StageUnknown})
+	d.zone.Store(time.Local)
 	return d
 }
 
@@ -66,33 +69,26 @@ func (d *display) render(f *frame.Frame) (brightness uint8, off bool) {
 	d.signsOfLife.Add(1)
 
 	governed := d.governed.Load()
-	if governed.PanelOff {
+	if governed.PanelOff || d.director.Render(f, d.now(), d.clockSynced.Load(), d.ticksPerSecond) {
+		// The preview would otherwise go on showing the last picture the panel had
+		d.hub.Publish(&d.dark)
 		return 0, true
 	}
-
-	chosen := d.settings.Current()
-	if chosen.Scene != d.sceneName || d.scene == nil {
-		// The next frame after a change of settings already shows the new scene, from its beginning
-		d.sceneName = chosen.Scene
-		d.scene = sceneOrDefault(chosen.Scene)
-	}
-
-	d.inputs.Now = time.Now()
-	d.inputs.ClockSynced = d.clockSynced.Load()
-	d.scene.Draw(f, &d.inputs)
-	d.inputs.Tick++
 
 	if !d.lit.Load() && !f.IsBlack() {
 		d.lit.Store(true)
 	}
 	d.hub.Publish(f)
-	return uint8(governed.EffectiveBrightness(chosen.Brightness)), false
+	return uint8(governed.EffectiveBrightness(d.settings.Current().Brightness)), false
 }
+
+// now is the time in the display's zone.
+func (d *display) now() time.Time { return time.Now().In(d.zone.Load()) }
 
 // runsOnTicker says that frames are paced by the app's own ticker, which stands in for a panel that
 // is connected and shows every frame.
 func (d *display) runsOnTicker(ticksPerSecond int) {
-	d.inputs.TicksPerSecond = ticksPerSecond
+	d.ticksPerSecond = ticksPerSecond
 	d.connected.Store(true)
 	d.setAnsweredRatio(1)
 	d.markStarted()
@@ -106,8 +102,8 @@ func (d *display) panelEvent(event panelclient.Event) {
 	case panelclient.Connected:
 		hello := event.Hello
 		d.hello.Store(&hello)
-		// Never 0, which a scene would divide by
-		d.inputs.TicksPerSecond = max(hello.RefreshHz/hello.RefreshesPerFrame, 1)
+		// Never 0, which would be no animation at all
+		d.ticksPerSecond = max(hello.RefreshHz/hello.RefreshesPerFrame, 1)
 		// The panel's first report on a connection covers time from before the app was there
 		d.statsToSkip = 1
 		d.connected.Store(true)
@@ -158,18 +154,4 @@ func (d *display) setAnsweredRatio(ratio float64) {
 
 func (d *display) answered() float64 {
 	return math.Float64frombits(d.answeredRatio.Load())
-}
-
-// sceneOrDefault makes the scene of that name. Settings written by a newer version can name a scene
-// this version does not have (after a rollback), and the display must still show something.
-func sceneOrDefault(name string) scene.Scene {
-	if chosen, err := scene.New(name); err == nil {
-		return chosen
-	}
-	fallback, err := scene.New(settings.DefaultScene)
-	if err != nil {
-		// New refuses to start without the default scene, so this cannot be reached
-		panic(err)
-	}
-	return fallback
 }

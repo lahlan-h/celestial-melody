@@ -7,7 +7,8 @@
 #   docker build --platform linux/arm64 --build-arg VERSION="$(cat VERSION)" --target selector --output build .
 #
 # The image also runs anywhere as a preview: `docker run -p 8080:8080 celestial-melody` starts the app
-# with --dev, which needs no panel and no Pi.
+# with --dev, which needs no panel and no Pi. The image holds no certificates, so that preview has no weather;
+# `make dev` has.
 
 # ---- the panel: C++, linked statically against the pinned matrix library
 FROM debian:trixie-slim AS panel
@@ -27,6 +28,15 @@ COPY panel/test panel/test
 RUN panel/build.sh "$VERSION"
 
 
+# ---- the dashboard: checked, then built into files the app embeds
+FROM node:24-trixie-slim AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-fund --no-audit
+COPY web ./
+RUN npm run test && npm run build
+
+
 # ---- the Go programs: vetted, tested, then built
 FROM golang:1.27-trixie AS build
 ARG VERSION
@@ -37,6 +47,7 @@ COPY go.mod ./
 COPY cmd cmd
 COPY internal internal
 COPY test test
+COPY --from=web /src/internal/webui/dist internal/webui/dist
 # The test of the Go panel client against the real panel finds it here
 COPY --from=panel /src/panel/build/panel panel/build/panel
 

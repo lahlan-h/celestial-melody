@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -14,10 +15,19 @@ import (
 // it, and a cross-site script cannot set it without a preflight the device never answers.
 const HeaderName = "X-Celestial"
 
-// StateChanging wraps a handler that changes something on the device.
+// StateChanging wraps a handler that changes something on the device and is told how in JSON.
 func StateChanging(next http.Handler) http.Handler {
+	return guard(next, "application/json")
+}
+
+// Upload wraps a handler that takes a photo. A form cannot send these content types either.
+func Upload(next http.Handler) http.Handler {
+	return guard(next, "image/jpeg", "image/png")
+}
+
+func guard(next http.Handler, contentTypes ...string) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if reason := refusal(request); reason != "" {
+		if reason := refusal(request, contentTypes); reason != "" {
 			response.Header().Set("Content-Type", "application/json")
 			response.WriteHeader(http.StatusForbidden)
 			json.NewEncoder(response).Encode(map[string]string{"error": reason})
@@ -27,13 +37,13 @@ func StateChanging(next http.Handler) http.Handler {
 	})
 }
 
-func refusal(request *http.Request) string {
+func refusal(request *http.Request, contentTypes []string) string {
 	if request.Header.Get(HeaderName) != "1" {
 		return "missing " + HeaderName + " header"
 	}
-	if mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type")); err != nil ||
-		mediaType != "application/json" {
-		return "Content-Type must be application/json"
+	mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
+	if err != nil || !slices.Contains(contentTypes, mediaType) {
+		return "Content-Type must be " + strings.Join(contentTypes, " or ")
 	}
 	if !isLocalHost(request.Host) {
 		return "open this page as http://celestial.local or by the device's IP address to change anything"

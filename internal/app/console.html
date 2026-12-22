@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Celestial Melody: foundation console</title>
+<title>Celestial Melody: test console</title>
 <style>
   :root { color-scheme: light dark; }
   body { font: 16px/1.45 system-ui, sans-serif; max-width: 34rem; margin: 0 auto; padding: 1rem; }
@@ -23,12 +23,12 @@
 </style>
 </head>
 <body>
-<h1>Celestial Melody: foundation console</h1>
+<h1>Celestial Melody: test console</h1>
 <canvas id="preview" width="64" height="64"></canvas>
 <p id="message" role="status"></p>
 
 <h2>Display</h2>
-<label for="scene">Scene</label>
+<label for="scene">Test pattern</label>
 <select id="scene"></select>
 <label for="brightness">Brightness <span id="brightness-value"></span></label>
 <input id="brightness" type="range" min="1" max="100">
@@ -101,8 +101,8 @@ function listen() {
 
 function renderDisplay(display) {
   const scenes = element("scene");
-  if (scenes.options.length !== display.scenes.length) {
-    scenes.replaceChildren(...display.scenes.map((name) => new Option(name, name)));
+  if (scenes.options.length !== display.scenes.length + 1) {
+    scenes.replaceChildren(new Option("none", ""), ...display.scenes.map((name) => new Option(name, name)));
   }
   if (adjusting) return;
   scenes.value = display.scene;

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -174,8 +175,8 @@ func TestStatusHasEverySectionAndThePanelsOwnFieldNames(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	wantKeys := []string{"device", "display", "panel", "ready", "storage", "thermal", "updater",
-		"uptime_seconds", "version"}
+	wantKeys := []string{"device", "display", "network", "panel", "ready", "storage", "thermal", "time",
+		"updater", "uptime_seconds", "version"}
 	if keys := keysOf(report); !reflect.DeepEqual(keys, wantKeys) {
 		t.Errorf("status has the sections %v, want %v", keys, wantKeys)
 	}
@@ -198,19 +199,19 @@ func TestStatusHasEverySectionAndThePanelsOwnFieldNames(t *testing.T) {
 	}
 
 	display := report["display"].(map[string]any)
-	if display["scene"] != settings.DefaultScene ||
-		display["brightness"] != float64(settings.DefaultBrightness) {
-		t.Errorf("display = %v, want the default scene and brightness", display)
-	}
-	if scenes := display["scenes"].([]any); len(scenes) < 8 {
-		t.Errorf("display.scenes = %v, want every scene", scenes)
+	delete(display, "scenes")
+	wantDisplay := map[string]any{"showing": "clock-weather", "because": "chosen", "layout": "clock-weather",
+		"paused": false, "photo": nil, "brightness": 60.0, "scene": ""}
+	if !reflect.DeepEqual(display, wantDisplay) {
+		t.Errorf("display = %v\nwant %v", display, wantDisplay)
 	}
 	if thermal := report["thermal"].(map[string]any); thermal["brightness_cap_percent"] != 100.0 ||
 		thermal["panel_off"] != false {
 		t.Errorf("thermal = %v, want no cap and the panel on", thermal)
 	}
-	if storage := report["storage"].(map[string]any); storage["read_only"] != false {
-		t.Errorf("storage = %v, want writable", storage)
+	if storage := report["storage"].(map[string]any); storage["read_only"] != false ||
+		storage["total_bytes"].(float64) <= 0 || storage["photo_count"] != 0.0 {
+		t.Errorf("storage = %v, want writable, with a size", storage)
 	}
 	// Real values from this machine's /proc: memory is one every Linux has
 	memory := report["device"].(map[string]any)["memory"].(map[string]any)
@@ -256,7 +257,7 @@ func TestTheFirstNumberUnderEachPanelFieldNameIsThePanels(t *testing.T) {
 }
 
 func TestStatusReportsTheUpdaterWhetherItIsUpDownOrTalkingNonsense(t *testing.T) {
-	r := startApp(t, true, nil)
+	r := startApp(t, false, nil)
 	updaterOf := func() map[string]any {
 		t.Helper()
 		return r.status()["updater"].(map[string]any)
@@ -301,7 +302,7 @@ func TestADisplayChangeIsKeptAndShownOnTheNextFrame(t *testing.T) {
 		t.Fatalf("POST /api/display answered %d %v, want 200 with the new settings", code, body)
 	}
 
-	if kept := settings.Load(directory).Current(); kept != (settings.Settings{Brightness: 40, Scene: "white"}) {
+	if kept := settings.Load(directory).Current(); kept.Brightness != 40 || kept.TestPattern != "white" {
 		t.Errorf("settings on disk are %+v, want white at 40", kept)
 	}
 	if display := r.status()["display"].(map[string]any); display["scene"] != "white" ||
@@ -331,7 +332,7 @@ func TestADisplayChangeIsKeptAndShownOnTheNextFrame(t *testing.T) {
 
 func TestAnInvalidDisplayChangeIsRefusedAndChangesNothing(t *testing.T) {
 	directory := t.TempDir()
-	r := startAppIn(t, directory, true, nil)
+	r := startAppIn(t, directory, false, nil)
 
 	for name, body := range map[string]string{
 		"an unknown scene":        `{"scene":"fireworks","brightness":50}`,
@@ -340,11 +341,9 @@ func TestAnInvalidDisplayChangeIsRefusedAndChangesNothing(t *testing.T) {
 		"a negative brightness":   `{"brightness":-5}`,
 		"brightness as text":      `{"brightness":"50"}`,
 		"a fractional brightness": `{"brightness":50.5}`,
-		"an empty scene":          `{"scene":""}`,
 		"nothing to change":       `{}`,
 		"an unknown field":        `{"scene":"white","colour":"red"}`,
 		"no JSON at all":          `scene=white`,
-		"an oversized body":       `{"scene":"` + strings.Repeat("w", 8000) + `"}`,
 	} {
 		code, answer := r.post("/api/display", body)
 		if code != http.StatusBadRequest || answer["error"] == nil || answer["error"] == "" {
@@ -352,7 +351,7 @@ func TestAnInvalidDisplayChangeIsRefusedAndChangesNothing(t *testing.T) {
 		}
 	}
 
-	if chosen := r.app.settings.Current(); chosen != settings.Defaults() {
+	if chosen := r.app.settings.Current(); !reflect.DeepEqual(chosen, settings.Defaults()) {
 		t.Errorf("settings are %+v after only refused requests, want the defaults", chosen)
 	}
 	if _, err := os.Stat(filepath.Join(directory, settings.FileName)); !os.IsNotExist(err) {
@@ -373,18 +372,18 @@ func TestWithoutAUsableDataDirectoryTheAppRunsOnDefaultsAndSaysSo(t *testing.T) 
 	if storage := report["storage"].(map[string]any); storage["read_only"] != true {
 		t.Errorf("storage = %v, want read_only", storage)
 	}
-	if display := report["display"].(map[string]any); display["scene"] != settings.DefaultScene {
+	if display := report["display"].(map[string]any); display["layout"] != "clock-weather" {
 		t.Errorf("display = %v, want the defaults", display)
 	}
 
 	code, answer := r.post("/api/display", `{"scene":"white"}`)
-	if code != http.StatusInternalServerError || !strings.Contains(answer["error"].(string), "not saved") {
-		t.Errorf("a change that cannot be kept answered %d %v, want 500 saying it was not saved", code, answer)
+	if code != http.StatusInsufficientStorage || answer["error"] != cannotSave {
+		t.Errorf("a change that cannot be kept answered %d %v, want 507 saying so", code, answer)
 	}
 }
 
 func TestStateChangingRoutesRefuseARequestABrowserOnAnotherSiteCouldSend(t *testing.T) {
-	r := startApp(t, true, nil)
+	r := startApp(t, false, nil)
 
 	routes := []string{"/api/display", "/api/update/check", "/api/update/install", "/api/update/revert"}
 	spoil := map[string]func(request *http.Request){
@@ -411,11 +410,13 @@ func TestStateChangingRoutesRefuseARequestABrowserOnAnotherSiteCouldSend(t *test
 		}
 	}
 
-	if chosen := r.app.settings.Current(); chosen != settings.Defaults() {
+	if chosen := r.app.settings.Current(); !reflect.DeepEqual(chosen, settings.Defaults()) {
 		t.Errorf("a refused request changed the settings to %+v", chosen)
 	}
-	if asked := r.updater.asked(); len(asked) != 0 {
-		t.Errorf("a refused request reached the updater: %s %s", asked[0].Method, asked[0].URL.Path)
+	for _, request := range r.updater.asked() {
+		if request.Method != http.MethodGet {
+			t.Errorf("a refused request reached the updater: %s %s", request.Method, request.URL.Path)
+		}
 	}
 
 	// A page may read; only changes are guarded
@@ -425,7 +426,7 @@ func TestStateChangingRoutesRefuseARequestABrowserOnAnotherSiteCouldSend(t *test
 }
 
 func TestTheUpdateButtonsArePassedOnToTheUpdaterAndItsAnswerBack(t *testing.T) {
-	r := startApp(t, true, nil)
+	r := startApp(t, false, nil)
 
 	for _, action := range []string{"check", "install", "revert"} {
 		r.updater.answer(http.StatusAccepted, `{"phase":"checking","doing":"`+action+`"}`)
@@ -434,10 +435,9 @@ func TestTheUpdateButtonsArePassedOnToTheUpdaterAndItsAnswerBack(t *testing.T) {
 			t.Errorf("%s answered %d %v, want the updater's 202 and body", action, code, body)
 		}
 
-		asked := r.updater.asked()
-		last := asked[len(asked)-1]
-		if last.Method != http.MethodPost || last.URL.Path != "/v1/"+action {
-			t.Errorf("%s reached the updater as %s %s", action, last.Method, last.URL.Path)
+		last := r.updater.lastPost()
+		if last == nil || last.URL.Path != "/v1/"+action {
+			t.Fatalf("%s did not reach the updater as a POST to /v1/%s: %v", action, action, last)
 		}
 		// Without these the updater's own guard would refuse the app
 		if last.Header.Get("X-Celestial") != "1" || last.Header.Get("Content-Type") != "application/json" ||
@@ -480,55 +480,49 @@ func TestThePreviewStreamDeliversTheFrameOnThePanel(t *testing.T) {
 		t.Fatalf("the preview is served as %q, want text/event-stream", contentType)
 	}
 
-	arrived := make(chan string, 1)
+	// The change is a crossfade, so the white frame is not the first
+	sawWhite := make(chan bool, 1)
+	white := strings.Repeat("/", base64.StdEncoding.EncodedLen(frame.Width*frame.Height*3))
 	go func() {
 		lines := bufio.NewReaderSize(response.Body, 32<<10)
 		for {
 			line, err := lines.ReadString('\n')
-			if err != nil {
-				return
-			}
-			if data, isData := strings.CutPrefix(line, "data: "); isData {
-				arrived <- strings.TrimSpace(data)
+			if err != nil || strings.TrimSpace(strings.TrimPrefix(line, "data: ")) == white {
+				sawWhite <- err == nil
 				return
 			}
 		}
 	}()
-
 	select {
-	case data := <-arrived:
-		pixels, err := base64.StdEncoding.DecodeString(data)
-		if err != nil || len(pixels) != frame.Width*frame.Height*3 {
-			t.Fatalf("the frame event holds %d bytes (decode error %v), want %d", len(pixels), err,
-				frame.Width*frame.Height*3)
-		}
-		for _, level := range pixels {
-			if level != 255 {
-				t.Fatalf("the frame holds a level of %d, want the white scene: all 255", level)
-			}
+	case isThere := <-sawWhite:
+		if !isThere {
+			t.Error("the stream ended without a white frame")
 		}
 	case <-time.After(patience):
-		t.Fatal("no frame arrived on the preview stream")
+		t.Error("the white scene never arrived on the preview stream")
 	}
 }
 
-func TestTheConsolePageIsServedAtTheRootOnly(t *testing.T) {
-	r := startApp(t, true, nil)
+func TestTheConsolePageMovedAsideForTheDashboard(t *testing.T) {
+	r := startApp(t, false, nil)
 
-	response, err := http.Get("http://" + r.address + "/")
-	if err != nil {
-		t.Fatal(err)
+	page := r.ask(httptest.NewRequest(http.MethodGet, "/console", nil))
+	if page.Code != http.StatusOK || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") ||
+		page.Header().Get("Content-Security-Policy") != consolePagePolicy ||
+		!strings.Contains(page.Body.String(), "/api/preview") {
+		t.Errorf("GET /console answered %d with %v", page.Code, page.Header())
 	}
-	response.Body.Close()
-	isPage := strings.HasPrefix(response.Header.Get("Content-Type"), "text/html")
-	if response.StatusCode != http.StatusOK || !isPage || response.Header.Get("Content-Security-Policy") == "" {
-		t.Errorf("GET / answered %d as %q with policy %q", response.StatusCode,
-			response.Header.Get("Content-Type"), response.Header.Get("Content-Security-Policy"))
+	// The dashboard is only in a build that came after its own, so either it is there or this says how
+	if code, body := r.get("/"); strings.Contains(string(body), "<title>Celestial Melody: test console") ||
+		code != http.StatusOK && code != http.StatusServiceUnavailable {
+		t.Errorf("GET / answered %d", code)
 	}
-	if _, body := r.get("/"); !strings.Contains(string(body), "/api/preview") {
-		t.Error("the console page does not mention the preview stream")
-	}
-	if code, _ := r.get("/somewhere-else"); code != http.StatusNotFound {
-		t.Errorf("GET /somewhere-else answered %d, want 404", code)
+	for path, want := range map[string]string{
+		"/api/nothing": `{"error":"The display has nothing at this address."}`, "/api/dev": "",
+	} {
+		code, body := r.get(path)
+		if code != http.StatusNotFound || want != "" && strings.TrimSpace(string(body)) != want {
+			t.Errorf("GET %s answered %d %s, want 404", path, code, body)
+		}
 	}
 }

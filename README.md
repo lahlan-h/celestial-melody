@@ -3,10 +3,32 @@
 A 64x64 LED display that runs by itself: a Raspberry Pi Zero 2 W driving an Adafruit LED matrix panel
 (ada5407) through an Adafruit RGB Matrix Bonnet (ada3211).
 
-**Status: foundations only.** Drawing, unattended operation and updates are built and tested on a laptop.
-Nothing has run on the Pi yet. The features (photo albums, weather, clock and quote, Spotify, the dashboard)
-come after the [hardware acceptance run](device/acceptance/README.md) has passed. What the app shows until
-then are test patterns, and the page it serves is a test console.
+**Status: built and tested on a laptop, never yet run on the Pi.** The
+[hardware acceptance run](device/acceptance/README.md) comes next.
+
+## What it does
+
+- **Photos.** Albums, added from a phone and shown as a slideshow, with the time and weather on top if wanted.
+- **Photos and info.** The same, with a clock, the weather, a quote of the day and sunrise and sunset in between.
+- **Clock and weather.** The time, the date and the weather on one screen. The weather comes from
+  [Open-Meteo](https://open-meteo.com) and needs no account. The clock follows the place chosen for it.
+- **Now playing.** What is on Spotify, as a turning record. By default music takes over whatever else is showing.
+- **A schedule.** Another layout, or nothing at all, at set times of day.
+
+Everything is chosen on a dashboard that the display serves itself, at `http://celestial.local`: from a phone on
+the same Wi-Fi, behind a 4-digit PIN. The first time, the display opens a hotspot and shows a QR code that leads to
+its setup page ([how that goes](device/README.md#wi-fi-setup)). Without the internet it carries on with what it has.
+
+### Spotify
+
+Spotify needs an app of its own, made at [developer.spotify.com](https://developer.spotify.com), whose details go
+in `device.env` ([the keys](device/README.md#where-everything-lives)). Its redirect address is the page in
+`docs/spotify-callback`, published over HTTPS. Then link an account in Settings.
+
+- **The link lasts six months.** Spotify then ends it, however it is used, and it has to be made again in Settings.
+  The dashboard says so when it has happened; the display itself does not.
+- The owner of the app needs **Spotify Premium**.
+- Besides the owner, at most **five accounts** can use it, each added under "User Management" of the app first.
 
 ## How it works
 
@@ -15,7 +37,7 @@ Four programs, started by systemd. No container runs on the Pi.
 | Program | What it does |
 | --- | --- |
 | [`panel`](panel/README.md) (C++) | Owns the LED matrix. After every fifth refresh it asks the app for the next frame. |
-| `app` (Go) | Draws the frames, and serves the web page on port 80. |
+| `app` (Go) | Draws the frames, gets the weather and the music, and serves the dashboard on port 80. |
 | `updater` (Go) | Installs a new release when asked to, and keeps it only if it proves healthy. Serves a recovery page on port 8081 that works when the app does not. |
 | `selector` (Go) | Decides at every start which release runs, and goes back to the last good one. Installed once and never updated. |
 
@@ -26,7 +48,7 @@ leaves the last one standing for another thirtieth of a second, and animations a
 stall is a short pause and never a jump. The thread that refreshes the panel sleeps between refreshes and its
 memory cannot be swapped out. [panel/PROTOCOL.md](panel/PROTOCOL.md) has the details.
 
-**How an update works.** Nothing updates by itself. The web page asks the registry what the `stable` tag
+**How an update works.** Nothing updates by itself. The dashboard asks the registry what the `stable` tag
 names, and installs exactly that when told to:
 
 1. The updater downloads the release by its SHA-256 digest into a staging directory, checks every file,
@@ -36,6 +58,9 @@ names, and installs exactly that when told to:
    Then the release is kept. If not, or if it says nothing for three minutes, or if it crashes over and over,
    the previous release comes back and the page says why.
 
+A display that the schedule has switched off still proves itself: it stays lit during step 3 and goes dark when
+the release has been kept.
+
 "Go back" on the page does the same by hand: to the release before, or to the factory copy when there is none.
 
 Up to step 2 the running release is untouched, so a power cut or a lost connection costs nothing. After it, a
@@ -44,34 +69,42 @@ copy, on the part of the card that updates never write to.
 
 ## Working on it
 
-Docker is all that has to be installed; Go and the C++ compiler run in containers.
+Docker is all that has to be installed; Go, Node and the C++ compiler run in containers.
 
 ```bash
 make dev
 ```
 
-starts the app without a panel at <http://localhost:8080>, where the preview shows the very frames the panel
-would get. The preview is for content: it cannot show flicker, brightness or smoothness, which belong to the
-real panel.
+builds the dashboard and starts the app without a panel at <http://localhost:8080>. Home shows the very frames
+the panel would get. The first time it has a few drawn photos and, if it can reach the internet, Melbourne's
+weather; what is changed is kept in `build/dev-data`, and deleting that starts afresh. Settings has a "Preview"
+section with switches for what only the device can do: music, no internet, an unset clock, a full memory card, heat,
+first-time setup and the stages of an update.
+
+The preview is for content: it cannot show flicker, brightness or smoothness, which belong to the real panel. To
+work on the dashboard alone, see [web/README.md](web/README.md).
 
 | Command | What it does |
 | --- | --- |
-| `make test` | Vets the code and runs the quick tests. |
+| `make test` | Checks the dashboard, vets the Go code and runs the quick tests. |
+| `make web` | The dashboard alone: its checks, then its build. |
 | `make test-panel` | Builds the real panel program and runs the app's side of the protocol against it, without hardware. |
 | `make test-update` | Installs good and bad releases on a simulated device: a bad image, a failed health check, a lost connection, a power cut. About three minutes. |
-| `make image` | Builds the release image. `docker run -p 8080:8080` on it is a preview. |
+| `make image` | Builds the release image. `docker run -p 8080:8080` on it is a preview, without weather because the image holds no certificates. |
 | `make release-dir` | Puts a release and the selector in `build/`, for setting up a Pi. |
 | `device/test/run.sh` | Sets up a container as if it were the Pi and drives the systemd units through their failures. About fifteen minutes. |
 
 `dev/go` is the Go command, for example `dev/go test ./internal/scene/`.
 
-### Adding a display mode
+### Adding a scene
 
-A mode is a `Scene` (`internal/scene/scene.go`): one method that paints a frame.
+A scene is one picture, moving or not. It is a type with one method, which paints a frame: see `Scene` in
+`internal/scene/scene.go`.
 
 1. Write a type with `Draw(f *frame.Frame, in *Inputs)`. Move things by `in.Tick`, take the time from
    `in.Now`, and allocate nothing.
-2. Add one line to the `scenes` table in the same file. It is then in the settings and on the page.
+2. Add one line to the `scenes` table in the same file. What shows it, and when, is up to
+   `internal/director`.
 3. Add it to the golden frames in `scene_test.go`, and make them with
    `dev/go test ./internal/scene/ -update`. Look at the PNGs in `internal/scene/testdata` before keeping them.
 
@@ -82,13 +115,20 @@ panel/      the panel program, and the protocol it speaks
 cmd/        app, updater, selector: flags and start-up only
 internal/   what they are made of
   frame, font, scene      pictures
-  panelclient, preview    getting frames to the panel and to the web page
-  app                     the render loop, the web page and its API
+  director                which scene is on, and how one gives way to the next
+  library, quotes, qr     photos, the quote of the day, QR codes
+  weather, sky, spotify   what comes from the internet
+  wifi, pin, httpguard    first-time setup, and who may change things
+  panelclient, preview    getting frames to the panel and to the dashboard
+  app                     the render loop, the API, and everything joined together; also the preview's stand-ins
+  webui                   the built dashboard, embedded
   thermal, device         keeping cool, and reading the Pi's own numbers
   settings, atomicfile    keeping things on the card
   registry, updater       installing a release
   release                 the selector's decisions
   bundle                  what a release directory holds
+web/        the dashboard (React), with a simulated display to work against
+docs/       the page Spotify's login comes back through
 device/     setting up a Pi, the systemd units, the hardware acceptance run
 test/       tests that need more than one of the programs
 ```

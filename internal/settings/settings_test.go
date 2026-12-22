@@ -3,6 +3,7 @@ package settings
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -48,13 +49,66 @@ func entryNames(t testing.TB, directory string) []string {
 	return names
 }
 
+// patch changes settings that must be accepted.
+func patch(t testing.TB, store *Store, change string) {
+	t.Helper()
+	if err := store.Patch([]byte(change)); err != nil {
+		t.Fatalf("Patch(%s): %v", change, err)
+	}
+}
+
+// with returns the defaults after a change made in Go.
+func with(change func(settings *Settings)) Settings {
+	settings := Defaults()
+	change(&settings)
+	return settings
+}
+
+func expect(t testing.TB, got, want Settings) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("settings = %+v\nwant       %+v", got, want)
+	}
+}
+
+var melbourne = Place{Name: "Melbourne", Region: "Victoria", Country: "Australia",
+	Latitude: -37.81, Longitude: 144.96, Timezone: "Australia/Melbourne"}
+
+// everything is a change of every setting there is.
+const everything = `{
+	"brightness": 35,
+	"layout": "photos-info",
+	"photos": {"overlay": "clock", "interval_seconds": 5, "order": "shuffled", "transition": "fade", "info_every": 2},
+	"clock": {"twenty_four_hour": true, "quote": false},
+	"weather": {"place": {"name": "Melbourne", "region": "Victoria", "country": "Australia", "latitude": -37.81,
+		"longitude": 144.96, "timezone": "Australia/Melbourne"}, "units": "fahrenheit"},
+	"music": {"takes_over": false},
+	"schedule": {"enabled": true, "entries": [{"from": "22:30", "to": "07:00", "show": "off"}]},
+	"test_pattern": "sweep"
+}`
+
+func everythingChanged() Settings {
+	return Settings{
+		Brightness: 35, Layout: "photos-info",
+		Photos: Photos{Overlay: "clock", IntervalSeconds: 5, Order: "shuffled", Transition: "fade", InfoEvery: 2},
+		Clock:  Clock{TwentyFourHour: true}, Weather: Weather{Place: &melbourne, Units: "fahrenheit"},
+		Schedule:    Schedule{Enabled: true, Entries: []ScheduleEntry{{From: "22:30", To: "07:00", Show: "off"}}},
+		TestPattern: "sweep",
+	}
+}
+
 func TestAMissingFileGivesTheDefaultsAndWritesNothing(t *testing.T) {
 	directory := t.TempDir()
 
 	store := Load(directory)
 
-	if got := store.Current(); got != (Settings{Brightness: 60, Scene: "startup"}) {
-		t.Fatalf("settings = %+v, want brightness 60 and the startup scene", got)
+	content, err := json.Marshal(store.Current())
+	want := `{"brightness":60,"layout":"clock-weather",` +
+		`"photos":{"overlay":"none","interval_seconds":30,"order":"ordered","transition":"crossfade","info_every":5},` +
+		`"clock":{"twenty_four_hour":false,"quote":true},"weather":{"place":null,"units":"celsius"},` +
+		`"music":{"takes_over":true},"schedule":{"enabled":false,"entries":[]},"test_pattern":""}`
+	if err != nil || string(content) != want {
+		t.Fatalf("the defaults are %s (%v)\nwant %s", content, err, want)
 	}
 	if store.ReadOnly() || len(store.Warnings()) != 0 {
 		t.Fatalf("a first start reported ReadOnly=%v, warnings=%v", store.ReadOnly(), store.Warnings())
@@ -64,21 +118,12 @@ func TestAMissingFileGivesTheDefaultsAndWritesNothing(t *testing.T) {
 	}
 }
 
-func TestAnUpdateIsSavedAndReadBackByTheNextStart(t *testing.T) {
+func TestEverySettingIsSavedAndReadBackByTheNextStart(t *testing.T) {
 	directory := t.TempDir()
-
-	err := Load(directory).Update(func(settings *Settings) {
-		settings.Brightness = 35
-		settings.Scene = "clock"
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	patch(t, Load(directory), everything)
 
 	store := Load(directory)
-	if got := store.Current(); got != (Settings{Brightness: 35, Scene: "clock"}) {
-		t.Fatalf("settings after a restart = %+v, want brightness 35 and the clock scene", got)
-	}
+	expect(t, store.Current(), everythingChanged())
 	if len(store.Warnings()) != 0 {
 		t.Fatalf("reading back a saved file gave warnings: %v", store.Warnings())
 	}
@@ -87,23 +132,33 @@ func TestAnUpdateIsSavedAndReadBackByTheNextStart(t *testing.T) {
 	}
 }
 
-func TestTheFileUsesTheSameFieldNamesAsTheSettingsType(t *testing.T) {
+func TestTheFileHasTheShapeOfTheAPI(t *testing.T) {
 	directory := t.TempDir()
-	want := Settings{Brightness: 35, Scene: "clock"}
+	patch(t, Load(directory), everything)
 
-	if err := Load(directory).Update(func(settings *Settings) { *settings = want }); err != nil {
+	var want map[string]any
+	if err := json.Unmarshal([]byte(everything), &want); err != nil {
 		t.Fatal(err)
 	}
-
-	content, err := os.ReadFile(filepath.Join(directory, FileName))
-	if err != nil {
-		t.Fatal(err)
+	if got := readFields(t, directory); !reflect.DeepEqual(got, want) {
+		t.Fatalf("the file holds\n%v\nwant\n%v", got, want)
 	}
-	var got Settings
-	decoder := json.NewDecoder(bytes.NewReader(content))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&got); err != nil || got != want {
-		t.Fatalf("the file decodes into Settings as %+v (%v), want %+v\n%s", got, err, want, content)
+}
+
+func TestTheSettingsOfV030AreLoadedAndItsSceneIsKeptForGoingBack(t *testing.T) {
+	directory := t.TempDir()
+	writeSettingsFile(t, directory, []byte(`{"brightness": 35, "scene": "scroll"}`))
+
+	store := Load(directory)
+	if len(store.Warnings()) != 0 {
+		t.Fatalf("the file of v0.3.0 gave warnings: %v", store.Warnings())
+	}
+	// All of its scenes were test patterns, which nobody wants to see after the update
+	expect(t, store.Current(), with(func(settings *Settings) { settings.Brightness = 35 }))
+
+	patch(t, store, `{"layout": "photos"}`)
+	if saved := readFields(t, directory); saved["scene"] != "scroll" || saved["brightness"] != 35.0 {
+		t.Fatalf("after a save the file holds %v, want the scene v0.3.0 stored", saved)
 	}
 }
 
@@ -128,7 +183,7 @@ func TestAFileThatCannotBeUnderstoodIsMovedAsideAndTheDefaultsAreUsed(t *testing
 
 			store := Load(directory)
 
-			if got := store.Current(); got != Defaults() {
+			if got := store.Current(); !reflect.DeepEqual(got, Defaults()) {
 				t.Fatalf("settings = %+v, want the defaults", got)
 			}
 			if store.ReadOnly() {
@@ -145,12 +200,10 @@ func TestAFileThatCannotBeUnderstoodIsMovedAsideAndTheDefaultsAreUsed(t *testing
 				t.Fatalf("the file moved aside does not hold the original content (%v)", err)
 			}
 
-			if err := store.Update(func(settings *Settings) { settings.Brightness = 20 }); err != nil {
+			if err := store.Patch([]byte(`{"brightness": 20}`)); err != nil {
 				t.Fatalf("saving after the corrupt file was moved aside: %v", err)
 			}
-			if got := Load(directory).Current(); got != (Settings{Brightness: 20, Scene: DefaultScene}) {
-				t.Fatalf("settings after saving and restarting = %+v", got)
-			}
+			expect(t, Load(directory).Current(), with(func(settings *Settings) { settings.Brightness = 20 }))
 		})
 	}
 }
@@ -164,13 +217,13 @@ func TestAFileThatCannotBeReadIsMovedAsideAndTheDefaultsAreUsed(t *testing.T) {
 
 	store := Load(directory)
 
-	if got := store.Current(); got != Defaults() {
+	if got := store.Current(); !reflect.DeepEqual(got, Defaults()) {
 		t.Fatalf("settings = %+v, want the defaults", got)
 	}
 	if names := entryNames(t, directory); !reflect.DeepEqual(names, []string{FileName + ".corrupt-1"}) {
 		t.Fatalf("directory holds %v, want only the unreadable entry moved aside", names)
 	}
-	if err := store.Update(func(settings *Settings) { settings.Scene = "clock" }); err != nil {
+	if err := store.Patch([]byte(`{"layout": "photos"}`)); err != nil {
 		t.Fatalf("saving after the unreadable entry was moved aside: %v", err)
 	}
 }
@@ -193,28 +246,42 @@ func TestEachCorruptFileIsKeptUnderItsOwnNumber(t *testing.T) {
 }
 
 func TestAnInvalidFieldFallsBackToItsOwnDefaultAndValidFieldsAreKept(t *testing.T) {
+	entry := ScheduleEntry{From: "22:30", To: "07:00", Show: "off"}
 	cases := []struct {
 		name         string
 		content      string
-		want         Settings
+		change       func(settings *Settings)
 		wantWarnings int
 	}{
-		{"both fields valid", `{"brightness": 35, "scene": "clock"}`, Settings{35, "clock"}, 0},
-		{"an empty object", `{}`, Settings{60, "startup"}, 0},
-		{"only a brightness", `{"brightness": 35}`, Settings{35, "startup"}, 0},
-		{"only a scene", `{"scene": "clock"}`, Settings{60, "clock"}, 0},
-		{"brightness as text", `{"brightness": "bright", "scene": "clock"}`, Settings{60, "clock"}, 1},
-		{"brightness as a fraction", `{"brightness": 35.5, "scene": "clock"}`, Settings{60, "clock"}, 1},
-		{"brightness as null", `{"brightness": null, "scene": "clock"}`, Settings{60, "clock"}, 1},
-		{"brightness as an object", `{"brightness": {"day": 80}, "scene": "clock"}`, Settings{60, "clock"}, 1},
-		{"brightness beyond any number", `{"brightness": 1e400, "scene": "clock"}`, Settings{60, "clock"}, 1},
-		{"brightness above the range is clamped", `{"brightness": 500, "scene": "x"}`, Settings{100, "x"}, 0},
-		{"brightness of zero is clamped", `{"brightness": 0, "scene": "clock"}`, Settings{1, "clock"}, 0},
-		{"negative brightness is clamped", `{"brightness": -20, "scene": "clock"}`, Settings{1, "clock"}, 0},
-		{"scene as a number", `{"brightness": 35, "scene": 7}`, Settings{35, "startup"}, 1},
-		{"scene as null", `{"brightness": 35, "scene": null}`, Settings{35, "startup"}, 1},
-		{"an empty scene name", `{"brightness": 35, "scene": ""}`, Settings{35, "startup"}, 1},
-		{"both fields invalid", `{"brightness": [], "scene": []}`, Settings{60, "startup"}, 2},
+		{"an empty object", `{}`, func(*Settings) {}, 0},
+		{"one setting", `{"brightness": 35}`, func(s *Settings) { s.Brightness = 35 }, 0},
+		{"part of a group", `{"photos": {"overlay": "clock"}}`, func(s *Settings) { s.Photos.Overlay = "clock" }, 0},
+		{"brightness as text", `{"brightness": "bright", "layout": "photos"}`,
+			func(s *Settings) { s.Layout = "photos" }, 1},
+		{"brightness as a fraction", `{"brightness": 35.5}`, func(*Settings) {}, 1},
+		{"brightness as null", `{"brightness": null}`, func(*Settings) {}, 1},
+		{"brightness beyond any number", `{"brightness": 1e400}`, func(*Settings) {}, 1},
+		{"numbers above the range are clamped", `{"brightness": 500, "photos": {"interval_seconds": 99999}}`,
+			func(s *Settings) { s.Brightness, s.Photos.IntervalSeconds = 100, 3600 }, 0},
+		{"numbers below the range are clamped", `{"brightness": -20, "photos": {"interval_seconds": 1}}`,
+			func(s *Settings) { s.Brightness, s.Photos.IntervalSeconds = 1, 5 }, 0},
+		{"a layout of a newer version", `{"layout": "aurora", "brightness": 35}`,
+			func(s *Settings) { s.Brightness = 35 }, 1},
+		{"one bad member of a group", `{"photos": {"order": 7, "transition": "cut"}}`,
+			func(s *Settings) { s.Photos.Transition = "cut" }, 1},
+		{"a group that is no group", `{"photos": "all", "clock": {"quote": false}}`,
+			func(s *Settings) { s.Clock.Quote = false }, 1},
+		{"a switch as text", `{"music": {"takes_over": "no"}}`, func(*Settings) {}, 1},
+		{"a place without coordinates", `{"weather": {"place": {"name": "Here"}, "units": "fahrenheit"}}`,
+			func(s *Settings) { s.Weather.Units = "fahrenheit" }, 1},
+		{"no place", `{"weather": {"place": null}}`, func(*Settings) {}, 0},
+		{"one bad schedule entry among good ones", `{"schedule": {"enabled": true, "entries": [
+			{"from": "22:30", "to": "07:00", "show": "off"}, {"from": "9", "to": "10:00", "show": "photos"}]}}`,
+			func(s *Settings) { s.Schedule = Schedule{true, []ScheduleEntry{entry}} }, 1},
+		{"a schedule entry with a field of a newer version", `{"schedule": {"entries": [
+			{"from": "22:30", "to": "07:00", "show": "off", "days": ["monday"]}]}}`,
+			func(s *Settings) { s.Schedule.Entries = []ScheduleEntry{entry} }, 0},
+		{"a pattern this version does not have", `{"test_pattern": "plasma"}`, func(*Settings) {}, 1},
 	}
 
 	for _, test := range cases {
@@ -224,14 +291,16 @@ func TestAnInvalidFieldFallsBackToItsOwnDefaultAndValidFieldsAreKept(t *testing.
 
 			store := Load(directory)
 
-			if got := store.Current(); got != test.want {
-				t.Fatalf("settings = %+v, want %+v", got, test.want)
-			}
+			expect(t, store.Current(), with(test.change))
 			if len(store.Warnings()) != test.wantWarnings {
 				t.Fatalf("warnings = %q, want %d of them", store.Warnings(), test.wantWarnings)
 			}
 			if names := entryNames(t, directory); !reflect.DeepEqual(names, []string{FileName}) {
 				t.Fatalf("directory holds %v: a file with one bad field must not be moved aside", names)
+			}
+			patch(t, store, `{"brightness": 77}`)
+			if warnings := Load(directory).Warnings(); len(warnings) != 0 {
+				t.Fatalf("the file this version saved gave warnings: %q", warnings)
 			}
 		})
 	}
@@ -241,8 +310,7 @@ func TestFieldsWrittenByANewerVersionSurviveASaveByThisOne(t *testing.T) {
 	directory := t.TempDir()
 	writeSettingsFile(t, directory, []byte(`{
 		"brightness": 40,
-		"scene": "clock",
-		"location": {"latitude": 51.5, "longitude": -0.12, "zone": "Europe/London"},
+		"photos": {"overlay": "clock", "zoom": {"slow": true}},
 		"night": {"from": "22:00", "dim": true, "levels": [1, 2, 3]},
 		"schema": 2,
 		"nothing": null
@@ -252,64 +320,120 @@ func TestFieldsWrittenByANewerVersionSurviveASaveByThisOne(t *testing.T) {
 	if len(store.Warnings()) != 0 {
 		t.Fatalf("fields of a newer version caused warnings: %v", store.Warnings())
 	}
-	if err := store.Update(func(settings *Settings) { settings.Brightness = 41 }); err != nil {
-		t.Fatal(err)
-	}
+	patch(t, store, `{"brightness": 41}`)
 	// A second start and save, as after rolling back and running for a while
-	if err := Load(directory).Update(func(settings *Settings) { settings.Scene = "weather" }); err != nil {
-		t.Fatal(err)
-	}
+	patch(t, Load(directory), `{"photos": {"overlay": "none"}}`)
 
+	got := readFields(t, directory)
 	want := map[string]any{
 		"brightness": 41.0,
-		"scene":      "weather",
-		"location":   map[string]any{"latitude": 51.5, "longitude": -0.12, "zone": "Europe/London"},
 		"night":      map[string]any{"from": "22:00", "dim": true, "levels": []any{1.0, 2.0, 3.0}},
 		"schema":     2.0,
 		"nothing":    nil,
 	}
-	if got := readFields(t, directory); !reflect.DeepEqual(got, want) {
-		t.Fatalf("file holds\n%v\nwant\n%v", got, want)
+	for name, value := range want {
+		if stored, present := got[name]; !present || !reflect.DeepEqual(stored, value) {
+			t.Errorf("%s is %v (present %t), want %v", name, stored, present, value)
+		}
+	}
+	photos := got["photos"].(map[string]any)
+	if photos["overlay"] != "none" || !reflect.DeepEqual(photos["zoom"], map[string]any{"slow": true}) {
+		t.Errorf("photos are %v, want the new overlay beside the newer version's zoom", photos)
 	}
 }
 
-func TestAnInvalidUpdateIsRefusedAndChangesNothing(t *testing.T) {
-	cases := map[string]func(settings *Settings){
-		"brightness of zero":       func(settings *Settings) { settings.Brightness = 0 },
-		"brightness above 100":     func(settings *Settings) { settings.Brightness = 101 },
-		"negative brightness":      func(settings *Settings) { settings.Brightness = -5 },
-		"a scene with no name":     func(settings *Settings) { settings.Scene = "" },
-		"one valid, one invalid":   func(settings *Settings) { *settings = Settings{0, "clock"} },
-		"everything set to zeroes": func(settings *Settings) { *settings = Settings{} },
+func TestAPatchMergesGroupsAndReplacesListsAndThePlaceWhole(t *testing.T) {
+	store := Load(t.TempDir())
+	patch(t, store, everything)
+	before := store.Current()
+
+	patch(t, store, `{"photos": {"order": "ordered"}, "schedule": {"entries": []}, "weather": {"place":
+		{"name": "Null", "latitude": 0, "longitude": 0, "timezone": "UTC"}}}`)
+
+	want := everythingChanged()
+	want.Photos.Order = "ordered"
+	want.Schedule.Entries = []ScheduleEntry{}
+	want.Weather.Place = &Place{Name: "Null", Timezone: "UTC"}
+	expect(t, store.Current(), want)
+	// Whoever still holds the settings from before must not see them change
+	expect(t, before, everythingChanged())
+
+	patch(t, store, `{"weather": {"place": null}}`)
+	if place := store.Current().Weather.Place; place != nil {
+		t.Errorf("the place is %+v after it was taken away", place)
+	}
+}
+
+func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
+	entries := func(list string) string { return `{"schedule": {"entries": ` + list + `}}` }
+	place := func(rest string) string {
+		return `{"weather": {"place": {"name": "Here", "latitude": 1, "longitude": 2` + rest + `}}}`
+	}
+	cases := []struct{ name, patch, wantNamed string }{
+		{"no JSON", `brightness=5`, "JSON"},
+		{"a list", `[1]`, "JSON"},
+		{"null", `null`, "JSON"},
+		{"brightness of zero", `{"brightness": 0}`, "brightness"},
+		{"brightness above 100", `{"brightness": 101}`, "brightness"},
+		{"brightness as text", `{"brightness": "50"}`, "brightness"},
+		{"brightness of null", `{"brightness": null}`, "brightness"},
+		{"one valid, one invalid", `{"layout": "photos", "brightness": 0}`, "brightness"},
+		{"an unknown layout", `{"layout": "aurora"}`, "layout"},
+		{"off as the layout", `{"layout": "off"}`, "layout"},
+		{"an unknown setting", `{"colour": "red"}`, `"colour"`},
+		{"an unknown member of a group", `{"photos": {"zoom": 2}}`, `"photos.zoom"`},
+		{"a group named like a member", `{"photos.order": "shuffled"}`, `"photos.order"`},
+		{"a group that is a number", `{"photos": 3}`, "photos"},
+		{"a group of null", `{"photos": null}`, "photos"},
+		{"an interval too short", `{"photos": {"interval_seconds": 4}}`, "photos.interval_seconds"},
+		{"an interval too long", `{"photos": {"interval_seconds": 3601}}`, "photos.interval_seconds"},
+		{"a switch of null", `{"clock": {"quote": null}}`, "clock.quote"},
+		{"unknown units", `{"weather": {"units": "kelvin"}}`, "weather.units"},
+		{"a place without a zone", place(``), "weather.place"},
+		{"a place in this computer's zone", place(`, "timezone": "Local"`), "weather.place"},
+		{"a place in no zone", place(`, "timezone": "Moon/Tranquility"`), "weather.place"},
+		{"a zone that is a path", place(`, "timezone": "../../etc/passwd"`), "weather.place"},
+		{"a place off the map", `{"weather": {"place": {"name": "X", "latitude": 91, "longitude": 0, "timezone": "UTC"}}}`,
+			"weather.place"},
+		{"entries that are no list", entries(`{}`), "schedule.entries"},
+		{"an entry at no time", entries(`[{"from": "24:00", "to": "07:00", "show": "off"}]`), "number 1"},
+		{"an entry without an end", entries(`[{"from": "22:00", "show": "off"}]`), "number 1"},
+		{"an entry of no length", entries(`[{"from": "07:00", "to": "07:00", "show": "off"}]`), "number 1"},
+		{"an entry that shows nothing known", entries(`[{"from": "01:00", "to": "02:00", "show": "off"},
+			{"from": "07:00", "to": "08:00", "show": "test"}]`), "number 2"},
+		{"thirteen entries", entries(`[` + strings.Repeat(`{"from": "01:00", "to": "02:00", "show": "off"},`, 12) +
+			`{"from": "01:00", "to": "02:00", "show": "off"}]`), "schedule.entries"},
+		{"a scene that is no pattern", `{"test_pattern": "quote"}`, "test_pattern"},
 	}
 
-	for name, change := range cases {
-		t.Run(name, func(t *testing.T) {
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
 			directory := t.TempDir()
 			store := Load(directory)
 
-			if err := store.Update(change); err == nil {
-				t.Fatal("Update accepted the change")
+			err := store.Patch([]byte(test.patch))
+
+			var refused *InvalidError
+			if !errors.As(err, &refused) || !strings.Contains(err.Error(), test.wantNamed) {
+				t.Fatalf("Patch gave %v, want an InvalidError naming %s", err, test.wantNamed)
 			}
-			if got := store.Current(); got != Defaults() {
-				t.Fatalf("settings = %+v after a refused update, want the defaults untouched", got)
-			}
+			expect(t, store.Current(), Defaults())
 			if names := entryNames(t, directory); len(names) != 0 {
-				t.Fatalf("a refused update wrote %v", names)
+				t.Fatalf("a refused change wrote %v", names)
 			}
 		})
 	}
 }
 
-func TestAnUpdateThatChangesNothingDoesNotWriteToTheDisk(t *testing.T) {
+func TestAPatchThatChangesNothingDoesNotWriteToTheDisk(t *testing.T) {
 	directory := t.TempDir()
 	store := Load(directory)
 
-	if err := store.Update(func(settings *Settings) { settings.Brightness = DefaultBrightness }); err != nil {
+	if err := store.Patch([]byte(`{"brightness": 60}`)); err != nil {
 		t.Fatal(err)
 	}
 	if names := entryNames(t, directory); len(names) != 0 {
-		t.Fatalf("an update to the same values wrote %v", names)
+		t.Fatalf("a change to the same values wrote %v", names)
 	}
 }
 
@@ -319,7 +443,7 @@ func TestAFailedSaveLeavesTheOldSettingsCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := Load(directory)
-	if err := store.Update(func(settings *Settings) { settings.Brightness = 35 }); err != nil {
+	if err := store.Patch([]byte(`{"brightness": 35}`)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -327,25 +451,21 @@ func TestAFailedSaveLeavesTheOldSettingsCurrent(t *testing.T) {
 	if err := os.RemoveAll(directory); err != nil {
 		t.Fatal(err)
 	}
-	err := store.Update(func(settings *Settings) { settings.Brightness = 90 })
+	err := store.Patch([]byte(`{"brightness": 90}`))
 
 	if err == nil {
 		t.Fatal("Update reported success although nothing could be written")
 	}
-	if got := store.Current(); got != (Settings{Brightness: 35, Scene: DefaultScene}) {
-		t.Fatalf("settings = %+v after a failed save, want the last saved ones", got)
-	}
+	expect(t, store.Current(), with(func(settings *Settings) { settings.Brightness = 35 }))
 
 	// Once the storage is back the same update goes through
 	if err := os.Mkdir(directory, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Update(func(settings *Settings) { settings.Brightness = 90 }); err != nil {
+	if err := store.Patch([]byte(`{"brightness": 90}`)); err != nil {
 		t.Fatal(err)
 	}
-	if got := Load(directory).Current(); got != (Settings{Brightness: 90, Scene: DefaultScene}) {
-		t.Fatalf("settings after the storage returned = %+v", got)
-	}
+	expect(t, Load(directory).Current(), with(func(settings *Settings) { settings.Brightness = 90 }))
 }
 
 func TestADirectoryThatCannotBeWrittenStillLoadsAndReportsReadOnly(t *testing.T) {
@@ -362,7 +482,7 @@ func TestADirectoryThatCannotBeWrittenStillLoadsAndReportsReadOnly(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			store := Load(directory)
 
-			if got := store.Current(); got != Defaults() {
+			if got := store.Current(); !reflect.DeepEqual(got, Defaults()) {
 				t.Fatalf("settings = %+v, want the defaults", got)
 			}
 			if !store.ReadOnly() {
@@ -371,10 +491,10 @@ func TestADirectoryThatCannotBeWrittenStillLoadsAndReportsReadOnly(t *testing.T)
 			if len(store.Warnings()) == 0 {
 				t.Fatal("no warning says that settings cannot be saved")
 			}
-			if err := store.Update(func(settings *Settings) { settings.Brightness = 20 }); err == nil {
+			if err := store.Patch([]byte(`{"brightness": 20}`)); err == nil {
 				t.Fatal("Update reported success although nothing could be written")
 			}
-			if got := store.Current(); got != Defaults() {
+			if got := store.Current(); !reflect.DeepEqual(got, Defaults()) {
 				t.Fatalf("settings = %+v after a failed save, want the defaults", got)
 			}
 		})
@@ -386,7 +506,7 @@ func TestAReadOnlyDirectoryStillGivesItsStoredSettings(t *testing.T) {
 		t.Skip("root writes to a directory whatever its permissions")
 	}
 	directory := t.TempDir()
-	writeSettingsFile(t, directory, []byte(`{"brightness": 35, "scene": "clock"}`))
+	writeSettingsFile(t, directory, []byte(`{"brightness": 35, "layout": "photos"}`))
 	if err := os.Chmod(directory, 0o555); err != nil {
 		t.Fatal(err)
 	}
@@ -394,18 +514,15 @@ func TestAReadOnlyDirectoryStillGivesItsStoredSettings(t *testing.T) {
 
 	store := Load(directory)
 
-	if got := store.Current(); got != (Settings{Brightness: 35, Scene: "clock"}) {
-		t.Fatalf("settings = %+v, want the stored ones", got)
-	}
+	stored := with(func(settings *Settings) { settings.Brightness, settings.Layout = 35, "photos" })
+	expect(t, store.Current(), stored)
 	if !store.ReadOnly() {
 		t.Fatal("ReadOnly() = false for a directory without write permission")
 	}
-	if err := store.Update(func(settings *Settings) { settings.Brightness = 20 }); err == nil {
+	if err := store.Patch([]byte(`{"brightness": 20}`)); err == nil {
 		t.Fatal("Update reported success although nothing could be written")
 	}
-	if got := store.Current(); got != (Settings{Brightness: 35, Scene: "clock"}) {
-		t.Fatalf("settings = %+v after a failed save, want the stored ones", got)
-	}
+	expect(t, store.Current(), stored)
 }
 
 func TestACorruptFileInAReadOnlyDirectoryStillGivesTheDefaults(t *testing.T) {
@@ -421,7 +538,7 @@ func TestACorruptFileInAReadOnlyDirectoryStillGivesTheDefaults(t *testing.T) {
 
 	store := Load(directory)
 
-	if got := store.Current(); got != Defaults() {
+	if got := store.Current(); !reflect.DeepEqual(got, Defaults()) {
 		t.Fatalf("settings = %+v, want the defaults", got)
 	}
 	if !store.ReadOnly() {
@@ -432,13 +549,13 @@ func TestACorruptFileInAReadOnlyDirectoryStillGivesTheDefaults(t *testing.T) {
 	}
 }
 
-func TestReadersSeeOnlyWholeSettingsWhileUpdatesRun(t *testing.T) {
+func TestReadersSeeOnlyWholeSettingsWhileChangesAreMade(t *testing.T) {
 	store := Load(t.TempDir())
-	sceneFor := func(brightness int) string { return fmt.Sprintf("scene-%d", brightness) }
-	err := store.Update(func(settings *Settings) { settings.Scene = sceneFor(settings.Brightness) })
-	if err != nil {
-		t.Fatal(err)
+	// Both settings carry the same number, so half a change shows
+	both := func(number int) string {
+		return fmt.Sprintf(`{"brightness": %d, "photos": {"info_every": %d}}`, number, number)
 	}
+	patch(t, store, both(1))
 
 	stop := make(chan struct{})
 	var readers sync.WaitGroup
@@ -450,8 +567,8 @@ func TestReadersSeeOnlyWholeSettingsWhileUpdatesRun(t *testing.T) {
 					return
 				default:
 				}
-				if got := store.Current(); got.Scene != sceneFor(got.Brightness) {
-					t.Errorf("a reader saw half of an update: %+v", got)
+				if got := store.Current(); got.Brightness != got.Photos.InfoEvery {
+					t.Errorf("a reader saw half of a change: %+v", got)
 					return
 				}
 			}
@@ -461,14 +578,9 @@ func TestReadersSeeOnlyWholeSettingsWhileUpdatesRun(t *testing.T) {
 	var writers sync.WaitGroup
 	for writer := range 2 {
 		writers.Go(func() {
-			for update := range 25 {
-				brightness := 1 + writer*25 + update
-				err := store.Update(func(settings *Settings) {
-					settings.Brightness = brightness
-					settings.Scene = sceneFor(brightness)
-				})
-				if err != nil {
-					t.Errorf("update: %v", err)
+			for change := range 25 {
+				if err := store.Patch([]byte(both(1 + writer*25 + change))); err != nil {
+					t.Errorf("change: %v", err)
 					return
 				}
 			}
@@ -478,47 +590,20 @@ func TestReadersSeeOnlyWholeSettingsWhileUpdatesRun(t *testing.T) {
 	close(stop)
 	readers.Wait()
 
-	if got := store.Current(); got.Scene != sceneFor(got.Brightness) {
-		t.Fatalf("final settings are torn: %+v", got)
-	}
-	if got := Load(filepath.Dir(store.path)).Current(); got != store.Current() {
-		t.Fatalf("the file holds %+v but the store holds %+v", got, store.Current())
-	}
+	expect(t, Load(filepath.Dir(store.path)).Current(), store.Current())
 }
 
-func TestAReaderIsNotHeldUpByAnUpdateInProgress(t *testing.T) {
+func TestAReaderIsNotHeldUpByAChangeInProgress(t *testing.T) {
 	store := Load(t.TempDir())
-	inside := make(chan struct{})
-	release := make(chan struct{})
-
-	finished := make(chan error, 1)
-	go func() {
-		finished <- store.Update(func(settings *Settings) {
-			close(inside)
-			<-release
-			settings.Brightness = 20
-		})
-	}()
-	<-inside
+	store.updating.Lock()
+	defer store.updating.Unlock()
 
 	read := make(chan Settings, 1)
 	go func() { read <- store.Current() }()
-
 	select {
-	case got := <-read:
-		if got != Defaults() {
-			t.Errorf("settings during an unfinished update = %+v, want the old ones", got)
-		}
+	case <-read:
 	case <-time.After(5 * time.Second):
-		t.Error("Current() waited for the update to finish")
-	}
-
-	close(release)
-	if err := <-finished; err != nil {
-		t.Fatal(err)
-	}
-	if got := store.Current(); got.Brightness != 20 {
-		t.Fatalf("settings after the update = %+v, want brightness 20", got)
+		t.Error("Current() waited for the change to finish")
 	}
 }
 
@@ -526,14 +611,15 @@ func FuzzLoadNeverFailsWhateverTheFileHolds(f *testing.F) {
 	for _, seed := range []string{
 		``,
 		`{}`,
-		`{"brightness": 35, "scene": "clock"}`,
+		everything,
 		`{"brightness": "35", "scene": 7, "later": {"a": [1, 2, {"b": null}]}}`,
-		`{"brightness": 1e9, "scene": "\ud83d"}`,
+		`{"brightness": 1e9, "layout": "\ud83d", "photos": {"order": null}}`,
 		`{"brightness": 4`,
 		`[]`,
 		`null`,
 		"\x00\xff",
-		`{"scene": "a", "scene": "b", "Scene": "c", "": 0}`,
+		`{"photos": {"a": 1}, "photos": [], "Photos": "c", "": 0}`,
+		`{"schedule": {"entries": [null, 3, {"from": "01:00"}]}, "weather": {"place": []}}`,
 		strings.Repeat(`{"a":`, 200),
 	} {
 		f.Add([]byte(seed))
@@ -546,22 +632,20 @@ func FuzzLoadNeverFailsWhateverTheFileHolds(f *testing.F) {
 		store := Load(directory)
 
 		loaded := store.Current()
-		if err := loaded.validate(); err != nil {
-			t.Fatalf("Load gave settings it would itself refuse: %v", err)
-		}
 		if store.ReadOnly() {
 			t.Fatal("file content made the store read-only")
 		}
-
-		// What was loaded must be savable, and what was saved must read back clean
-		want := Settings{Brightness: loaded.Brightness%100 + 1, Scene: loaded.Scene + "!"}
-		if err := store.Update(func(settings *Settings) { *settings = want }); err != nil {
-			t.Fatalf("Update after loading: %v", err)
+		// What was loaded must be acceptable as a change, savable, and read back clean
+		loaded.Brightness = loaded.Brightness%100 + 1
+		change, err := json.Marshal(loaded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Patch(change); err != nil {
+			t.Fatalf("Load gave settings that Patch refuses: %v", err)
 		}
 		reloaded := Load(directory)
-		if got := reloaded.Current(); got != want {
-			t.Fatalf("settings after saving and reloading = %+v, want %+v", got, want)
-		}
+		expect(t, reloaded.Current(), loaded)
 		if len(reloaded.Warnings()) != 0 {
 			t.Fatalf("the file this version saved gave warnings: %v", reloaded.Warnings())
 		}

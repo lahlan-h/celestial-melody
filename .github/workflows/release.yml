@@ -20,7 +20,7 @@ jobs:
       - name: build the panel and run its protocol test
         run: make panel/build/panel
 
-      - name: vet and test the Go programs
+      - name: check and build the dashboard, vet and test the Go programs
         run: make test
 
       # A bad image, a failed health check, a dropped connection and a power cut, on a simulated device

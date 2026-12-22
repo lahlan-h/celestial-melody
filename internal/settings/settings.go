@@ -1,4 +1,4 @@
-// Package settings keeps what the user chose, in settings.json in the app's data directory.
+// Package settings keeps what the owner chose, in settings.json in the app's data directory.
 //
 // The device cannot be opened up or logged into, so nothing stored there may ever stop the app from
 // starting: whatever the file holds, Load answers with usable settings.
@@ -13,6 +13,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -23,40 +26,114 @@ const (
 	// FileName is the settings file inside the data directory.
 	FileName = "settings.json"
 
-	// DefaultBrightness is the panel brightness, in percent, before the user chooses one.
-	DefaultBrightness = 60
-	// DefaultScene is the scene shown before the user chooses one.
-	DefaultScene = "startup"
-
-	brightnessField = "brightness"
-	sceneField      = "scene"
-
-	// A real settings file is a few hundred bytes. The limit keeps a file that damage has made enormous
+	// A real settings file is a few kilobytes. The limit keeps a file that damage has made enormous
 	// from being read into the little memory the device has.
 	maximumFileBytes = 1 << 20
 )
 
-// Settings is everything the user can choose.
+// Settings is everything the owner can choose, in the shape of the API and of the file. Readers share what
+// the place and the entries point at, so a value is never modified.
 type Settings struct {
 	// Brightness is the panel brightness in percent, 1 to 100.
 	Brightness int `json:"brightness"`
-	// Scene names what the panel shows. Whether a scene of that name exists is for the caller to judge.
-	Scene string `json:"scene"`
+	// Layout is what the display shows: "photos", "photos-info", "clock-weather" or "now-playing".
+	Layout   string   `json:"layout"`
+	Photos   Photos   `json:"photos"`
+	Clock    Clock    `json:"clock"`
+	Weather  Weather  `json:"weather"`
+	Music    Music    `json:"music"`
+	Schedule Schedule `json:"schedule"`
+	// TestPattern is the scene that overrides everything during the hardware acceptance run, or empty.
+	TestPattern string `json:"test_pattern"`
+}
+
+// Photos is how the slideshow runs.
+type Photos struct {
+	Overlay         string `json:"overlay"`
+	IntervalSeconds int    `json:"interval_seconds"`
+	Order           string `json:"order"`
+	Transition      string `json:"transition"`
+	// InfoEvery is how many photos the photos-info layout shows between two rounds of info cards.
+	InfoEvery int `json:"info_every"`
+}
+
+// Clock is how the time is written, and whether the quote of the day is shown.
+type Clock struct {
+	TwentyFourHour bool `json:"twenty_four_hour"`
+	Quote          bool `json:"quote"`
+}
+
+// Weather is where the weather is for and how it is measured.
+type Weather struct {
+	// Place is nil until one has been chosen. Its time zone is the display's.
+	Place *Place `json:"place"`
+	Units string `json:"units"`
+}
+
+// Place is somewhere the weather can be shown for.
+type Place struct {
+	Name      string  `json:"name"`
+	Region    string  `json:"region"`
+	Country   string  `json:"country"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Timezone  string  `json:"timezone"`
+}
+
+// Music is what music does to the display.
+type Music struct {
+	TakesOver bool `json:"takes_over"`
+}
+
+// Schedule is what the display shows at certain times of day.
+type Schedule struct {
+	Enabled bool            `json:"enabled"`
+	Entries []ScheduleEntry `json:"entries"`
+}
+
+// ScheduleEntry shows a layout, or "off", from one HH:MM to another in the display's zone.
+type ScheduleEntry struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Show string `json:"show"`
 }
 
 // Defaults returns the settings of a device nobody has configured.
 func Defaults() Settings {
-	return Settings{Brightness: DefaultBrightness, Scene: DefaultScene}
+	return Settings{
+		Brightness: 60,
+		Layout:     "clock-weather",
+		Photos: Photos{
+			Overlay: "none", IntervalSeconds: 30, Order: "ordered", Transition: "crossfade", InfoEvery: 5,
+		},
+		Clock:    Clock{Quote: true},
+		Weather:  Weather{Units: "celsius"},
+		Music:    Music{TakesOver: true},
+		Schedule: Schedule{Entries: []ScheduleEntry{}},
+	}
 }
 
-func (settings Settings) validate() error {
-	if settings.Brightness < 1 || settings.Brightness > 100 {
-		return fmt.Errorf("brightness %d is outside 1..100", settings.Brightness)
+// InvalidError refuses a change. Its text names the setting that is wrong, as a sentence for the owner.
+type InvalidError struct{ reason string }
+
+func (err *InvalidError) Error() string { return err.reason }
+
+func invalid(format string, arguments ...any) error {
+	return &InvalidError{fmt.Sprintf(format, arguments...)}
+}
+
+// document is a JSON object whose values have not been read yet.
+type document map[string]json.RawMessage
+
+func parseDocument(content []byte) (document, error) {
+	var parsed document
+	if err := json.Unmarshal(content, &parsed); err != nil {
+		return nil, err
 	}
-	if settings.Scene == "" {
-		return errors.New("the scene has no name")
+	if parsed == nil {
+		return nil, errors.New("it does not hold a JSON object")
 	}
-	return nil
+	return parsed, nil
 }
 
 // Store holds the current settings and writes changes to the disk. Any number of goroutines may read
@@ -70,18 +147,18 @@ type Store struct {
 	// the render loop. What it points at is never modified.
 	current atomic.Pointer[Settings]
 
-	// updating serialises Update and guards newerFields.
+	// updating serialises Patch and guards stored.
 	updating sync.Mutex
-	// newerFields are the fields of the file this version does not know. A newer version wrote them,
-	// and they are written back so that rolling back and updating again loses nothing.
-	newerFields map[string]json.RawMessage
+	// stored is the file as it was read, with the fields this version does not know. A newer version wrote
+	// those, and they are written back so that rolling back and updating again loses nothing.
+	stored document
 }
 
 // Load reads the settings in the directory. It always succeeds: a missing file gives the defaults, a
 // file that cannot be read or understood is moved aside and gives the defaults, and a single bad field
 // gives that field's default. Warnings says what, if anything, had to be put right.
 func Load(directory string) *Store {
-	store := &Store{path: filepath.Join(directory, FileName)}
+	store := &Store{path: filepath.Join(directory, FileName), stored: document{}}
 
 	settings := store.read()
 	store.current.Store(&settings)
@@ -93,7 +170,7 @@ func Load(directory string) *Store {
 	return store
 }
 
-// Current returns the settings as of the last successful update. It never blocks.
+// Current returns the settings as of the last successful change. It never blocks.
 func (store *Store) Current() Settings {
 	return *store.current.Load()
 }
@@ -109,21 +186,46 @@ func (store *Store) Warnings() []string {
 	return store.warnings
 }
 
-// Update applies a change and saves it. The change becomes current only once it is safely on the disk:
-// if it is invalid or cannot be saved, the settings stay as they were and the error says why.
-func (store *Store) Update(change func(settings *Settings)) error {
+// Patch changes the settings that the JSON object names and saves the result. Groups are merged; the place
+// and the schedule's entries are replaced whole. A change becomes current only once it is safely on the
+// disk: an *InvalidError says which setting is wrong, any other error that the change could not be saved, and
+// either way the settings stay as they were.
+func (store *Store) Patch(patch []byte) error {
+	changes, err := parseDocument(patch)
+	if err != nil {
+		return invalid("The change must be a JSON object holding settings.")
+	}
+
 	store.updating.Lock()
 	defer store.updating.Unlock()
 
 	previous := store.Current()
 	next := previous
-	change(&next)
-
-	if err := next.validate(); err != nil {
-		return fmt.Errorf("settings refused: %w", err)
+	// In a fixed order, so that a request with two mistakes always names the same one
+	for _, name := range slices.Sorted(maps.Keys(changes)) {
+		// "photos.order" is how a path is written here, and no name that a request can use
+		if strings.Contains(name, ".") {
+			return unknown(name)
+		}
+		if !isGroup(name) {
+			if err := change(&next, name, changes[name]); err != nil {
+				return err
+			}
+			continue
+		}
+		group, err := parseDocument(changes[name])
+		if err != nil {
+			return invalid("%s must be a group of settings.", name)
+		}
+		for _, member := range slices.Sorted(maps.Keys(group)) {
+			if err := change(&next, name+"."+member, group[member]); err != nil {
+				return err
+			}
+		}
 	}
+
 	// Saving what is already saved would only wear the SD card
-	if next == previous {
+	if reflect.DeepEqual(next, previous) {
 		return nil
 	}
 	if err := store.save(next); err != nil {
@@ -133,29 +235,67 @@ func (store *Store) Update(change func(settings *Settings)) error {
 	return nil
 }
 
+func change(settings *Settings, path string, raw json.RawMessage) error {
+	for _, field := range fields {
+		if field.path != path {
+			continue
+		}
+		if err := field.set(settings, raw); err != nil {
+			return invalid("%s %v.", path, err)
+		}
+		return nil
+	}
+	return unknown(path)
+}
+
+func unknown(path string) error { return invalid("There is no setting named %q.", path) }
+
 func (store *Store) warn(format string, arguments ...any) {
 	store.warnings = append(store.warnings, fmt.Sprintf(format, arguments...))
 }
 
 func (store *Store) save(settings Settings) error {
-	fields := maps.Clone(store.newerFields)
-	if fields == nil {
-		fields = map[string]json.RawMessage{}
+	next := maps.Clone(store.stored)
+	for _, field := range fields {
+		raw, err := json.Marshal(field.value(&settings))
+		if err != nil {
+			return err
+		}
+		if err := next.put(field.path, raw); err != nil {
+			return err
+		}
 	}
 
-	var err error
-	if fields[brightnessField], err = json.Marshal(settings.Brightness); err != nil {
-		return err
-	}
-	if fields[sceneField], err = json.Marshal(settings.Scene); err != nil {
-		return err
-	}
-
-	content, err := json.MarshalIndent(fields, "", "  ")
+	content, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(store.path, append(content, '\n'), 0o644)
+	if err := atomicfile.Write(store.path, append(content, '\n'), 0o644); err != nil {
+		return err
+	}
+	store.stored = next
+	return nil
+}
+
+// put stores a value under a path of one name, or of a group and a name.
+func (stored document) put(path string, raw json.RawMessage) error {
+	groupName, name, isGrouped := strings.Cut(path, ".")
+	if !isGrouped {
+		stored[path] = raw
+		return nil
+	}
+	// read has thrown away every group that is not an object
+	group := document{}
+	if existing, present := stored[groupName]; present {
+		var err error
+		if group, err = parseDocument(existing); err != nil {
+			return err
+		}
+	}
+	group[name] = raw
+	merged, err := json.Marshal(group)
+	stored[groupName] = merged
+	return err
 }
 
 // read returns the stored settings, or the defaults where the file gives none.
@@ -166,12 +306,9 @@ func (store *Store) read() Settings {
 	if errors.Is(err, fs.ErrNotExist) {
 		return settings
 	}
-	var fields map[string]json.RawMessage
+	var stored document
 	if err == nil {
-		err = json.Unmarshal(content, &fields)
-	}
-	if err == nil && fields == nil {
-		err = errors.New("it does not hold a JSON object")
+		stored, err = parseDocument(content)
 	}
 	if err != nil {
 		store.warn("%s is unusable, so the default settings are in use: %v", store.path, err)
@@ -179,28 +316,40 @@ func (store *Store) read() Settings {
 		return settings
 	}
 
-	if raw, present := fields[brightnessField]; present {
-		var brightness *int
-		if err := json.Unmarshal(raw, &brightness); err != nil || brightness == nil {
-			store.warn("stored brightness %s is not a whole number; using %d", raw, DefaultBrightness)
-		} else {
-			// A number outside the range still says which way the user leant, so it is clamped
-			settings.Brightness = min(max(*brightness, 1), 100)
+	groups := map[string]document{}
+	for _, name := range groupNames {
+		raw, present := stored[name]
+		if !present {
+			continue
 		}
-	}
-	if raw, present := fields[sceneField]; present {
-		var scene string
-		if err := json.Unmarshal(raw, &scene); err != nil || scene == "" {
-			store.warn("stored scene %s is not a name; using %q", raw, DefaultScene)
-		} else {
-			settings.Scene = scene
+		group, err := parseDocument(raw)
+		if err != nil {
+			store.warn("stored %s is not a group of settings; using its defaults", name)
+			delete(stored, name)
+			continue
 		}
+		groups[name] = group
 	}
 
-	delete(fields, brightnessField)
-	delete(fields, sceneField)
-	store.newerFields = fields
+	for _, field := range fields {
+		from, name := stored, field.path
+		if groupName, member, isGrouped := strings.Cut(field.path, "."); isGrouped {
+			from, name = groups[groupName], member
+		}
+		if raw, present := from[name]; present {
+			if err := field.recover(&settings, raw); err != nil {
+				store.warn("stored %s %v; using %v", field.path, err, describe(field.value(&settings)))
+			}
+		}
+	}
+	store.stored = stored
 	return settings
+}
+
+func describe(value any) string {
+	// Every setting can be written as JSON, or save could not work
+	text, _ := json.Marshal(value)
+	return string(text)
 }
 
 func readLimited(path string) ([]byte, error) {

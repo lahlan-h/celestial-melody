@@ -1,30 +1,40 @@
 package app
 
 import (
+	"errors"
+	"fmt"
 	"testing"
+	"time"
 
+	"github.com/lahlan-h/celestial-melody/internal/director"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/panelclient"
 	"github.com/lahlan-h/celestial-melody/internal/preview"
+	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
 	"github.com/lahlan-h/celestial-melody/internal/thermal"
 )
 
-// newTestDisplay returns a render loop with its own settings, connected to a 30 frames a second panel.
-func newTestDisplay(t *testing.T) (*display, *settings.Store) {
+// newTestDisplay returns a render loop connected to a 30 frames a second panel, showing the test pattern at
+// the brightness.
+func newTestDisplay(t *testing.T, pattern string, brightness int) *display {
 	t.Helper()
 	store := settings.Load(t.TempDir())
-	d := newDisplay(store, preview.NewHub(0))
-	d.panelEvent(panelclient.Event{Kind: panelclient.Connected, Hello: panelHello})
-	return d, store
-}
-
-func choose(t *testing.T, store *settings.Store, scene string, brightness int) {
-	t.Helper()
-	err := store.Update(func(chosen *settings.Settings) { chosen.Scene, chosen.Brightness = scene, brightness })
+	if err := store.Patch(fmt.Appendf(nil, `{"brightness":%d}`, brightness)); err != nil {
+		t.Fatal(err)
+	}
+	plays, err := director.New(director.Config{
+		NewScene:      scene.New,
+		LoadPhoto:     func(string) (*frame.Frame, error) { return nil, errors.New("no photos here") },
+		StartupLength: time.Second,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	plays.SetPlan(director.Plan{TestPattern: pattern, Layout: director.ClockWeather, PhotoTransition: "cut"})
+	d := newDisplay(store, plays, preview.NewHub(0))
+	d.panelEvent(panelclient.Event{Kind: panelclient.Connected, Hello: panelHello})
+	return d
 }
 
 func TestBrightnessIsTheUsersUnlessTheThermalCapIsLower(t *testing.T) {
@@ -39,8 +49,7 @@ func TestBrightnessIsTheUsersUnlessTheThermalCapIsLower(t *testing.T) {
 		{"the user's lowest", 1, 100, 1},
 		{"full brightness", 100, 100, 100},
 	} {
-		d, store := newTestDisplay(t)
-		choose(t, store, "white", test.user)
+		d := newTestDisplay(t, "white", test.user)
 		d.governed.Store(&thermal.Output{BrightnessCapPercent: test.cap, Stage: thermal.StageDimming})
 
 		var picture frame.Frame
@@ -53,8 +62,7 @@ func TestBrightnessIsTheUsersUnlessTheThermalCapIsLower(t *testing.T) {
 }
 
 func TestThePanelIsSwitchedOffWhileTheGovernorSaysSoAndNoFrameIsDrawn(t *testing.T) {
-	d, store := newTestDisplay(t)
-	choose(t, store, "white", 60)
+	d := newTestDisplay(t, "white", 60)
 	d.governed.Store(&thermal.Output{BrightnessCapPercent: 20, PanelOff: true, Stage: thermal.StageOff})
 
 	var picture frame.Frame
@@ -71,58 +79,23 @@ func TestThePanelIsSwitchedOffWhileTheGovernorSaysSoAndNoFrameIsDrawn(t *testing
 	}
 }
 
-func TestAChangeOfSceneShowsOnTheVeryNextFrame(t *testing.T) {
-	d, store := newTestDisplay(t)
-	choose(t, store, "white", 60)
-
-	var picture, white, grey frame.Frame
-	white.Fill(frame.Color{R: 255, G: 255, B: 255})
-	grey.Fill(frame.Color{R: 96, G: 96, B: 96})
-
-	d.render(&picture)
-	if !picture.Equal(&white) {
-		t.Fatal("the white scene did not draw white")
-	}
-	choose(t, store, "grey", 60)
-	d.render(&picture)
-	if !picture.Equal(&grey) {
-		t.Error("the frame after the change still shows the old scene")
-	}
-}
-
-func TestASceneThisVersionDoesNotHaveIsShownAsTheDefaultScene(t *testing.T) {
-	d, store := newTestDisplay(t)
-	// Settings do not know the scene list: a newer version may have stored this before a rollback
-	choose(t, store, "aurora-from-a-newer-version", 60)
-
+func TestThePreviewGoesDarkWithThePanel(t *testing.T) {
+	d := newTestDisplay(t, "white", 60)
+	watched := d.hub.Subscribe(t.Context())
 	var picture frame.Frame
-	if _, off := d.render(&picture); off {
-		t.Fatal("render turned the panel off for an unknown scene")
+	d.render(&picture)
+	if (<-watched).IsBlack() {
+		t.Fatal("the preview of a white panel is black")
 	}
-	if picture.IsBlack() {
-		t.Error("an unknown scene left the panel black; want the default scene")
-	}
-}
-
-func TestEveryRenderAdvancesTheAnimationByExactlyOneTick(t *testing.T) {
-	d, store := newTestDisplay(t)
-	choose(t, store, "sweep", 60)
-
-	var picture frame.Frame
-	for rendered := uint64(1); rendered <= 5; rendered++ {
-		d.render(&picture)
-		if d.inputs.Tick != rendered {
-			t.Fatalf("after %d renders the tick is %d", rendered, d.inputs.Tick)
-		}
-	}
-	if d.inputs.TicksPerSecond != 30 {
-		t.Errorf("ticks per second = %d, want the panel's 150 Hz / 5 = 30", d.inputs.TicksPerSecond)
+	d.governed.Store(&thermal.Output{PanelOff: true, Stage: thermal.StageOff})
+	d.render(&picture)
+	if !(<-watched).IsBlack() {
+		t.Error("the preview still shows the picture of a panel that is off")
 	}
 }
 
 func TestLitTurnsTrueWithTheFirstFrameThatHasLight(t *testing.T) {
-	d, store := newTestDisplay(t)
-	choose(t, store, "white", 60)
+	d := newTestDisplay(t, "white", 60)
 	if d.lit.Load() {
 		t.Fatal("lit before any frame")
 	}
@@ -135,8 +108,8 @@ func TestLitTurnsTrueWithTheFirstFrameThatHasLight(t *testing.T) {
 
 // Garbage collection is a pause the display would show, so a frame must not leave any garbage.
 func TestRenderingAFrameAllocatesNothing(t *testing.T) {
-	d, store := newTestDisplay(t)
-	choose(t, store, "scroll", 60)
+	d := newTestDisplay(t, "scroll", 60)
+	d.clockSynced.Store(true)
 
 	var picture frame.Frame
 	d.render(&picture)

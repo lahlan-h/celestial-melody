@@ -200,7 +200,7 @@ func TestAGoodUpdateIsKeptAfterAHealthyMinuteAndABrokenAppIsRolledBack(t *testin
 
 	good := d.publish(registrytest.OCIIndex, built.release(t, nil))
 
-	// Check through the app, as the console page does; the app passes it on to the updater
+	// Check through the app, as the dashboard does; the app passes it on to the updater
 	if code := d.post(d.appURL + "/api/update/check"); code != http.StatusAccepted {
 		t.Fatalf("POST /api/update/check on the app answered %d, want the updater's 202", code)
 	}

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -52,10 +54,15 @@ func TestAnAddressThatCannotBeBoundStopsTheAppWithTheReason(t *testing.T) {
 }
 
 func TestTheAppStopsCleanlyWhenToldTo(t *testing.T) {
+	directory := t.TempDir()
+	// A preview that has been used before looks nothing up on the internet
+	if err := os.WriteFile(filepath.Join(directory, "settings.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	ctx, stop := context.WithCancel(context.Background())
 	finished := make(chan int, 1)
 	go func() {
-		code, _, _ := runApp(ctx, "--dev", "--data="+t.TempDir(), "--listen=127.0.0.1:0")
+		code, _, _ := runApp(ctx, "--dev", "--data="+directory, "--listen=127.0.0.1:0")
 		finished <- code
 	}()
 
