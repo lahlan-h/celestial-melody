@@ -60,6 +60,8 @@ const describeFall = (hours: readonly HourlyWeather[], now: Condition): string =
   const wettest = hours.reduce((most, hour) => (hour.precipitation_chance > most.precipitation_chance ? hour : most));
   // Rain that nobody forecast is no dry day
   if (wettest.precipitation_chance < 20) return DRY_CONDITIONS.includes(now) ? ", and dry" : "";
+  // It is falling already
+  if (!DRY_CONDITIONS.includes(now) && nameFall(now) === nameFall(wettest.condition)) return "";
   return `, and ${wettest.precipitation_chance < 50 ? "maybe" : "likely"} ${nameFall(wettest.condition)}`;
 };
 
@@ -114,13 +116,17 @@ const nameForecast = (fetchedAt: string, here: string, isTwentyFourHour: boolean
   return days === 0 ? `The ${hour} forecast` : `Yesterday's ${hour} forecast`;
 };
 
+/** Whether the panel still shows this weather. One from the future was fetched before the display's clock was set. */
+export const isShownByDisplay = ({ current, fetched_at: fetchedAt }: Weather, now: number): boolean => {
+  if (current === null || fetchedAt === null) return false;
+  const age = now - Date.parse(fetchedAt);
+  return age >= 0 && age < TOO_OLD_MS;
+};
+
 /** Says how it should be now by a forecast that is no longer fresh, and what the display does about it. */
 export const describeOld = (report: Weather, isTwentyFourHour: boolean, now: number): Saying => {
   const current = report.current!;
   const fetchedAt = report.fetched_at!;
-  const age = now - Date.parse(fetchedAt);
-  // One from the future was fetched before the display's clock was set, so nobody knows how old it is
-  const isShown = age >= 0 && age < TOO_OLD_MS;
   return {
     opening:
       `${nameForecast(fetchedAt, report.hourly[0]!.time, isTwentyFourHour)} says ` +
@@ -128,7 +134,7 @@ export const describeOld = (report: Weather, isTwentyFourHour: boolean, now: num
     closing: "",
     note:
       `${report.error || "Nothing newer has come since."} ` +
-      (isShown
+      (isShownByDisplay(report, now)
         ? "The display shows this forecast for up to 12 hours, and keeps trying."
         : "The display no longer shows this forecast, and keeps trying for a newer one."),
   };

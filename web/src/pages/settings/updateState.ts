@@ -2,6 +2,7 @@ import type { Status, UpdatePhase, UpdaterStatus } from "../../api/types";
 
 /** The part of an install the owner can follow, in order. */
 export const INSTALL_STEPS = [
+  { phase: "preparing", text: "Getting ready" },
   { phase: "downloading", text: "Downloading it" },
   { phase: "verifying", text: "Checking the download" },
   { phase: "testing", text: "Trying it out" },
@@ -14,6 +15,7 @@ export type UpdateState =
   | { kind: "unavailable" }
   | { kind: "checking" }
   | { kind: "installing"; stepIndex: number }
+  | { kind: "reverting" }
   | { kind: "available"; version: string; /** Why a later check failed, or empty. */ checkFailure: string }
   | { kind: "check-failed"; reason: string }
   | { kind: "never-checked" }
@@ -22,6 +24,7 @@ export type UpdateState =
 export const readUpdateState = ({ status }: Status["updater"]): UpdateState => {
   if (status === null) return { kind: "unavailable" };
   if (status.phase === "checking") return { kind: "checking" };
+  if (status.phase === "reverting") return { kind: "reverting" };
   if (status.phase !== "idle") {
     return { kind: "installing", stepIndex: INSTALL_STEPS.findIndex(({ phase }) => phase === status.phase) };
   }
@@ -75,12 +78,13 @@ export const findWayBack = (updater: UpdaterStatus): string | null => {
 };
 
 /** What the owner should hear of without asking, or null. */
-export type UpdateNews = "installing" | "failed" | "ready" | null;
+export type UpdateNews = "installing" | "reverting" | "failed" | "ready" | null;
 
 export const readUpdateNews = (updater: Status["updater"]): UpdateNews => {
   const { status } = updater;
   if (status === null) return null;
-  if (readUpdateState(updater).kind === "installing") return "installing";
+  const { kind } = readUpdateState(updater);
+  if (kind === "installing" || kind === "reverting") return kind;
 
   const { available, checked_at: checkedAt, last_result: last } = status;
   if (last && describeResult(last).isFailure) {

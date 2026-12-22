@@ -58,7 +58,7 @@ const ChooseAlbum = ({ files, lastAlbumId }: ChooseAlbumProps) => {
                 value={album.id}
                 setValue={(id) => (id === NEW_ALBUM ? makeAlbum() : setChosenId(id))}
               />
-              <PrimaryButton text={`Add ${count}`} action={() => addTo(album.id, files)} />
+              <PrimaryButton text={`Add ${count}`} action={() => void addTo(album.id, files)} />
             </>
           );
         }}
@@ -74,18 +74,20 @@ const Progress = ({ albumId }: { albumId: string | null }) => {
   const last = useNewPhotos();
   const leave = useLeaveSheet();
 
+  const isChecking = albumId !== null && last.checking.includes(albumId);
   const skippedCount = last.albumId === albumId ? last.skipped : 0;
   const areAllSkipped = skippedCount > 0 && last.taken === 0;
   // Those that arrived before are not what was asked for now
-  const own = (areAllSkipped ? uploads : [...lastAdded, ...uploads]).filter((upload) => upload.albumId === albumId);
+  const own = (areAllSkipped || isChecking ? uploads : [...lastAdded, ...uploads]).filter((upload) => upload.albumId === albumId);
   const failed = own.filter(({ state }) => state === "failed");
   const addedCount = own.filter(({ state }) => state === "added").length;
-  const isBusy = own.some(isUnfinished);
+  const isUnderWay = own.some(isUnfinished);
+  const isBusy = isUnderWay || isChecking;
   const canRetry = failed.some((upload) => upload.canRetry);
   const name = albums.data?.find(({ id }) => id === albumId)?.name ?? "the album";
 
   // The browser remembers this sheet when the page is loaded again, and not the photos
-  const isOver = own.length === 0 && skippedCount === 0;
+  const isOver = own.length === 0 && skippedCount === 0 && !isChecking;
   useEffect(() => {
     if (isOver) leave();
   });
@@ -99,7 +101,11 @@ const Progress = ({ albumId }: { albumId: string | null }) => {
     <Sheet title={isBusy ? "Adding photos" : toResultTitle(addedCount)} doneText={isBusy ? "Close" : "Done"}>
       {(isBusy || addedCount > 0) && (
         <p className={styles.progress} aria-live="polite">
-          {isBusy ? describeProgress(own) : `${formatCount(addedCount, "photo")} added to ${name}.`}
+          {isUnderWay
+            ? describeProgress(own)
+            : isChecking
+              ? `Checking which of them ${name} has already…`
+              : `${formatCount(addedCount, "photo")} added to ${name}.`}
         </p>
       )}
       {skippedCount > 0 && (
@@ -113,7 +119,7 @@ const Progress = ({ albumId }: { albumId: string | null }) => {
         )}
       </ul>
       <Failures failed={failed} />
-      {isBusy && <TextButton text="Stop adding" isDanger action={drop} />}
+      {isUnderWay && <TextButton text="Stop adding" isDanger action={drop} />}
       {!isBusy && failed.length > 0 && (
         <Actions>
           {canRetry && <PrimaryButton text="Try again" action={() => queue.retry(albumId!)} />}

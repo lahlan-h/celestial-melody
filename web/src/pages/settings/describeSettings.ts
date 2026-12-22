@@ -53,6 +53,8 @@ export const describeSoftware = ({ updater, version }: Pick<Status, "updater" | 
   switch (state.kind) {
     case "installing":
       return "Installing an update";
+    case "reverting":
+      return "Going back to the version before";
     case "available":
       return `Version ${state.version} is ready to install`;
     case "up-to-date":

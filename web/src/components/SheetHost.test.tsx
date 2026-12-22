@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, Activity, useState } from "react";
 import type { ComponentType } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -16,6 +16,8 @@ const SHEETS: Record<string, ComponentType<SheetProps>> = {
   ),
   album: ({ details }) => <Sheet title={`Album ${details.id}`}>14 photos</Sheet>,
 };
+
+const shade = () => dialog().previousElementSibling as HTMLElement;
 
 const renderPage = () =>
   render(
@@ -81,4 +83,48 @@ test("a name that no sheet has closes again", async () => {
   expect(isOpen()).toBe(false);
   await click("Choose albums");
   expect(title()).toBe("Albums");
+});
+
+test("a sheet that comes back from behind another page has the focus again", async () => {
+  const Page = () => {
+    const [isAway, setIsAway] = useState(false);
+    return (
+      <>
+        <button onClick={() => setIsAway(!isAway)}>Lose or find the display</button>
+        <Activity mode={isAway ? "hidden" : "visible"}>
+          <SheetHost findSheet={(name) => SHEETS[name]} />
+        </Activity>
+      </>
+    );
+  };
+  await render(<Page />);
+  await act(async () => openSheet("albums"));
+  await focusAndClick("Lose or find the display");
+  await focusAndClick("Lose or find the display");
+  expect(document.activeElement).toBe(dialog());
+});
+
+test("the second tap of a double tap does not close the sheet that the first one opened", async () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(10_000);
+  await renderPage();
+  await focusAndClick("Choose albums");
+  now.mockReturnValue(10_200);
+  await act(async () => shade().click());
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+  expect(isOpen()).toBe(true);
+
+  now.mockReturnValue(10_600);
+  await andArrive(() => shade().click());
+  expect(isOpen()).toBe(false);
+  now.mockRestore();
+});
+
+test("the shade catches taps until the sheet has slid away", async () => {
+  await renderPage();
+  expect(shade().dataset.present).toBe("false");
+  await focusAndClick("Choose albums");
+  await andArrive(closeSheets);
+  expect([isOpen(), shade().dataset.present]).toEqual([false, "true"]);
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 400))));
+  expect(shade().dataset.present).toBe("false");
 });

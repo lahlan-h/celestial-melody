@@ -31,8 +31,10 @@ test.each<[string, Partial<UpdaterStatus>, UpdateState]>([
     { available: NEWER, error: "no answer" },
     { kind: "available", version: "0.4.1", checkFailure: "no answer" },
   ],
-  ["the download", { available: NEWER, phase: "downloading" }, { kind: "installing", stepIndex: 0 }],
-  ["the trial after the restart", { phase: "confirming" }, { kind: "installing", stepIndex: 4 }],
+  ["the download", { available: NEWER, phase: "downloading" }, { kind: "installing", stepIndex: 1 }],
+  ["the start of an install", { available: NEWER, phase: "preparing" }, { kind: "installing", stepIndex: 0 }],
+  ["going back", { phase: "reverting" }, { kind: "reverting" }],
+  ["the trial after the restart", { phase: "confirming" }, { kind: "installing", stepIndex: 5 }],
 ])("%s is read from the updater", (_, change, state) => {
   expect(readUpdateState({ status: { ...IDLE, ...change }, error: "" })).toEqual(state);
 });
@@ -85,6 +87,7 @@ test.each<[string, Partial<UpdaterStatus>, UpdateNews]>([
   ["a check under way is no news", { phase: "checking" }, null],
   ["a newer version", { available: NEWER }, "ready"],
   ["an install under way, whatever went before", { phase: "testing", last_result: FAILED }, "installing"],
+  ["going back is not an install", { phase: "reverting", last_result: FAILED }, "reverting"],
   ["a failure with the same version still on offer", { available: NEWER, last_result: FAILED }, "failed"],
   ["a failure nobody has checked since", { checked_at: "", last_result: FAILED }, "failed"],
   ["a later check that found nothing ends it", { last_result: FAILED }, null],

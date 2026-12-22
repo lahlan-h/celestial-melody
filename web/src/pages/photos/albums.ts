@@ -21,14 +21,18 @@ export const useAlbums = () => {
   const showChange = (id: string, change: Partial<Album>) =>
     albums.change((all) => all.map((each) => (each.id === id ? { ...each, ...change } : each)));
 
-  const setInRotation = async ({ id }: Album, isInRotation: boolean) => {
+  /** Resolves to whether the display took it. */
+  const setInRotation = async ({ id }: Album, isInRotation: boolean): Promise<boolean> => {
     showChange(id, { in_rotation: isInRotation });
     try {
       await send("PATCH", toAlbumPath(id), { in_rotation: isInRotation });
       void refreshStatus();
+      return true;
     } catch (error) {
       showChange(id, { in_rotation: !isInRotation });
       notifyError(toApiError(error));
+      void albums.refresh();
+      return false;
     }
   };
 
@@ -68,27 +72,31 @@ export const useAlbum = (id: string) => {
     });
   };
 
-  const removePhoto = async (photoId: string) => {
+  /** Sends a change of the album. It may be refused because the album has been deleted, and the page then says so. */
+  const sendChange = async (...request: Parameters<typeof send>) => {
     try {
-      await send("DELETE", `${toAlbumPath(id)}/photos/${photoId}`);
+      await send(...request);
     } catch (error) {
       void album.refresh();
       throw error;
     }
-    uploads.forget(photoId);
+  };
+
+  const removePhoto = async (photoId: string) => {
+    await sendChange("DELETE", `${toAlbumPath(id)}/photos/${photoId}`);
     album.change((shown) => ({ ...shown, photos: shown.photos.filter((photo) => photo.id !== photoId) }));
     void albums.refresh();
     void refreshStatus();
   };
 
   const rename = async (name: string) => {
-    await send("PATCH", toAlbumPath(id), { name });
+    await sendChange("PATCH", toAlbumPath(id), { name });
     showChange(id, { name });
     album.change((shown) => ({ ...shown, name }));
   };
 
   const deleteAlbum = async () => {
-    await send("DELETE", toAlbumPath(id));
+    await sendChange("DELETE", toAlbumPath(id));
     uploads.cancel(id);
     albums.change((all) => all.filter((each) => each.id !== id));
     void refreshStatus();

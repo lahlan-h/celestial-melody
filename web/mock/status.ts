@@ -68,6 +68,8 @@ export const displayStatus = (world: World): DisplayStatus => {
           album_name: world.photos.albums.find((album) => album.id === photo.albumId)!.name,
         }
       : null,
+    // The simulated slideshow goes from photo to photo
+    between: "",
     piece: what.showing === "special" ? world.settings.special!.piece : "",
     brightness: settings.brightness,
     scene: settings.test_pattern,

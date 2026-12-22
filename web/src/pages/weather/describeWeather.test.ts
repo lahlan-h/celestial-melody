@@ -107,3 +107,11 @@ test("the page says why the forecast is old and whether the display still shows 
 test("a fresh forecast says how long ago it came", () => {
   expect(describeAge(makeReport(), false, Date.parse("2026-12-22T09:16:00+11:00"))).toBe("Updated 6 minutes ago.");
 });
+
+test("what is falling already is not said to be likely as well", () => {
+  const current = { ...makeReport().current!, condition: "drizzle" } as const;
+  const sayAhead = (condition: HourlyWeather["condition"]) =>
+    describeNow(makeReport({ current, hourly: [makeHour("2026-12-22T09:00", { condition, precipitation_chance: 80 })] })).closing;
+  expect(sayAhead("rain")).toBe("Up to 28° today.");
+  expect(sayAhead("snow")).toBe("Up to 28° today, and likely snow.");
+});

@@ -1,5 +1,5 @@
 import { act } from "react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import { fakeDisplay, render, settle } from "../test/setup";
 import { clearResources, setResource, useResource, type Resource } from "./useResource";
@@ -56,4 +56,48 @@ test("an answer that was asked for before a change does not undo it", async () =
     await refresh;
   });
   expect(resource.data).toEqual({ count: 7 });
+});
+
+test("what the display says is gone is not shown any longer", async () => {
+  let isGone = false;
+  fakeDisplay(() => (isGone ? { status: 404, body: { error: "No such thing." } } : { body: { count: 1 } }));
+  await render(<Reader />);
+  await settle();
+  isGone = true;
+  await act(() => resource.refresh());
+  expect(resource).toMatchObject({ data: undefined, error: { status: 404 } });
+});
+
+test.each([
+  ["last", [0, 1]],
+  ["first", [1, 0]],
+])("of two answers under way the one asked for later stays, when it arrives %s", async (_, order) => {
+  let poll: Resource<{ count: number }>;
+  const Poll = () => {
+    poll = useResource<{ count: number }>("/api/thing");
+    return null;
+  };
+  fakeDisplay(() => ({ body: { count: 1 } }));
+  await render(
+    <>
+      <Poll />
+      <Reader />
+    </>,
+  );
+  await settle();
+
+  const answers: Array<() => void> = [];
+  let count = 1;
+  vi.stubGlobal("fetch", () => {
+    const body = JSON.stringify({ count: ++count });
+    return new Promise<Response>((resolve) => answers.push(() => resolve(new Response(body))));
+  });
+  await act(async () => {
+    const requests = [poll.refresh(), resource.refresh()];
+    for (const index of order) {
+      answers[index]!();
+      await requests[index];
+    }
+  });
+  expect(resource.data).toEqual({ count: 3 });
 });

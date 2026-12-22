@@ -46,6 +46,8 @@ export interface DisplayStatus {
   layout: Layout;
   paused: boolean;
   photo: { id: string; album_id: string; album_name: string } | null;
+  /** The screen that is taking its turn between two photos, or empty. `showing` is "photos" then. */
+  between: "planets" | "weather" | "";
   /** The piece for a special day that is playing, or empty. */
   piece: Piece | "";
   brightness: number;
@@ -60,11 +62,14 @@ export type SlideshowAction = "pause" | "resume" | "next" | "previous";
 export type UpdatePhase =
   | "idle"
   | "checking"
+  | "preparing"
   | "downloading"
   | "verifying"
   | "testing"
   | "switching"
-  | "confirming";
+  | "confirming"
+  // Going back to the version before is a single step
+  | "reverting";
 
 export interface UpdaterStatus {
   version: string;
@@ -260,6 +265,11 @@ export interface Weather {
   current: CurrentWeather | null;
   hourly: HourlyWeather[];
   daily: DailyWeather[];
+}
+
+/** The days that the owner keeps and that cannot be played, with the display's reason for each. */
+export interface SpecialDaysReport {
+  refusals: Partial<Record<Piece, string>>;
 }
 
 export interface Spotify {

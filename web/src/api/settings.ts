@@ -7,6 +7,7 @@ import type { Settings, SettingsPatch } from "./types";
 import { setResource, useResource, type Resource } from "./useResource";
 
 const SETTINGS_PATH = "/api/settings";
+const SETTINGS_POLL_MS = 5_000;
 
 // Changes the display has not answered yet, oldest first. What is shown is what the display last said with
 // these on top, so a refused change disappears without taking a later one with it.
@@ -68,6 +69,12 @@ interface SettingsResource extends Omit<Resource<Settings>, "change"> {
   save: (patch: SettingsPatch) => Promise<void>;
 }
 
+/**
+ * Keeps the settings as the display has them, which another phone and the display itself change too. Once for the
+ * whole dashboard: the pages and sheets read them with useSettings.
+ */
+export const useSettingsPoll = () => void useResource<Settings>(SETTINGS_PATH, { pollMs: SETTINGS_POLL_MS });
+
 export const useSettings = (): SettingsResource => {
   const { data: confirmed, error, isRefreshing, refresh } = useResource<Settings>(SETTINGS_PATH);
   const patches = useSyncExternalStore(subscribe, () => unanswered);
@@ -87,6 +94,8 @@ export const useSettings = (): SettingsResource => {
       return true;
     } catch (error) {
       notifyError(toApiError(error));
+      // A display whose memory card has failed shows some changes all the same
+      await Promise.all([refresh(), followPanel()]);
       return false;
     }
   };

@@ -11,6 +11,8 @@ import styles from "./SheetHost.module.css";
 const SLIDING_MS = 340;
 /** Let go this far down, a sheet closes. */
 const CLOSING_DISTANCE = 90;
+/** The second tap of two quick ones lands on the shade, and was not meant for it. */
+const DOUBLE_TAP_MS = 500;
 
 interface SheetHostProps {
   findSheet: (name: string) => ComponentType<SheetProps> | undefined;
@@ -30,6 +32,7 @@ const SheetHost = ({ findSheet }: SheetHostProps) => {
   const sheet = useRef<HTMLElement>(null);
   /** What had the focus when each of the open sheets was opened, for when it closes again. */
   const openers = useRef<(Element | null)[]>([]);
+  const openedAt = useRef(0);
   const held = useRef<{ from: number; by: number } | null>(null);
 
   useEffect(() => {
@@ -42,11 +45,15 @@ const SheetHost = ({ findSheet }: SheetHostProps) => {
     const known = openers.current;
     if (open.length > known.length) {
       while (known.length < open.length) known.push(document.activeElement);
+      openedAt.current = performance.now();
       sheet.current!.focus({ preventScroll: true });
     } else if (open.length < known.length) {
       const opener = known[open.length];
       known.length = open.length;
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    } else if (open.length > 0) {
+      // The page is back from behind another, such as "Couldn't reach the display", and the focus was lost with it
+      sheet.current!.focus({ preventScroll: true });
     }
   }, [open]);
 
@@ -86,7 +93,14 @@ const SheetHost = ({ findSheet }: SheetHostProps) => {
 
   return (
     <>
-      <div className={styles.shade} data-open={isOpen} onClick={closeSheets} />
+      <div
+        className={styles.shade}
+        data-open={isOpen}
+        data-present={shown.length > 0}
+        onClick={() => {
+          if (performance.now() - openedAt.current > DOUBLE_TAP_MS) closeSheets();
+        }}
+      />
       <section
         ref={sheet}
         className={styles.sheet}

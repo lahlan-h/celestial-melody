@@ -37,6 +37,17 @@ const Installing = ({ stepIndex }: { stepIndex: number }) => {
   );
 };
 
+const Reverting = () => (
+  <>
+    <p className={styles.statement} aria-live="polite">
+      <strong>Going back to the version before.</strong>
+    </p>
+    <Note>
+      The display restarts, which takes a minute or two, so keep it plugged in. This page comes back by itself.
+    </Note>
+  </>
+);
+
 /** The version there is, how the last update went and whether there is a newer one. */
 const Standing = ({ status, updater }: { status: Status; updater: UpdaterStatus }) => {
   const state = readUpdateState(status.updater);
@@ -54,6 +65,13 @@ const Standing = ({ status, updater }: { status: Status; updater: UpdaterStatus 
     );
   }
 
+  // How the display came to the version it has: by an install that went well, or by going back
+  const arrival = last && updater.last_result?.to_version === status.version && (
+    <Note isSmall>
+      {last.title} {formatAgo(updater.last_result.at)}.
+    </Note>
+  );
+
   switch (state.kind) {
     case "available":
       return (
@@ -62,6 +80,7 @@ const Standing = ({ status, updater }: { status: Status; updater: UpdaterStatus 
             <strong>Version {state.version} is ready.</strong> You have {status.version}.
           </p>
           <Note>It takes a few minutes, and your photos and settings stay as they are.</Note>
+          {arrival}
           {state.checkFailure && (
             <Note isSmall>Couldn't check for anything newer. {asSentence(state.checkFailure)}</Note>
           )}
@@ -79,6 +98,7 @@ const Standing = ({ status, updater }: { status: Status; updater: UpdaterStatus 
         <>
           <p className={styles.statement}>You have version {status.version}, the latest.</p>
           <Note>{checked}</Note>
+          {arrival}
         </>
       );
     default:
@@ -86,6 +106,7 @@ const Standing = ({ status, updater }: { status: Status; updater: UpdaterStatus 
         <>
           <p className={styles.statement}>You have version {status.version}.</p>
           <Note>{checked || "It hasn't looked for a newer one since it started."}</Note>
+          {arrival}
         </>
       );
   }
@@ -106,6 +127,7 @@ const Software = ({ status }: { status: Status }) => {
       </>
     );
   }
+  if (state.kind === "reverting") return <Reverting />;
   if (state.kind === "installing") return <Installing stepIndex={state.stepIndex} />;
 
   const act = async (action: "check" | "install") => {

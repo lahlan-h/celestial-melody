@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import { applyPatch } from "../../api/settings";
 import { StatusProvider } from "../../api/status";
-import type { Album, DisplayStatus, Layout, Settings, SettingsPatch } from "../../api/types";
+import type { Album, DisplayStatus, Layout, Settings, SettingsPatch, Spotify } from "../../api/types";
 import { clearResources } from "../../api/useResource";
 import { click, fakeDisplay, render, settle } from "../../test/setup";
 import Home from ".";
@@ -28,6 +28,7 @@ const PLANETS = {
   layout: "planets",
   paused: false,
   photo: null,
+  between: "",
   piece: "",
 } as unknown as DisplayStatus;
 
@@ -37,10 +38,11 @@ interface Fake {
   /** The display does what it is told, but cannot keep it. */
   isStorageBroken?: boolean;
   albums?: Album[];
+  spotify?: Spotify;
 }
 
 /** Opens Home on a display that does as it is told, and returns what it was told. */
-const open = async ({ display: first = {}, settings: kept = {}, isStorageBroken = false, albums = [] }: Fake) => {
+const open = async ({ display: first = {}, settings: kept = {}, isStorageBroken = false, albums = [], spotify }: Fake) => {
   let settings = { ...SETTINGS, ...kept };
   let display = { ...PLANETS, ...first };
   let shown = display;
@@ -54,7 +56,7 @@ const open = async ({ display: first = {}, settings: kept = {}, isStorageBroken 
       return {
         body: {
           display: shown,
-          time: { now: "2026-12-22T23:15:00+11:00" },
+          time: { now: "2026-12-22T23:15:00+11:00", synced: true },
           storage: { read_only: false },
           thermal: { stage: "normal" },
           device: { under_voltage: { value: false } },
@@ -65,6 +67,7 @@ const open = async ({ display: first = {}, settings: kept = {}, isStorageBroken 
       };
     }
     if (path === "/api/albums") return { body: albums };
+    if (path === "/api/spotify") return { body: spotify };
     if (path === "/api/display") {
       const { layout } = body as { layout: Layout };
       settings = { ...settings, layout, power: "on" };
@@ -190,6 +193,46 @@ test("the page stops speaking of a surprise soon after it is over", async () => 
   endPiece();
   await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1_100))));
   expect(readSentence()).toBe("Showing the planets.");
+});
+
+test("the page stops speaking of the QR code soon after it is gone", async () => {
+  const { endPiece } = await open({ display: { showing: "setup", because: "setup" } });
+  endPiece();
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1_100))));
+  expect(readSentence()).toBe("Showing the planets.");
+});
+
+test("a chosen album without photos leads to adding some", async () => {
+  await open({
+    display: { because: "no-photos", layout: "photos" },
+    settings: { layout: "photos" },
+    albums: [{ id: "1", name: "Summer", in_rotation: true, photo_count: 0, cover_photo_id: null }],
+  });
+  expect(readSentence()).toBe("Showing the planets, because Summer is empty.");
+  await click("Add photos");
+  expect(window.location.hash).toBe("#/photos");
+});
+
+test("the picture of the music is asked for again with each track", async () => {
+  const playing = { title: "Slow Orbit", artist: "Paper Moons", album: "Tides", is_playing: true };
+  await open({
+    display: { showing: "now-playing", because: "music" },
+    spotify: { configured: true, linked: true, account: "Stargazer", error: "", playing },
+  });
+  expect(findPicture("Music").querySelector("img")!.src).toContain("Slow%20Orbit");
+});
+
+test("while the planets take their turn between the photos, the words are about the planets", async () => {
+  await open({
+    display: { showing: "photos", layout: "photos", between: "planets", photo: { id: "a", album_id: "1", album_name: "Summer" } },
+    settings: { layout: "photos" },
+    albums: [{ id: "1", name: "Summer", in_rotation: true, photo_count: 2, cover_photo_id: "a" }],
+  });
+  expect(readSentence()).toBe("Showing the planets between photos.");
+  expect(document.querySelector('[role="img"]')!.getAttribute("aria-label")).toContain("the planets");
+  // The photos are still what was chosen, and what the buttons steer
+  expect(findPicture("Photos").getAttribute("aria-pressed")).toBe("true");
+  expect(document.querySelector('[aria-label="Next photo"]')).not.toBeNull();
 });
 
 test("a step through the photos is followed by the photo that is then on the panel", async () => {

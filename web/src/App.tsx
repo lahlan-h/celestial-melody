@@ -40,7 +40,7 @@ const App = () => {
     if (version !== loadedVersion.current) window.location.reload();
   }, []);
 
-  const checkSession = useCallback(async () => {
+  const checkSession = useCallback(async ({ isSilenceIgnored = false } = {}) => {
     if (isCheckUnderWay.current) return;
     isCheckUnderWay.current = true;
     setIsChecking(true);
@@ -50,7 +50,7 @@ const App = () => {
       if (session.locked) clearResources();
       dispatch({ type: "session", session });
     } catch {
-      dispatch({ type: "unreachable" });
+      if (!isSilenceIgnored) dispatch({ type: "unreachable" });
     } finally {
       isCheckUnderWay.current = false;
       setIsChecking(false);
@@ -64,9 +64,12 @@ const App = () => {
     void checkSession();
   }, [checkSession]);
 
+  // The PIN may be taken away, or the display reset, on another phone. A display that is only silent leaves the PIN page
+  // as it is, for what was typed on it and for the way back from a forgotten PIN.
   useEffect(() => {
-    if (!WAITING_VIEWS.includes(view)) return;
-    const poll = setInterval(() => void checkSession(), SESSION_POLL_MS);
+    const isLocked = view === "locked";
+    if (!isLocked && !WAITING_VIEWS.includes(view)) return;
+    const poll = setInterval(() => void checkSession({ isSilenceIgnored: isLocked }), SESSION_POLL_MS);
     return () => clearInterval(poll);
   }, [view, checkSession]);
 
@@ -90,7 +93,8 @@ const App = () => {
   // Both are kept behind the pages that take their place, so that nothing typed or half done is lost with the
   // connection, and Wi-Fi details that did not work can be corrected rather than typed again
   const isBehindAnother = view === "unreachable" || view === "watch";
-  const isSetupKept = view === "setup" || (isBehindAnother && session !== null && session.setup !== "done");
+  const isBeingSetUp = session !== null && session.setup !== "done";
+  const isSetupKept = view === "setup" || (isBehindAnother && isBeingSetUp);
   const isShellKept = view === "app" || (view === "unreachable" && session?.setup === "done" && !session.locked);
 
   return (
@@ -98,7 +102,12 @@ const App = () => {
       <Sky />
       {view === "connecting" && <Connecting />}
       {view === "unreachable" && (
-        <Unreachable isRestarting={isRestarting} isChecking={isChecking} retry={() => void checkSession()} />
+        <Unreachable
+          isRestarting={isRestarting}
+          isSettingUp={isBeingSetUp}
+          isChecking={isChecking}
+          retry={() => void checkSession()}
+        />
       )}
       {isSetupKept && (
         <Activity mode={view === "setup" ? "visible" : "hidden"}>

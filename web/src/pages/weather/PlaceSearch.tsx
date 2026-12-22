@@ -14,6 +14,9 @@ import { describePlace } from "../../display/describePlace";
 // The search service answers nothing shorter
 const SHORTEST_QUERY = 2;
 const LONGEST_QUERY = 100;
+/** How many places the display gives back of those with a name. */
+const MOST_FOUND = 8;
+const HINT = "Try the town alone, or put a comma before its state: Springfield, Queensland.";
 // Long enough that a name being typed is one search rather than one for every letter
 const PAUSE_MS = 400;
 
@@ -81,16 +84,19 @@ const PlaceSearch = ({ label, autoFocus, choose }: PlaceSearchProps) => {
         >
           {(found) =>
             found.length === 0 ? (
-              <Note>No place found with that name.</Note>
+              <Note>No place found with that name. {HINT}</Note>
             ) : (
-              found.map((place) => (
-                <OpenRow
-                  key={`${place.latitude},${place.longitude}`}
-                  name={place.name}
-                  note={describePlace(place)}
-                  action={() => void pick(place)}
-                />
-              ))
+              <>
+                {found.map((place) => (
+                  <OpenRow
+                    key={`${place.latitude},${place.longitude}`}
+                    name={place.name}
+                    note={describePlace(place)}
+                    action={() => void pick(place)}
+                  />
+                ))}
+                {found.length === MOST_FOUND && <Note isSmall>Not the one you mean? {HINT}</Note>}
+              </>
             )
           }
         </WhenLoaded>

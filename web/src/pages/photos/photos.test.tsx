@@ -32,17 +32,22 @@ const Page = () => {
 };
 
 /** Shows the album, or all of them, against a display that refuses the methods named. */
-const open = async (address: string, refused: string[] = [], albums = [ALBUM], status = STATUS) => {
+const open = async (address: string, refused: string[] = [], albums = [ALBUM], status = STATUS, isGone = () => false) => {
   window.history.replaceState(null, "", address);
+  const added: AlbumWithPhotos["photos"] = [];
   const requests = fakeDisplay(({ method, path }) => {
     if (refused.includes(method)) return { status: 500, body: { error: "Couldn't save." } };
     if (path === "/api/status") return { body: status };
+    if (isGone() && path === "/api/albums/a1") return { status: 404, body: { error: "There is no such album." } };
     if (method === "DELETE") return { status: 204 };
     if (method === "POST" && path === "/api/albums") {
       return { status: 201, body: { ...summary(ALBUM), id: "a2", name: "Garden", photo_count: 0, cover_photo_id: null } };
     }
-    if (method === "POST") return { status: 201, body: { id: "p9", added_at: "" } };
-    return { body: path === "/api/albums" ? albums.map(summary) : path === "/api/albums/a2" ? { photos: [] } : ALBUM };
+    if (method === "POST") {
+      added.push({ id: "p9", added_at: "" });
+      return { status: 201, body: added[0] };
+    }
+    return { body: path === "/api/albums" ? albums.map(summary) : path === "/api/albums/a2" ? { photos: [] } : { ...ALBUM, photos: [...ALBUM.photos, ...added] } };
   });
   await render(
     <StatusProvider>
@@ -84,6 +89,18 @@ const fakePhone = (canOpen: boolean) => {
   HTMLCanvasElement.prototype.toBlob = (done) => done(new Blob(["small"], { type: "image/jpeg" }));
   URL.createObjectURL = () => "blob:photo";
   URL.revokeObjectURL = () => {};
+};
+
+/** Keeps the display's answers about an address back until the function returned is called. */
+const holdAnswers = (address: string) => {
+  const answer = fetch;
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path === address) await held;
+    return answer(path, init);
+  });
+  return () => act(async () => letGo());
 };
 
 beforeEach(clearResources);
@@ -204,4 +221,48 @@ test("a card that keeps nothing leads to what mends it, and photos are spoken of
 test("a card that takes no more photos goes on showing the ones it has", async () => {
   await open("/#/photos", [], [ALBUM], { ...STATUS, storage: { ...STATUS.storage, read_only: true } });
   expect(document.body.textContent).toContain("keep playing");
+});
+
+test("an album that another phone has deleted is said to be gone once a change to it is refused", async () => {
+  let isGone = false;
+  await open("#/photos/a1", [], [ALBUM], STATUS, () => isGone);
+  isGone = true;
+  await click("Show on the display");
+  await settle();
+  await settle();
+  expect(sentence()).toBe("This album is gone.");
+});
+
+test("a new name for an album that another phone has deleted leaves a page that says it is gone", async () => {
+  let isGone = false;
+  await open("#/photos/a1", ["PATCH"], [ALBUM], STATUS, () => isGone);
+  await click("Edit album");
+  await settle();
+  isGone = true;
+  await type("Name", "Winter");
+  await submit();
+  await settle();
+  await settle();
+  expect(sentence()).toBe("This album is gone.");
+});
+
+test("photos chosen again show at once that the display is asked about them, and stay on the page they were chosen on", async () => {
+  fakePhone(true);
+  await open("#/photos/a1");
+  await choosePhotos("again.jpg");
+  await arrive();
+  await click("Done");
+  await arrive();
+
+  const answerNow = holdAnswers("/api/albums/a1");
+  await choosePhotos("again.jpg");
+  await settle();
+  expect(sheetTitle()).toBe("Adding photos");
+  const sheet = () => document.querySelector("[role=dialog]")!.textContent;
+  expect(sheet()).toContain("Checking which of them Summer has already…");
+  await click("Close");
+  await arrive();
+  await answerNow();
+  await arrive();
+  expect(sheetTitle()).toBeNull();
 });

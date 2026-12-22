@@ -64,7 +64,9 @@ const LinkSpotify = ({ hasFailed }: { hasFailed: boolean }) => {
 
 const describePlaying = (playing: Spotify["playing"]): string => {
   if (playing === null) return "Nothing is playing right now.";
-  return `${playing.is_playing ? "Playing" : "Paused on"} ${playing.title} by ${playing.artist}.`;
+  // A podcast has no artist
+  const by = playing.artist === "" ? "" : ` by ${playing.artist}`;
+  return `${playing.is_playing ? "Playing" : "Paused on"} ${playing.title}${by}.`;
 };
 
 const LinkedSpotify = ({ spotify, isNew }: { spotify: Spotify; isNew: boolean }) => {

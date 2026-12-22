@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { applyPatch } from "../../api/settings";
 import { StatusProvider } from "../../api/status";
-import type { Session, Settings as AllSettings, SettingsPatch, Status } from "../../api/types";
+import type { Place, Session, Settings as AllSettings, SettingsPatch, Status } from "../../api/types";
 import { clearResources } from "../../api/useResource";
 import Messages from "../../components/Messages";
 import SheetHost from "../../components/SheetHost";
@@ -230,15 +230,58 @@ test("a date is kept when its box is left, and taken away when it is emptied", a
   expect(kept.special_days.birthday).toBeNull();
 });
 
-test("a date the display refuses goes back to the one before, with the reason", async () => {
-  kept = { ...SETTINGS, special_days: { ...SETTINGS.special_days, birthday: "2001-02-28" } };
-  answers["PATCH /api/settings"] = { status: 400, body: { error: "special_days.birthday must not be in the future" } };
-  await open("special-days");
+test("a date that has yet to come is not sent, and stays with the reason beside it", async () => {
+  const requests = await open("special-days");
   await type("Birthday", "2999-01-31");
   await submit();
   await settle();
-  expect(document.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe("2001-02-28");
-  expect(pageText()).toContain("must not be in the future");
+  expect(document.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe("2999-01-31");
+  expect(pageText()).toContain("The birthday can't be in the future.");
+  expect(requests.filter(({ method }) => method === "PATCH")).toEqual([]);
+});
+
+test("a day that will have no surprise says why, and says so no longer once it will", async () => {
+  const NO_CROSS = "The Southern Cross is not in the sky there at midnight on that date.";
+  answers["GET /api/special-days"] = { body: { refusals: { anniversary: NO_CROSS } } };
+  kept = { ...SETTINGS, weather: { ...SETTINGS.weather, place: { name: "Cairns" } as Place } };
+  await open("special-days");
+  expect(pageText()).toContain(`This won't play in Cairns. ${NO_CROSS}`);
+  answers["GET /api/special-days"] = { body: { refusals: {} } };
+  await click("Valentine's Day");
+  await settle();
+  expect(pageText()).not.toContain(NO_CROSS);
+});
+
+test("the New Year's surprise is said not to play on a display that is off by then", async () => {
+  const words = "The schedule has the display off at midnight, so this won't play.";
+  await open("special-days");
+  expect(pageText()).toContain(words);
+  await click("New Year");
+  await settle();
+  expect(pageText()).not.toContain(words);
+});
+
+test("a schedule that is switched off does not stand in the way of the New Year's surprise", async () => {
+  kept = { ...SETTINGS, schedule: { ...SETTINGS.schedule, enabled: false } };
+  await open("special-days");
+  expect(pageText()).toContain("The last ten seconds of the year");
+  expect(pageText()).not.toContain("The schedule");
+});
+
+test("without a place, a day that needs one is said not to play", async () => {
+  answers["GET /api/special-days"] = { body: { refusals: { valentines: "Choose a place first." } } };
+  await open("special-days");
+  expect(pageText()).toContain("This won't play. Choose a place first.");
+});
+
+test.each([
+  ["00:00", true],
+  ["00:01", false],
+])("a schedule with the display off from %s cuts the New Year's surprise short: %s", async (from, isCutShort) => {
+  kept = { ...SETTINGS, schedule: { enabled: true, entries: [{ from, to: "07:00", show: "off" }] } };
+  await open("special-days");
+  const words = "The schedule switches the display off at midnight, before the new year shows.";
+  expect(pageText().includes(words)).toBe(isCutShort);
 });
 
 test("each switch of the special days changes its own day", async () => {
@@ -288,6 +331,13 @@ test("without Spotify's app details there is nothing to tap", async () => {
   await open("spotify");
   expect(pageText()).toContain("Spotify isn't set up on this display.");
   expect([...document.querySelectorAll("button")].map((each) => each.textContent)).not.toContain("Link Spotify");
+});
+
+test("a podcast, which has no artist, is not said to be by nobody", async () => {
+  const playing = { title: "Night Skies", artist: "", album: "", is_playing: true };
+  answers["GET /api/spotify"] = { body: { configured: true, linked: true, account: "", error: "", playing } };
+  await open("spotify");
+  expect(pageText()).toContain("Playing Night Skies.");
 });
 
 test("a wrong current PIN is said, and the new one is kept", async () => {

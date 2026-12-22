@@ -57,3 +57,15 @@
     height: 64px;
   }
 }
+
+/* A page zoomed to about twice its size: the star goes below the name, which needs the whole line */
+@media (max-width: 290px) {
+  .row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .open {
+    flex-basis: 100%;
+  }
+}

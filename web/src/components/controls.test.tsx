@@ -101,3 +101,27 @@ test("a date is kept once its box is left, and only when it changed", async () =
   await act(async () => find("button[aria-label='Clear birthday']").click());
   expect(setDate).toHaveBeenLastCalledWith(null);
 });
+
+test("a date there cannot be stays to be put right, with the reason beside it", async () => {
+  const setDate = vi.fn();
+  await render(<DateField label="Birthday" date={null} latest="2024-03-09" setDate={setDate} />);
+  const box = find<HTMLInputElement>("input");
+  const problem = () => find("[role=alert]").textContent;
+  await enter(box, "2024-03-10");
+  await leave(box);
+  expect([box.value, problem()]).toEqual(["2024-03-10", "The birthday can't be in the future."]);
+  await enter(box, "0024-03-09");
+  expect(problem()).toBe("");
+  await leave(box);
+  expect([box.value, problem()]).toEqual(["0024-03-09", "Choose a year from 1900 on."]);
+  expect(setDate).not.toHaveBeenCalled();
+
+  await enter(box, "2024-03-09");
+  await leave(box);
+  expect(setDate).toHaveBeenCalledExactlyOnceWith("2024-03-09");
+});
+
+test("the keyboard gives the name of a Wi-Fi no capital of its own", async () => {
+  await render(<Field type="text" label="Home Wi-Fi name" value="" setValue={() => {}} isExact />);
+  expect(find("input").getAttribute("autocapitalize")).toBe("none");
+});

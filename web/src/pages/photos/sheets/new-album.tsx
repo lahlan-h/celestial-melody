@@ -16,7 +16,7 @@ const NewAlbum = ({ details }: SheetProps) => {
   const create = async (name: string) => {
     const album = await createAlbum(name);
     if (!isForPhotos) return navigate("photos", album.id);
-    addTo(album.id, waiting);
+    await addTo(album.id, waiting);
     leave();
   };
 

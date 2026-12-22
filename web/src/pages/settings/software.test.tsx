@@ -61,3 +61,15 @@ test("a version that failed after it was kept is not called installed, and the p
 test("a card that can't be written to is met with what mends it", async () => {
   expect(await open({ data_usable: false })).toContain("Unplug it, wait ten seconds and plug it in again");
 });
+
+test("going back to the version before is not called an update", async () => {
+  const text = await open({ phase: "reverting" });
+  expect(text).toContain("Going back to the version before.");
+  expect(text).not.toContain("Installing");
+});
+
+test("how the display came to its version is said, and nothing of a version it no longer has", async () => {
+  const at = new Date(Date.now() - 5 * 60_000).toISOString();
+  const last = { at, result: "installed", reason: "", from_version: "0.9.0", to_version: "1.0.0" } as const;
+  expect(await open({ last_result: last })).toContain("Installed version 1.0.0 5 minutes ago.");
+});

@@ -92,3 +92,26 @@
     gap: 16px;
   }
 }
+
+/* A page zoomed to about twice its size: the screens stand in two rows, and it scrolls */
+@media (max-width: 250px) {
+  .home {
+    height: auto;
+  }
+
+  .panel {
+    flex: none;
+    height: 160px;
+  }
+
+  .screens {
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+    gap: 8px;
+  }
+
+  /* Side by side, the brightness runs into its number */
+  .controls {
+    flex-direction: column;
+  }
+}

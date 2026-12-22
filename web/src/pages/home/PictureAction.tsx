@@ -12,6 +12,8 @@ interface PictureActionProps {
   settings: Settings;
   isOn: boolean;
   hasPhotos: boolean;
+  /** Albums are chosen that have no photos yet. */
+  hasEmptyAlbums: boolean;
   steerSlideshow: (action: SlideshowAction) => void;
   stopTestPattern: () => Promise<unknown>;
   stopPiece: () => Promise<unknown>;
@@ -23,6 +25,7 @@ const PictureAction = ({
   settings,
   isOn,
   hasPhotos,
+  hasEmptyAlbums,
   steerSlideshow,
   stopTestPattern,
   stopPiece,
@@ -59,8 +62,9 @@ const PictureAction = ({
         <TextButton text="Choose a place" action={() => openSheet("place")} />
       );
     case "photos":
-      return hasPhotos ? (
-        <SlideshowControls isPaused={display.paused} steer={steerSlideshow} disabled={!isOn} />
+      if (hasPhotos) return <SlideshowControls isPaused={display.paused} steer={steerSlideshow} disabled={!isOn} />;
+      return hasEmptyAlbums ? (
+        <TextButton text="Add photos" action={() => navigate("photos")} />
       ) : (
         <TextButton text="Choose albums" action={() => openSheet("albums")} />
       );

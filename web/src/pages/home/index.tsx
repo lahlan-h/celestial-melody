@@ -4,7 +4,7 @@ import { toApiError } from "../../api/client";
 import { toScreenPicture, useDisplayActions } from "../../api/display";
 import { useSettings } from "../../api/settings";
 import { useFollowPanel, useStatus } from "../../api/status";
-import type { Album, DisplayStatus, Layout, Settings, Spotify, Status } from "../../api/types";
+import type { Album, DisplayStatus, Layout, Settings, Spotify, Status, Weather } from "../../api/types";
 import { useResource } from "../../api/useResource";
 import LivePicture from "../../components/LivePicture";
 import MoonSlider from "../../components/MoonSlider";
@@ -20,6 +20,7 @@ import { LAYOUT_NAMES, LAYOUT_PHRASES, LAYOUTS } from "../../display/options";
 import { notify, notifyError } from "../../messages";
 import { openSheet } from "../../router/sheets";
 import { ICONS } from "../../theme/icons";
+import { WEATHER_PATH } from "../weather/weatherReport";
 import HomeSentence from "./HomeSentence";
 import PictureAction from "./PictureAction";
 import { describeHome, findLayout } from "./sentence";
@@ -28,6 +29,8 @@ import { usePictureVersion } from "./usePictureVersion";
 import styles from "./Home.module.css";
 
 const SPOTIFY_POLL_MS = 5_000;
+// Weather that has just been asked for arrives within seconds
+const WEATHER_POLL_MS = 10_000;
 const COOLING = "It needs to cool down first";
 
 /** What the panel shows, for someone who cannot see the picture. */
@@ -73,6 +76,8 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
   const albums = useResource<Album[]>("/api/albums").data;
   const isMusicShowing = display.showing === "now-playing";
   const spotify = useResource<Spotify>(isMusicShowing ? "/api/spotify" : null, { pollMs: SPOTIFY_POLL_MS }).data;
+  const isWeatherShowing = display.showing === "weather" && settings.weather.place !== null;
+  const weather = useResource<Weather>(isWeatherShowing ? WEATHER_PATH : null, { pollMs: WEATHER_POLL_MS }).data;
   const version = usePictureVersion(answered, time);
 
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -82,7 +87,9 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
   const brightness = dragged?.from === settings.brightness ? dragged.to : settings.brightness;
 
   const isOn = asked?.isOn ?? isDisplayOn(display, settings) ?? true;
-  const albumNames = albums?.filter((album) => album.in_rotation && album.photo_count > 0).map(({ name }) => name);
+  const chosenAlbums = albums?.filter((album) => album.in_rotation);
+  const albumNames = chosenAlbums?.filter((album) => album.photo_count > 0).map(({ name }) => name);
+  const emptyAlbumNames = chosenAlbums?.filter((album) => album.photo_count === 0).map(({ name }) => name);
   const isWithoutPhotos = display.because === "no-photos" || albumNames?.length === 0;
 
   /** Asks something of the display, and shows it as done until the status says so too. */
@@ -101,9 +108,7 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
     }
     void ask({ isOn: wanted }, async () => {
       // A test pattern shines on a display that is switched off too
-      const isTaken = await change(wanted ? { power: "on" } : { power: "off", test_pattern: "" });
-      // A display whose storage has failed follows the switch all the same
-      if (!isTaken) await refreshSettings();
+      await change(wanted ? { power: "on" } : { power: "off", test_pattern: "" });
       await followPanel();
     });
   };
@@ -126,25 +131,30 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
         explainWait(layout);
       } catch (error) {
         notifyError(toApiError(error));
-        await refreshSettings();
+        // A display whose memory card has failed shows the screen all the same
+        await Promise.all([refreshSettings(), followPanel()]);
       }
     });
   };
 
   const toPicture = (layout: Layout): string => {
+    if (layout === "now-playing") {
+      const { title = "", artist = "" } = spotify?.playing ?? {};
+      return toScreenPicture(layout, `${version}-${title}-${artist}`);
+    }
     if (layout !== "photos") return toScreenPicture(layout, version);
     // The display has no picture of photos that are not there. Behind it is the black of the panel.
     if (isWithoutPhotos) return ICONS["celestial-melody"].dark;
     return toScreenPicture(layout, `${version}-${display.photo?.id ?? ""}`);
   };
 
-  const trouble = describeTrouble(status);
+  const trouble = describeTrouble(status, settings);
   const isCardToMend = findTrouble(status) === "read-only";
   const layoutOnShow = asked?.layout ?? findLayout(display);
 
   return (
     <div className={styles.home}>
-      <HomeSentence parts={describeHome({ display, now: time.now, settings, isOn, albumNames, spotify })} />
+      <HomeSentence parts={describeHome({ display, now: time.now, settings, isOn, albumNames, emptyAlbumNames, spotify, weather })} />
       {trouble && (
         <Note isSmall isWarning>
           {trouble}
@@ -161,7 +171,7 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
 
       <div className={styles.panel} data-line>
         <LivePicture
-          description={PICTURE_WORDS[isOn ? display.showing : "off"]}
+          description={PICTURE_WORDS[isOn ? display.between || display.showing : "off"]}
           brightness={brightness}
           isOn={isOn}
         />
@@ -173,6 +183,7 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
           settings={settings}
           isOn={isOn}
           hasPhotos={!isWithoutPhotos}
+          hasEmptyAlbums={(emptyAlbumNames ?? []).length > 0}
           steerSlideshow={(action) =>
             void steerSlideshow(action).catch((error: unknown) => notifyError(toApiError(error)))
           }

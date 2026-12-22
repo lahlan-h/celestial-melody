@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 
+import { useSettingsPoll } from "./api/settings";
 import { StatusProvider, useStatus } from "./api/status";
 import Dial from "./components/Dial";
 import Frame from "./components/Frame";
@@ -37,6 +38,7 @@ const Shell = ({ onVersion }: ShellProps) => {
   return (
     <StatusProvider>
       <RestartWatch onVersion={onVersion} />
+      <SettingsWatch />
       <Frame isCovered={isCovered} navigation={<Navigation />}>
         <PageStage route={route}>
           {({ page, detail, mode, query }) => {
@@ -53,6 +55,12 @@ const Shell = ({ onVersion }: ShellProps) => {
 const Navigation = () => {
   const updater = useStatus().data?.updater.status;
   return <Dial hasUpdate={updater?.phase === "idle" && updater.available !== null} />;
+};
+
+/** Asks for the settings on its own, so that the page is not drawn again with every answer. */
+const SettingsWatch = () => {
+  useSettingsPoll();
+  return null;
 };
 
 /** Tells the gates that the display is about to restart, whichever page is open and whoever started it. */

@@ -112,6 +112,7 @@ afterEach(async () => {
   root = null;
   document.body.replaceChildren();
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState(null, "", "#/");
   vi.unstubAllGlobals();
   vi.useRealTimers();

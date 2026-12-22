@@ -10,6 +10,10 @@
 
 .shade[data-open="true"] {
   opacity: 1;
+}
+
+/* Until the sheet has slid away: a tap meant for it is not one on the page behind */
+.shade[data-present="true"] {
   pointer-events: auto;
 }
 

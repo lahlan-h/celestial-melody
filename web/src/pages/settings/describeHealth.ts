@@ -14,7 +14,7 @@ const TROUBLES: Record<Trouble, Health> = {
   },
   "read-only": {
     sentence: "The display can't use its memory card.",
-    advice: "It forgets what you change, at the latest when it is unplugged.",
+    advice: "So it can't keep what you change.",
   },
   "weak-power": {
     sentence: "The display's power supply is too weak.",
@@ -37,6 +37,12 @@ export const describeHealth = (status: Status, weather: Pick<Weather, "stale"> |
     return {
       sentence: "Everything works, but the clock isn't set yet.",
       advice: "The display sets it from the internet. Until then it shows dashes for the time.",
+    };
+  }
+  if (status.thermal.stage === "dimming") {
+    return {
+      sentence: "Everything works, but the display is warm.",
+      advice: `It stays at ${status.thermal.brightness_cap_percent}% brightness or less until it has cooled down.`,
     };
   }
   if (weather?.stale) return { sentence: "Everything works, but the weather is old." };

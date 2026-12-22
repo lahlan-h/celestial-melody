@@ -2,24 +2,38 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 import { get, toApiError, type ApiError } from "./client";
 
+type Content = Pick<Entry, "data" | "error">;
+
 interface Entry {
   data: unknown;
   error: ApiError | null;
-  /** Counts what was put here, so that an answer asked for before a change does not undo it. */
+  /** Counts the changes made here, so that an answer asked for before a change does not undo it. */
   revision: number;
+  /** The request whose answer is here, so that an answer asked for earlier does not replace it. */
+  answered: number;
 }
 
-const NOTHING: Entry = { data: undefined, error: null, revision: 0 };
+const NOTHING: Entry = { data: undefined, error: null, revision: 0, answered: 0 };
 
 // What each address last answered. A page that is opened again shows it at once and refreshes behind it.
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 
+// Several pages and a poll ask for the same address, so the requests are numbered across all of them
+let lastRequest = 0;
+
 const readEntry = (path: string) => entries.get(path) ?? NOTHING;
 
-const writeEntry = (path: string, change: Partial<Omit<Entry, "revision">>) => {
+const writeEntry = (path: string, change: Partial<Content>) => {
   const entry = readEntry(path);
   entries.set(path, { ...entry, ...change, revision: entry.revision + 1 });
+  listeners.forEach((listener) => listener());
+};
+
+const writeAnswer = (path: string, request: number, answer: Partial<Content>) => {
+  const entry = readEntry(path);
+  if (request < entry.answered) return;
+  entries.set(path, { ...entry, ...answer, answered: request });
   listeners.forEach((listener) => listener());
 };
 
@@ -40,7 +54,7 @@ export const clearResources = () => {
 export interface Resource<T> {
   /** Undefined until the first answer. */
   data: T | undefined;
-  /** Why the last request failed. With data as well, the data is stale: show both. */
+  /** Why the last request failed. With data as well, the data is stale: show both. What is gone has no data. */
   error: ApiError | null;
   isRefreshing: boolean;
   refresh: () => Promise<void>;
@@ -66,13 +80,16 @@ export const useResource = <T>(path: string | null, { pollMs }: ResourceOptions 
     const controller = new AbortController();
     underWay.current = controller;
     const { revision } = readEntry(key);
+    const request = ++lastRequest;
     setIsRefreshing(true);
     try {
       const data = await get<T>(key, { signal: controller.signal });
-      if (readEntry(key).revision === revision) writeEntry(key, { data, error: null });
+      if (readEntry(key).revision === revision) writeAnswer(key, request, { data, error: null });
     } catch (error) {
       if (controller.signal.aborted) return;
-      writeEntry(key, { error: toApiError(error) });
+      const problem = toApiError(error);
+      // What the display says is gone is not to be shown any longer
+      writeAnswer(key, request, problem.status === 404 ? { data: undefined, error: problem } : { error: problem });
     } finally {
       if (underWay.current === controller) setIsRefreshing(false);
     }

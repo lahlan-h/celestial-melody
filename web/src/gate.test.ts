@@ -26,6 +26,7 @@ test.each<[string, GateEvent[], string]>([
   ["joining worked", [session({ setup: "needed" }), SENT, session({ setup: "joining" }), session()], "app"],
   ["it was reset", [session(), { type: "device-reset" }, UNREACHABLE], "reset"],
   ["it was reset and has not begun with it", [session(), { type: "device-reset" }, session()], "reset"],
+  ["it answers as before after a reset and a silence", [session(), { type: "device-reset" }, UNREACHABLE, session()], "app"],
   ["it starts setup after a reset", [session(), { type: "device-reset" }, session({ setup: "needed" })], "setup"],
 ])("when %s", (_, events, view) => {
   expect(chooseView(after(...events))).toBe(view);

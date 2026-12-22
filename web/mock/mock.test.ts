@@ -59,14 +59,11 @@ test("there is no picture of photos that are not there", () => {
   expect(() => ask("GET", "/api/art/screens/photos")).toThrow("There are no photos to show.");
 });
 
-test("a card that cannot be written to keeps no change, but the display is switched on all the same", () => {
+test("a card that cannot be written to keeps no change, but the panel follows all the same", () => {
   open({ isReadOnly: true });
-  expect(() => ask("PATCH", "/api/settings", { brightness: 20 })).toThrow("couldn't save this to its storage");
-  expect(ask<Settings>("GET", "/api/settings").brightness).toBe(60);
-
-  world.settings.settings.power = "off";
-  expect(() => ask("PATCH", "/api/settings", { power: "on" })).toThrow("couldn't save this to its storage");
-  expect(ask<Settings>("GET", "/api/settings").power).toBe("on");
+  const patch = { brightness: 20, power: "off", music: { takes_over: false } };
+  expect(() => ask("PATCH", "/api/settings", patch)).toThrow("couldn't save this to its storage");
+  expect(ask<Settings>("GET", "/api/settings")).toMatchObject({ brightness: 20, power: "off", music: { takes_over: true } });
 });
 
 test("it notes when it was switched off, until it is on again", () => {

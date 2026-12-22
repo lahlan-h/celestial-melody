@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { DisplayStatus, Place, Settings, Spotify } from "../../api/types";
+import type { DisplayStatus, Place, Settings, Spotify, Weather } from "../../api/types";
 import { describeHome, findLayout, type HomeFacts } from "./sentence";
 
 const DISPLAY: DisplayStatus = {
@@ -12,6 +12,7 @@ const DISPLAY: DisplayStatus = {
   layout: "planets",
   paused: false,
   photo: null,
+  between: "",
   piece: "",
   brightness: 60,
   scene: "",
@@ -20,6 +21,8 @@ const DISPLAY: DisplayStatus = {
 const HOBART = { name: "Hobart" } as Place;
 const SPOTIFY: Spotify = { configured: true, linked: true, account: "Stargazer", error: "", playing: null };
 const TRACK = { title: "Slow Orbit", artist: "Paper Moons", album: "Tides", is_playing: true };
+
+const fetchedAt = (at: string) => ({ current: {}, fetched_at: at }) as unknown as Weather;
 
 type Changes = Partial<Omit<HomeFacts, "display" | "settings">> & {
   display?: Partial<DisplayStatus>;
@@ -42,7 +45,9 @@ const say = ({ display, place = HOBART, isTwentyFourHour = false, entries = [], 
     settings,
     isOn: true,
     albumNames: ["Summer"],
+    emptyAlbumNames: [],
     spotify: undefined,
+    weather: undefined,
     ...facts,
   });
   return parts
@@ -66,17 +71,45 @@ test.each<[Changes, string]>([
   [{ display: PHOTOS_AT_SEVEN, isTwentyFourHour: true }, "Showing the [planets](planets) until [07:00](schedule)."],
   [{ display: { showing: "weather" } }, "Showing the weather in [Hobart](place)."],
   [{ display: { showing: "weather" }, place: null }, "Choose a [place](place) to see its weather here."],
+  [{ display: { showing: "weather" }, weather: fetchedAt("2026-12-22T12:00:00+11:00") }, "Showing the weather in [Hobart](place)."],
+  // Twelve hours is as long as the display shows a forecast
+  [
+    { display: { showing: "weather" }, weather: fetchedAt("2026-12-22T11:00:00+11:00") },
+    "There is no weather for [Hobart](place) right now.",
+  ],
+  [
+    { display: { showing: "weather" }, weather: { current: null, fetched_at: null } as Weather },
+    "There is no weather for [Hobart](place) right now.",
+  ],
   [{ display: PHOTOS }, "Showing [photos](photo-settings) from [Summer](albums)."],
   [
     { display: { ...PHOTOS, ...OFF_AT_NIGHT }, albumNames: ["Summer", "Garden"] },
     "Showing [photos](photo-settings) from [2 albums](albums). Off at [10:30 pm tomorrow](schedule).",
   ],
   [{ display: PHOTOS, albumNames: undefined }, "Showing [photos](photo-settings)."],
+  [
+    { display: { ...PHOTOS, between: "planets", ...PHOTOS_AT_SEVEN } },
+    "Showing the [planets](planets) between [photos](photo-settings) until [7 am](schedule).",
+  ],
+  [{ display: { ...PHOTOS, between: "weather" } }, "Showing the [weather](place) between [photos](photo-settings)."],
+  // The version before this one, met while the display goes back to it
+  [
+    { display: { ...PHOTOS, between: undefined as unknown as "" } },
+    "Showing [photos](photo-settings) from [Summer](albums).",
+  ],
   [{ display: { ...PHOTOS, paused: true } }, "Paused on a photo from [Garden](albums)."],
   [{ display: { ...PHOTOS, paused: true, photo: null } }, "Paused on a [photo](albums)."],
   [
     { display: { because: "no-photos" }, albumNames: [] },
     "Showing the [planets](planets), because no [photos](albums) are chosen.",
+  ],
+  [
+    { display: { because: "no-photos" }, albumNames: [], emptyAlbumNames: ["Summer"] },
+    "Showing the [planets](planets), because [Summer](albums) is empty.",
+  ],
+  [
+    { display: { because: "no-photos" }, albumNames: [], emptyAlbumNames: ["Summer", "Garden"] },
+    "Showing the [planets](planets), because the [albums](albums) you chose are empty.",
   ],
 
   // Music

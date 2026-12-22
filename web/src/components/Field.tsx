@@ -12,6 +12,8 @@ export interface FieldProps {
   /** The last date that can be picked, "YYYY-MM-DD". */
   latest?: string;
   disabled?: boolean;
+  /** It is a name that somebody else gave, so the keyboard must not begin it with a capital. */
+  isExact?: boolean;
   /** Puts the cursor here when it is first shown. Only where there is nothing else to do. */
   autoFocus?: boolean;
 }
@@ -29,6 +31,7 @@ const Field = ({
   maxLength,
   latest,
   disabled,
+  isExact = false,
   autoFocus,
 }: FieldProps) => {
   const isPin = type === "pin";
@@ -46,7 +49,7 @@ const Field = ({
         placeholder={placeholder}
         onChange={(event) => setValue(isPin ? event.target.value.replace(/\D/g, "") : event.target.value)}
         onBlur={onLeave}
-        autoCapitalize={type === "text" ? "sentences" : "none"}
+        autoCapitalize={type === "text" && !isExact ? "sentences" : "none"}
         // A password manager must not offer the home Wi-Fi's password as the PIN, or keep either
         autoComplete={type === "password" || isPin ? "new-password" : "off"}
         autoCorrect="off"

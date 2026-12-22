@@ -68,8 +68,13 @@ const AlbumPage = ({ albumId, isRearranging }: AlbumPageProps) => {
     );
   }
 
+  const showOnDisplay = async (summary: Album, isOn: boolean) => {
+    // It may be refused because the album has been deleted, and the page then says so
+    if (!(await setInRotation(summary, isOn))) void album.refresh();
+  };
+
   const addPhotos = (files: readonly File[]) => {
-    addTo(albumId, files);
+    void addTo(albumId, files);
     openSheet("adding", { albumId });
   };
 
@@ -123,7 +128,7 @@ const AlbumPage = ({ albumId, isRearranging }: AlbumPageProps) => {
                     <SwitchRow
                       name="Show on the display"
                       isOn={summary.in_rotation}
-                      setIsOn={(isOn) => void setInRotation(summary, isOn)}
+                      setIsOn={(isOn) => void showOnDisplay(summary, isOn)}
                       disabled={trouble === "read-only"}
                     />
                   </div>

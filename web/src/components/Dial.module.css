@@ -67,3 +67,14 @@
     font-size: var(--text-tiny);
   }
 }
+
+@media (max-width: 250px) {
+  .dial {
+    padding: 0 2px;
+  }
+
+  .station {
+    min-width: 0;
+    font-size: 11px;
+  }
+}

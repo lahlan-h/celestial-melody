@@ -51,7 +51,7 @@ const Setup = ({ hasJoinFailed, onSent }: SetupProps) => {
         <Note>It needs your home Wi‑Fi to reach the internet, and a PIN that keeps the settings yours.</Note>
       )}
       <form className={styles.actions} onSubmit={submit}>
-        <Field type="text" label="Home Wi‑Fi name" value={ssid} setValue={setSsid} />
+        <Field type="text" label="Home Wi‑Fi name" value={ssid} setValue={setSsid} isExact />
         <Field type="password" label="Home Wi‑Fi password" value={password} setValue={setPassword} />
         <Field type="pin" label="Choose a PIN, four digits" value={pin} setValue={setPin} />
         <Problem text={failure} />

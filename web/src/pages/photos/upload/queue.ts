@@ -26,7 +26,7 @@ export interface UploadResult {
 export interface UploadSteps {
   prepare: (file: File) => Promise<Blob>;
   send: (albumId: string, photo: Blob, signal: AbortSignal) => Promise<Photo>;
-  readPhotos: (albumId: string, signal: AbortSignal) => Promise<Photo[]>;
+  readPhotos: (albumId: string, signal?: AbortSignal) => Promise<Photo[]>;
   /** Resolves when it is worth asking a display again that has not answered `attempts` times. */
   waitToRetry: (attempts: number, signal: AbortSignal) => Promise<void>;
   onAdded: (albumId: string, photo: Photo) => void;
@@ -43,6 +43,7 @@ const MOST_LOST_SENDS = 3;
 
 const TOO_SLOW = 408;
 const BUSY = 503;
+const GONE = 404;
 
 /** Whether a photo went out and nobody knows what became of it. */
 const isLost = (error: unknown) => error instanceof ApiError && (error.isUnreachable || error.status === TOO_SLOW);
@@ -52,6 +53,25 @@ const canGoOnLater = (error: unknown) =>
 
 const toKey = (albumId: string, { name, size, lastModified }: File) =>
   [albumId, size, lastModified, name].join("/");
+
+const ADDED_FILES = "added-photos";
+
+// A phone short of memory loads the page again behind the owner's back, so they outlast the page
+const readAddedFiles = (): Map<string, string> => {
+  try {
+    return new Map(JSON.parse(sessionStorage.getItem(ADDED_FILES) ?? "[]") as [string, string][]);
+  } catch {
+    return new Map();
+  }
+};
+
+const keepAddedFiles = (addedFiles: ReadonlyMap<string, string>) => {
+  try {
+    sessionStorage.setItem(ADDED_FILES, JSON.stringify([...addedFiles]));
+  } catch {
+    // Without a store they are known until the page is loaded again
+  }
+};
 
 /**
  * Sends photos to the display one at a time, in the order they were chosen. It belongs to no page, so that the
@@ -66,8 +86,8 @@ export const createUploadQueue = (steps: UploadSteps) => {
   let isRunning = false;
   let underWay: { albumId: string; controller: AbortController } | null = null;
   let result: UploadResult = { added: 0, failed: 0 };
-  /** The photos added since the page was loaded, by the file they came from. */
-  const addedFiles = new Map<string, string>();
+  /** The photos added from this phone, by the file they came from. */
+  const addedFiles = readAddedFiles();
   /** The photos known to be in each album of this run. */
   let knownPhotos = new Map<string, Set<string>>();
   const listeners = new Set<() => void>();
@@ -136,6 +156,7 @@ export const createUploadQueue = (steps: UploadSteps) => {
       const photo = await deliver(upload, jpeg, controller.signal);
       knownPhotos.get(upload.albumId)!.add(photo.id);
       addedFiles.set(toKey(upload.albumId, upload.file), photo.id);
+      keepAddedFiles(addedFiles);
       result.added++;
       steps.onAdded(upload.albumId, photo);
       update(upload.id, { state: "added" });
@@ -163,6 +184,23 @@ export const createUploadQueue = (steps: UploadSteps) => {
     steps.onFinished(result);
   };
 
+  /** Forgets those of the files whose photo has been removed from the album since, on whichever phone. */
+  const forgetRemoved = async (albumId: string, files: readonly File[]) => {
+    const remembered = files.map((file) => toKey(albumId, file)).filter((key) => addedFiles.has(key));
+    if (remembered.length === 0) return;
+    try {
+      const present = new Set((await steps.readPhotos(albumId)).map(({ id }) => id));
+      for (const key of remembered) if (!present.has(addedFiles.get(key)!)) addedFiles.delete(key);
+      keepAddedFiles(addedFiles);
+    } catch (error) {
+      // Without an answer nobody can tell, and what was added last is most likely still there
+      if (!(error instanceof ApiError && error.status === GONE)) return;
+      // The album went with its photos. Adding them again fails with the display's own word for it
+      for (const key of remembered) addedFiles.delete(key);
+      keepAddedFiles(addedFiles);
+    }
+  };
+
   return {
     read: () => uploads,
 
@@ -174,8 +212,9 @@ export const createUploadQueue = (steps: UploadSteps) => {
       return () => listeners.delete(listener);
     },
 
-    /** Puts photos at the end of the queue. Returns how many were left out because the album has them. */
-    add: (albumId: string, files: readonly File[]): number => {
+    /** Puts photos at the end of the queue. Resolves to how many were left out because the album has them. */
+    add: async (albumId: string, files: readonly File[]): Promise<number> => {
+      await forgetRemoved(albumId, files);
       const taken = new Set([
         ...addedFiles.keys(),
         ...uploads.filter(isUnfinished).map((upload) => toKey(upload.albumId, upload.file)),
@@ -220,11 +259,6 @@ export const createUploadQueue = (steps: UploadSteps) => {
     cancel: (albumId: string) => {
       setUploads(uploads.filter((upload) => upload.albumId !== albumId || upload.state === "added"));
       if (underWay?.albumId === albumId) underWay.controller.abort();
-    },
-
-    /** Lets the file of a photo that was removed from its album be added again. */
-    forget: (photoId: string) => {
-      for (const [key, id] of addedFiles) if (id === photoId) addedFiles.delete(key);
     },
   };
 };

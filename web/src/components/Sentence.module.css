@@ -37,9 +37,11 @@
   opacity: 0.6;
 }
 
-/* The last word, the full stop and the mark never come apart */
+/* The last word, the full stop and the mark only come apart where the word alone is longer than the line */
 .end {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .stop {

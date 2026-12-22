@@ -46,10 +46,11 @@
   color: var(--white);
 }
 
+/* A notch at the edge, clear of the names on the band */
 .now {
   position: absolute;
   top: 0;
-  bottom: 0;
+  height: 9px;
   width: 3px;
   margin-left: -1.5px;
   background: var(--white);

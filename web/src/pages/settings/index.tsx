@@ -51,6 +51,7 @@ const Health = ({ status }: { status: Status }) => {
         {sentence}
         {news === "ready" && <> An {update} is ready.</>}
         {news === "installing" && <> An {update} is being installed.</>}
+        {news === "reverting" && <> It is going back to the version before.</>}
         {news === "failed" && <> But the last {update} didn't install.</>}
       </Sentence>
       {advice && (

@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import { ApiError } from "../../../api/client";
 import type { Photo } from "../../../api/types";
@@ -8,6 +8,8 @@ import { createUploadQueue, type UploadResult, type UploadSteps } from "./queue"
 const file = (name: string) => new File([name], name, { type: "image/jpeg", lastModified: 1 });
 const files = (...names: string[]) => names.map(file);
 const OUT_OF_REACH = () => new ApiError("No answer.", 0);
+
+beforeEach(() => sessionStorage.clear());
 
 /** A display that keeps albums, a phone that prepares, and a queue between them. */
 const setUp = (overrides: Partial<UploadSteps> = {}) => {
@@ -43,9 +45,9 @@ test("photos are sent one at a time, in the order they were chosen", async () =>
       return store(albumId, photo);
     },
   });
-  queue.add("a", files("1", "2"));
-  queue.add("b", files("3"));
-  queue.add("a", files("4"));
+  await queue.add("a", files("1", "2"));
+  await queue.add("b", files("3"));
+  await queue.add("a", files("4"));
   await finish();
   expect(albums).toEqual({ a: ["old", "1", "2", "4"], b: ["3"] });
   expect(most).toBe(1);
@@ -60,7 +62,7 @@ test("a photo that cannot be prepared keeps its reason and the others go on", as
       return chosen;
     },
   });
-  queue.add("a", files("1", "2", "3"));
+  await queue.add("a", files("1", "2", "3"));
   await finish();
   expect(albums.a).toEqual(["old", "1", "3"]);
   expect(results).toEqual([{ added: 2, failed: 1 }]);
@@ -77,8 +79,8 @@ test("a full card stops every photo at the first refusal, and a retry sends them
       return store(albumId, photo);
     },
   });
-  queue.add("a", files("1", "2"));
-  queue.add("b", files("3"));
+  await queue.add("a", files("1", "2"));
+  await queue.add("b", files("3"));
   await finish();
   expect(sent).toBe(1);
   expect(queue.read().map(({ state, reason }) => [state, reason])).toEqual(Array(3).fill(["failed", "Card full."]));
@@ -98,8 +100,8 @@ test("a full album stops its own photos and not another album's", async () => {
       return store(albumId, photo);
     },
   });
-  queue.add("a", files("1", "2"));
-  queue.add("b", files("3"));
+  await queue.add("a", files("1", "2"));
+  await queue.add("b", files("3"));
   await finish();
   expect(albums.b).toEqual(["3"]);
   expect(results).toEqual([{ added: 1, failed: 2 }]);
@@ -126,7 +128,7 @@ test.each([
     },
   });
   queue.subscribe(() => states.push(queue.read()[0]?.state ?? "gone"));
-  queue.add("a", files("1"));
+  await queue.add("a", files("1"));
   await finish();
   expect(albums.a).toEqual(["old", "1"]);
   expect(waits).toEqual([1, 2, 3, 4, 5]);
@@ -142,7 +144,7 @@ test("a display that is busy with other photos holds the queue up for as long as
       return store(albumId, photo);
     },
   });
-  queue.add("a", files("1"));
+  await queue.add("a", files("1"));
   await finish();
   expect(albums.a).toEqual(["old", "1"]);
   expect(results).toEqual([{ added: 1, failed: 0 }]);
@@ -160,7 +162,7 @@ test.each([
       throw error;
     },
   });
-  queue.add("a", files("1", "2"));
+  await queue.add("a", files("1", "2"));
   await finish();
   expect(sent).toBe(3);
   expect(albums.a).toEqual(["old", "2"]);
@@ -178,7 +180,7 @@ test("a photo that arrived although its answer was lost is not sent twice", asyn
       throw OUT_OF_REACH();
     },
   });
-  queue.add("a", files("1", "2"));
+  await queue.add("a", files("1", "2"));
   await finish();
   expect(albums.a).toEqual(["old", "1", "2"]);
   expect(results).toEqual([{ added: 2, failed: 0 }]);
@@ -194,7 +196,7 @@ test("when another phone is adding too, a lost answer means sending again rather
       throw OUT_OF_REACH();
     },
   });
-  queue.add("a", files("1"));
+  await queue.add("a", files("1"));
   await finish();
   expect(albums.a).toEqual(["old", "theirs", "theirs too", "1"]);
 });
@@ -206,8 +208,8 @@ test("cancelling an album stops the photo under way and drops the rest, and leav
         ? store(albumId, photo)
         : new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
   });
-  queue.add("a", files("1", "2"));
-  queue.add("b", files("3"));
+  await queue.add("a", files("1", "2"));
+  await queue.add("b", files("3"));
   await vi.waitFor(() => expect(queue.read()[0]!.state).toBe("sending"));
   queue.cancel("a");
   await finish();
@@ -221,25 +223,65 @@ test("a queue held up by a silent display can be cancelled", async () => {
     send: async () => Promise.reject(OUT_OF_REACH()),
     waitToRetry: (_, signal) => new Promise((resolve) => signal.addEventListener("abort", () => resolve())),
   });
-  queue.add("a", files("1"));
+  await queue.add("a", files("1"));
   await vi.waitFor(() => expect(queue.read()[0]!.state).toBe("held"));
   queue.cancel("a");
   await finish();
   expect(results).toEqual([{ added: 0, failed: 0 }]);
 });
 
-test("a photo the album has already is left out, until it is removed from the album", async () => {
+test("a photo the album has already is left out, until it is removed from the album on any phone", async () => {
   const { queue, albums, finish } = setUp();
-  expect(queue.add("a", files("1", "1"))).toBe(1);
+  expect(await queue.add("a", files("1", "1"))).toBe(1);
   await finish();
-  expect(queue.add("a", files("1"))).toBe(1);
-  expect(queue.add("b", files("1"))).toBe(0);
+  expect(await queue.add("a", files("1"))).toBe(1);
+  expect(await queue.add("b", files("1"))).toBe(0);
   await finish(2);
 
-  queue.forget("1");
-  expect(queue.add("a", files("1"))).toBe(0);
+  albums.a = ["old"];
+  expect(await queue.add("a", files("1"))).toBe(0);
   await finish(3);
-  expect(albums).toEqual({ a: ["old", "1", "1"], b: ["1"] });
+  expect(albums).toEqual({ a: ["old", "1"], b: ["1"] });
+});
+
+test("a photo that was added is still known when the page has been loaded again", async () => {
+  const before = setUp();
+  await before.queue.add("a", files("1"));
+  await before.finish();
+  const after = setUp();
+  after.albums.a = ["old", "1"];
+  expect(await after.queue.add("a", files("1"))).toBe(1);
+});
+
+test("while the display does not answer, what was added is taken to be there", async () => {
+  let isSilent = false;
+  const { queue, finish } = setUp({
+    readPhotos: async () => {
+      if (isSilent) throw OUT_OF_REACH();
+      return [];
+    },
+  });
+  await queue.add("a", files("1"));
+  await finish();
+  isSilent = true;
+  expect(await queue.add("a", files("1"))).toBe(1);
+});
+
+test("photos chosen again for an album that is gone fail with the display's word for it", async () => {
+  let isGone = false;
+  const { queue, results, finish } = setUp({
+    readPhotos: async () => {
+      if (isGone) throw new ApiError("There is no such album.", 404);
+      return [];
+    },
+  });
+  await queue.add("a", files("1"));
+  await finish();
+  isGone = true;
+  expect(await queue.add("a", files("1"))).toBe(0);
+  await finish(2);
+  expect(results[1]).toEqual({ added: 0, failed: 1 });
+  expect(queue.read()).toMatchObject([{ state: "failed", reason: "There is no such album." }]);
 });
 
 test("choosing a failed photo again replaces the failure", async () => {
@@ -250,20 +292,20 @@ test("choosing a failed photo again replaces the failure", async () => {
       return chosen;
     },
   });
-  queue.add("a", files("1"));
+  await queue.add("a", files("1"));
   await finish();
   isBroken = false;
-  expect(queue.add("a", files("1"))).toBe(0);
+  expect(await queue.add("a", files("1"))).toBe(0);
   await finish(2);
   expect(queue.read()).toEqual([]);
 });
 
 test("the photos that arrived can still be read until the next ones go", async () => {
   const { queue, finish } = setUp();
-  queue.add("a", files("1", "2"));
+  await queue.add("a", files("1", "2"));
   await finish();
   expect(queue.readLastAdded().map(({ file: { name }, jpeg }) => [name, jpeg !== null])).toEqual([["1", true], ["2", true]]);
-  queue.add("a", files("3"));
+  await queue.add("a", files("3"));
   expect(queue.readLastAdded()).toEqual([]);
   await finish(2);
 });

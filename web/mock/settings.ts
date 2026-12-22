@@ -1,4 +1,4 @@
-import type { DevSwitches, Piece, ScheduleEntry, Settings, Spotify, UpdaterStatus, UpdatePhase } from "../src/api/types.ts";
+import type { DevSwitches, Piece, ScheduleEntry, Settings, SpecialDaysReport, Spotify, UpdaterStatus, UpdatePhase } from "../src/api/types.ts";
 import { image, json, Refusal, type Route } from "./http.ts";
 import { paintCover, toPNG } from "./picture.ts";
 import type { Scenario } from "./scenarios.ts";
@@ -96,15 +96,16 @@ export const createSettings = (scenario: Scenario): SettingsWorld => ({
 
 // How far an install is after so many seconds. While it switches the display does not answer at all.
 const INSTALL: readonly { until: number; phase: UpdatePhase }[] = [
-  { until: 8, phase: "downloading" },
-  { until: 10, phase: "verifying" },
-  { until: 13, phase: "testing" },
-  { until: 15, phase: "switching" },
-  { until: 21, phase: "switching" },
-  { until: 27, phase: "confirming" },
+  { until: 2, phase: "preparing" },
+  { until: 10, phase: "downloading" },
+  { until: 12, phase: "verifying" },
+  { until: 15, phase: "testing" },
+  { until: 17, phase: "switching" },
+  { until: 23, phase: "switching" },
+  { until: 29, phase: "confirming" },
 ];
-const SILENT_FROM = 15;
-const SILENT_UNTIL = 21;
+const SILENT_FROM = 17;
+const SILENT_UNTIL = 23;
 
 const REVERT_MS = 9_000;
 // Long enough after the request for its answer and one more status
@@ -124,7 +125,7 @@ export const isRestarting = (world: World): boolean => {
 const readPhase = (world: World): UpdatePhase => {
   const { update } = world.settings;
   if (update.revertedAt !== 0) {
-    if (Date.now() < update.revertedAt) return "switching";
+    if (Date.now() < update.revertedAt) return "reverting";
     const from = update.version;
     update.version = from === VERSION ? PREVIOUS_VERSION : VERSION;
     update.revertedAt = 0;
@@ -234,8 +235,10 @@ export const patchSettings = (world: World, patch: Record<string, unknown>): Set
   const wrongField = findWrongField(patched as unknown as Settings);
   if (wrongField !== null) throw new Refusal(400, wrongField);
   if (world.scenario.isReadOnly) {
-    // It can be switched on all the same
-    if (patch.power === "on") world.settings.settings.power = "on";
+    // What shows on the panel follows all the same
+    for (const name of ["power", "brightness", "layout", "test_pattern"]) {
+      if (name in patch) Object.assign(world.settings.settings, { [name]: patch[name] });
+    }
     throw new Refusal(507, "The display couldn't save this to its storage.");
   }
   world.settings.settings = patched as unknown as Settings;
@@ -267,9 +270,22 @@ const patchDev = (world: World, patch: Record<string, unknown>): DevSwitches => 
   return settings.dev;
 };
 
+const specialDaysReport = ({ settings: { settings } }: World): SpecialDaysReport => {
+  const { anniversary, valentines } = settings.special_days;
+  const reason = settings.weather.place === null && "Choose a place for the weather first: this piece shows the sky above it.";
+  return {
+    refusals: {
+      ...(reason && anniversary !== null && { anniversary: reason }),
+      ...(reason && valentines && { valentines: reason }),
+    },
+  };
+};
+
 export const settingsRoutes: Route[] = [
   json("GET", "/api/settings", ({ world }) => world.settings.settings),
   json("PATCH", "/api/settings", ({ world, body }) => patchSettings(world, body)),
+
+  json("GET", "/api/special-days", ({ world }) => specialDaysReport(world)),
 
   json("GET", "/api/spotify", ({ world }) => spotifyStatus(world)),
   // The real one goes to Spotify; here the login succeeds at once

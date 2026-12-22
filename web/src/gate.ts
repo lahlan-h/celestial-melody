@@ -46,7 +46,9 @@ export const reduceGate = (state: GateState, event: GateEvent): GateState => {
 const followSetup = (state: GateState, setup: Session["setup"]): Partial<GateState> => {
   switch (setup) {
     case "done":
-      return { details: "none", hasJoinFailed: false };
+      // Before it begins with a reset the display answers as it did. Once it has been silent, "done" means that it is
+      // set up again, or never got to the reset.
+      return { details: "none", hasJoinFailed: false, isReset: state.isReset && state.isReachable };
     case "joining":
       return { details: "tried", isReset: false };
     case "needed":

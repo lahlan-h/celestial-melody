@@ -6,8 +6,8 @@ import { useResource, type Resource } from "./useResource";
 
 const STATUS_PATH = "/api/status";
 const STATUS_POLL_MS = 5_000;
-// A piece for a special day is over in seconds, and the page should not go on speaking of it
-const PIECE_POLL_MS = 1_000;
+// A piece for a special day or a QR code is over in seconds, and the page should not go on speaking of it
+const BRIEF_POLL_MS = 1_000;
 // The panel follows a change with its next frame, and the status says so after that
 const PANEL_FOLLOWS_MS = 400;
 
@@ -15,10 +15,11 @@ const StatusContext = createContext<Resource<Status> | null>(null);
 
 /** Asks for the display's status every few seconds, once for the whole dashboard. */
 export const StatusProvider = ({ children }: { children: ReactNode }) => {
-  const [isPiecePlaying, setIsPiecePlaying] = useState(false);
-  const status = useResource<Status>(STATUS_PATH, { pollMs: isPiecePlaying ? PIECE_POLL_MS : STATUS_POLL_MS });
-  const isPlayingNow = status.data?.display?.showing === "special";
-  if (isPlayingNow !== isPiecePlaying) setIsPiecePlaying(isPlayingNow);
+  const [isBrief, setIsBrief] = useState(false);
+  const status = useResource<Status>(STATUS_PATH, { pollMs: isBrief ? BRIEF_POLL_MS : STATUS_POLL_MS });
+  const showing = status.data?.display?.showing;
+  const isBriefNow = showing === "special" || showing === "setup";
+  if (isBriefNow !== isBrief) setIsBrief(isBriefNow);
   return <StatusContext.Provider value={status}>{children}</StatusContext.Provider>;
 };
 

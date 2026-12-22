@@ -1,3 +1,4 @@
+import { act } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { fakeDisplay, fakePhoneTheme, render, settle, submit, type } from "./test/setup";
@@ -102,6 +103,65 @@ test("too many wrong PINs lock the page for as long as the display says", async 
   expect(button.disabled).toBe(true);
 });
 
+test("a phone that slept through the wait can try again at once", async () => {
+  vi.useFakeTimers();
+  fakeDisplay(({ path }) =>
+    path === "/api/session"
+      ? { body: { ...SESSION, locked: true } }
+      : { status: 429, body: { error: "Too many wrong PINs.", retry_after_seconds: 3_541 } },
+  );
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  fakePhoneTheme(false);
+  await render(
+    <ThemeProvider>
+      <App />
+    </ThemeProvider>,
+  );
+  await pass(0);
+  await type("PIN", "0000");
+  await submit();
+  await pass(0);
+  const button = () => document.querySelector('button[type="submit"]')!.textContent;
+  expect(button()).toBe("Try again in 60 min");
+  // Asleep, the phone runs no timers while its clock goes on
+  vi.setSystemTime(Date.now() + 3_600_000);
+  await pass(1_000);
+  expect(button()).toBe("Unlock");
+});
+
+test("the PIN page notices that the PIN is gone, and stays as it is while the display is silent", async () => {
+  vi.useFakeTimers();
+  let answer: Parameters<typeof fakeDisplay>[0] = () => ({ body: { ...SESSION, locked: true } });
+  fakeDisplay((request) => answer(request));
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  fakePhoneTheme(false);
+  await render(
+    <ThemeProvider>
+      <App />
+    </ThemeProvider>,
+  );
+  await pass(0);
+  await type("PIN", "12");
+  answer = () => "unreachable";
+  await pass(10_000);
+  expect(document.querySelector("input")!.value).toBe("12");
+
+  answer = () => ({ body: { ...SESSION, pin_set: false } });
+  await pass(3_000);
+  expect(isShown("The pages")).toBe(true);
+});
+
+test("a phone that falls off the setup Wi-Fi is told which one to join", async () => {
+  let isReachable = true;
+  fakeDisplay(() => (isReachable ? { body: { ...SESSION, setup: "needed" } } : "unreachable"));
+  await renderApp();
+  await type("Home Wi‑Fi name", "attic");
+  isReachable = false;
+  await vi.waitFor(() => expect(isShown("Couldn't reach the display.")).toBe(true), { timeout: 5_000 });
+  expect(document.body.textContent).toContain("Your phone may have left the display's own Wi‑Fi. Join it again");
+  expect(document.querySelector("input")!.value).toBe("attic");
+});
+
 test("a long wait is told in minutes", async () => {
   fakeDisplay(({ path }) =>
     path === "/api/session"
@@ -126,6 +186,7 @@ test("the PIN page says what to do about a forgotten PIN", async () => {
   expect(help.querySelector("summary")!.textContent).toBe("Forgot your PIN?");
   expect(help.querySelectorAll("li")).toHaveLength(6);
   // The way in for a phone that cannot scan, and for a display that is off
+  expect(help.textContent).toContain("choose the Wi‑Fi named above it");
   expect(help.textContent).toContain("type the 16 capitals without spaces");
   expect(help.textContent).toContain("open 10.42.0.1 in your browser");
   expect(help.textContent).toContain("stays dark: unplug it and plug it back in");

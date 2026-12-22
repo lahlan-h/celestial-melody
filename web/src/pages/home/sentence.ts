@@ -1,7 +1,8 @@
-import type { DisplayStatus, Layout, Piece, Settings, Spotify } from "../../api/types";
+import type { DisplayStatus, Layout, Piece, Settings, Spotify, Weather } from "../../api/types";
 import { findScheduleEntry } from "../../display/showing";
 import { formatTime, readTime } from "../../display/format";
 import { LAYOUT_NAMES } from "../../display/options";
+import { isShownByDisplay } from "../weather/describeWeather";
 
 /** Words of the sentence that open a sheet. */
 export interface Link {
@@ -20,8 +21,12 @@ export interface HomeFacts {
   isOn: boolean;
   /** The names of the chosen albums that have photos. Undefined until they are known. */
   albumNames: readonly string[] | undefined;
+  /** The names of the chosen albums that have none, likewise. */
+  emptyAlbumNames: readonly string[] | undefined;
   /** Undefined until it is known. It is only needed while music is showing. */
   spotify: Spotify | undefined;
+  /** Undefined until it is known. It is only needed while the weather is showing. */
+  weather: Weather | undefined;
 }
 
 const PIECE_PHRASES: Record<Piece, string> = {
@@ -77,6 +82,11 @@ const describePhotos = ({ display, albumNames = [] }: HomeFacts): SentencePart[]
       : ["Paused on a ", { text: "photo", sheet: "albums" }];
   }
   const photos: Link = { text: "photos", sheet: "photo-settings" };
+  // The version before this one says nothing of it, and a page can meet that version when the display goes back
+  if (display.between) {
+    const sheet = display.between === "planets" ? "planets" : "place";
+    return ["Showing the ", { text: display.between, sheet }, " between ", photos];
+  }
   const [only] = albumNames;
   if (only === undefined) return ["Showing ", photos];
   const from = albumNames.length === 1 ? only : `${albumNames.length}\u00a0albums`;
@@ -95,9 +105,27 @@ const describeMusic = (facts: HomeFacts): SentencePart[] => {
   return [`${is_playing ? "Playing" : "Paused on"} ${shorten(title)}${by}, from `, link, ...describeEnd(facts)];
 };
 
+const describeWeather = (facts: HomeFacts): SentencePart[] => {
+  const { settings, weather, now } = facts;
+  const { place } = settings.weather;
+  if (!place) return ["Choose a ", { text: "place", sheet: "place" }, " to see its weather here."];
+  const link: Link = { text: place.name, sheet: "place" };
+  if (weather && !isShownByDisplay(weather, Date.parse(now))) return ["There is no weather for ", link, " right now."];
+  return ["Showing the weather in ", link, ...describeEnd(facts)];
+};
+
+/** Says why the planets stand in for the photos: no album is chosen, or those that are have nothing in them. */
+const describeMissingPhotos = ({ emptyAlbumNames = [] }: HomeFacts): SentencePart[] => {
+  const planets: SentencePart[] = ["Showing the ", { text: "planets", sheet: "planets" }];
+  const [only] = emptyAlbumNames;
+  if (only === undefined) return [...planets, ", because no ", { text: "photos", sheet: "albums" }, " are chosen."];
+  if (emptyAlbumNames.length === 1) return [...planets, ", because ", { text: only, sheet: "albums" }, " is empty."];
+  return [...planets, ", because the ", { text: "albums", sheet: "albums" }, " you chose are empty."];
+};
+
 /** Says what the display is doing, why where that is a surprise, and until when. */
 export const describeHome = (facts: HomeFacts): SentencePart[] => {
-  const { display, settings, isOn } = facts;
+  const { display, isOn } = facts;
   if (display.because === "heat") {
     return ["The display got too warm and switched itself off. It comes back when it has cooled."];
   }
@@ -117,16 +145,11 @@ export const describeHome = (facts: HomeFacts): SentencePart[] => {
       return describeMusic(facts);
     case "photos":
       return [...describePhotos(facts), ...describeEnd(facts)];
-    case "weather": {
-      const { place } = settings.weather;
-      if (!place) return ["Choose a ", { text: "place", sheet: "place" }, " to see its weather here."];
-      return ["Showing the weather in ", { text: place.name, sheet: "place" }, ...describeEnd(facts)];
-    }
-    case "planets": {
-      const planets: Link = { text: "planets", sheet: "planets" };
+    case "weather":
+      return describeWeather(facts);
+    case "planets":
       return display.because === "no-photos"
-        ? ["Showing the ", planets, ", because no ", { text: "photos", sheet: "albums" }, " are chosen."]
-        : ["Showing the ", planets, ...describeEnd(facts)];
-    }
+        ? describeMissingPhotos(facts)
+        : ["Showing the ", { text: "planets", sheet: "planets" }, ...describeEnd(facts)];
   }
 };

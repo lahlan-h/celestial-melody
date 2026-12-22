@@ -18,13 +18,16 @@ const EnterPin = ({ onUnlocked }: { onUnlocked: () => void }) => {
   const [pin, setPin] = useState("");
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [rejection, setRejection] = useState("");
-  // Too many wrong PINs: how much longer the display takes no more
-  const [waitSeconds, setWaitSeconds] = useState(0);
+  // Too many wrong PINs: the display takes no more until then. The clock tells, because a phone that sleeps counts no
+  // seconds.
+  const [waitsUntil, setWaitsUntil] = useState(0);
+  const [now, setNow] = useState(0);
+  const waitSeconds = Math.max(0, Math.ceil((waitsUntil - now) / 1_000));
   const isWaiting = waitSeconds > 0;
 
   useEffect(() => {
     if (!isWaiting) return;
-    const countdown = setInterval(() => setWaitSeconds((seconds) => seconds - 1), 1_000);
+    const countdown = setInterval(() => setNow(Date.now()), 1_000);
     return () => {
       clearInterval(countdown);
       setRejection("");
@@ -42,7 +45,8 @@ const EnterPin = ({ onUnlocked }: { onUnlocked: () => void }) => {
     } catch (error) {
       const { isUnreachable, message, retryAfterSeconds } = toApiError(error);
       setRejection(isUnreachable ? NO_ANSWER : message);
-      setWaitSeconds(retryAfterSeconds ?? 0);
+      setNow(Date.now());
+      setWaitsUntil(Date.now() + (retryAfterSeconds ?? 0) * 1_000);
       setPin("");
       setIsUnlocking(false);
     }
@@ -50,7 +54,7 @@ const EnterPin = ({ onUnlocked }: { onUnlocked: () => void }) => {
 
   return (
     <GateFrame icon="lock" title="Enter the PIN to use the display.">
-      <Note>It is the PIN you chose during setup.</Note>
+      <Note>It is the four digits chosen during setup, or since then in Settings.</Note>
       <form className={styles.actions} onSubmit={submit}>
         <Field type="pin" label="PIN" value={pin} setValue={setPin} disabled={isWaiting} autoFocus />
         <Problem text={rejection} />
@@ -74,7 +78,7 @@ const EnterPin = ({ onUnlocked }: { onUnlocked: () => void }) => {
           </li>
           <li>
             Scan the code to join the display&apos;s own Wi‑Fi. If your phone can&apos;t, take a photo of the password, choose
-            celestial-melody-setup in your phone&apos;s Wi‑Fi list and type the 16 capitals without spaces.
+            the Wi‑Fi named above it in your phone&apos;s Wi‑Fi list and type the 16 capitals without spaces.
           </li>
           <li>The display then shows a new code. Scan it too, or open 10.42.0.1 in your browser.</li>
           <li>

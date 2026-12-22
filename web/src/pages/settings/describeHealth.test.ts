@@ -6,7 +6,7 @@ import { describeHealth } from "./describeHealth";
 const WELL = {
   storage: { read_only: false },
   panel: { connected: true, simulated: false },
-  thermal: { panel_off: false },
+  thermal: { stage: "normal", brightness_cap_percent: 100, panel_off: false },
   device: { under_voltage: { value: false } },
   network: { online: true, internet: true },
   time: { synced: true },
@@ -26,12 +26,13 @@ test.each([
   [{ device: { under_voltage: { value: true } } }, "The display's power supply is too weak."],
   [{ network: { online: true, internet: false } }, "Everything works, but the display has no internet."],
   [{ time: { synced: false } }, "Everything works, but the clock isn't set yet."],
+  [{ thermal: { stage: "dimming", brightness_cap_percent: 50 } }, "Everything works, but the display is warm."],
 ])("%j is said, ahead of old weather", (change, sentence) => expect(describe(change, true)).toBe(sentence));
 
-// Some changes it refuses at once, others it takes and loses, so it must promise neither
-test("a card that cannot be used is said to lose what is changed", () => {
+// Some changes show and are lost at the next start, others are refused, so it must promise neither
+test("a card that cannot be used is said to keep nothing that is changed", () => {
   const { advice } = describeHealth({ ...WELL, storage: { read_only: true } } as unknown as Status, { stale: false });
-  expect(advice).toBe("It forgets what you change, at the latest when it is unplugged.");
+  expect(advice).toBe("So it can't keep what you change.");
 });
 
 test("a simulated panel and a reading that is missing are no trouble", () => {
