@@ -1,0 +1,415 @@
+// Package qr draws the QR codes that take a phone to the display's own page.
+//
+// It makes one kind of code only: version 3 (29 modules a side), error correction level Q. At two pixels a
+// module that is the largest code the panel holds, and level Q lets a phone read it although the panel's dark
+// frame is most of its quiet zone.
+package qr
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/lahlan-h/celestial-melody/internal/frame"
+)
+
+const (
+	// MaxBytes is the longest text of any kind that a code of this size and error correction holds.
+	MaxBytes = 32
+
+	size = 17 + 4*3
+
+	pixelsPerModule = 2
+	margin          = (frame.Width - size*pixelsPerModule) / 2
+
+	// Version 3-Q spreads its 34 data bytes over two blocks, each with 18 bytes of error correction
+	dataBytes       = 34
+	blocks          = 2
+	blockDataBytes  = dataBytes / blocks
+	blockCheckBytes = 18
+
+	levelQ     = 0b11
+	maskCount  = 8
+	alignment  = 22
+	timingLine = 6
+
+	// How a stretch of text is stored: a mode, then its length in a number of bits that depends on the mode
+	modeBits               = 4
+	byteMode               = 0b0100
+	byteLengthBits         = 8
+	alphanumericMode       = 0b0010
+	alphanumericLengthBits = 9
+	// The characters that take five and a half bits instead of eight, each worth its position here
+	alphanumerics = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
+)
+
+// A code lights nearly half the panel, and at full white that is where the panel's refresh is easiest to
+// see. Half as bright still scans.
+var lit = frame.Color{R: 0x80, G: 0x80, B: 0x80}
+
+// Frame draws the text as a QR code in the middle of the panel. The dark modules are the lit ones: a lit
+// background was too bright for phones to scan.
+func Frame(text string) (*frame.Frame, error) {
+	if len(text) > MaxBytes {
+		return nil, fmt.Errorf("%q is %d bytes long, and the QR code holds %d", text, len(text), MaxBytes)
+	}
+
+	code := encode(text)
+	picture := &frame.Frame{}
+	for y := range size {
+		for x := range size {
+			if code.dark[y][x] {
+				left, top := margin+x*pixelsPerModule, margin+y*pixelsPerModule
+				picture.FillRect(left, top, pixelsPerModule, pixelsPerModule, lit)
+			}
+		}
+	}
+	return picture, nil
+}
+
+// modules is a QR code in the making.
+type modules struct {
+	dark [size][size]bool
+	// function marks the modules that hold no data and are never masked: the patterns a reader finds the
+	// code by, and the format information.
+	function [size][size]bool
+}
+
+func (code *modules) setFunction(x, y int, dark bool) {
+	code.dark[y][x] = dark
+	code.function[y][x] = true
+}
+
+// encode makes the code with the mask that the standard's penalty rules prefer.
+func encode(text string) *modules {
+	var best *modules
+	lowest := 0
+	for mask := range maskCount {
+		code := encodeMasked(text, mask)
+		if penalty := code.penalty(); best == nil || penalty < lowest {
+			best, lowest = code, penalty
+		}
+	}
+	return best
+}
+
+func encodeMasked(text string, mask int) *modules {
+	code := &modules{}
+	code.drawPatterns()
+	code.drawFormat(mask)
+	code.drawData(interleave(dataFor(text)), mask)
+	return code
+}
+
+// dataFor packs the text into the code's data bytes. An address is stored in two stretches, "http" as bytes
+// and the rest as alphanumerics, because that is what v0.2.3's library did and the picture is to be the same.
+func dataFor(text string) [dataBytes]byte {
+	var data [dataBytes]byte
+	position := 0
+	appendBits := func(value, count int) {
+		for bit := count - 1; bit >= 0; bit-- {
+			data[position/8] |= byte(value>>bit&1) << (7 - position%8)
+			position++
+		}
+	}
+
+	asBytes, asAlphanumerics := split(text)
+	if asBytes != "" {
+		appendBits(byteMode, modeBits)
+		appendBits(len(asBytes), byteLengthBits)
+		for _, character := range []byte(asBytes) {
+			appendBits(int(character), 8)
+		}
+	}
+	if asAlphanumerics != "" {
+		appendBits(alphanumericMode, modeBits)
+		appendBits(len(asAlphanumerics), alphanumericLengthBits)
+		for ; len(asAlphanumerics) >= 2; asAlphanumerics = asAlphanumerics[2:] {
+			appendBits(alphanumeric(asAlphanumerics[0])*len(alphanumerics)+alphanumeric(asAlphanumerics[1]), 11)
+		}
+		if asAlphanumerics != "" {
+			appendBits(alphanumeric(asAlphanumerics[0]), 6)
+		}
+	}
+	appendBits(0, 4)
+
+	// The standard's two padding bytes, in turn
+	for index, padding := (position+7)/8, byte(0xEC); index < dataBytes; index++ {
+		data[index] = padding
+		padding ^= 0xEC ^ 0x11
+	}
+	return data
+}
+
+// split divides the text where storing the rest as alphanumerics takes fewer bits than bytes would.
+func split(text string) (asBytes, asAlphanumerics string) {
+	start := len(text)
+	for start > 0 && alphanumeric(text[start-1]) >= 0 {
+		start--
+	}
+
+	length := len(text) - start
+	cost := modeBits + alphanumericLengthBits + (length*11+1)/2
+	costAsBytes := length * 8
+	if start == 0 {
+		costAsBytes += modeBits + byteLengthBits
+	}
+	if cost >= costAsBytes {
+		return text, ""
+	}
+	return text[:start], text[start:]
+}
+
+// alphanumeric returns a character's value in alphanumeric mode, or -1 when it has none.
+func alphanumeric(character byte) int {
+	return strings.IndexByte(alphanumerics, character)
+}
+
+// interleave adds each block's error correction and mixes the blocks, so that damage in one place of the
+// code is shared between them.
+func interleave(data [dataBytes]byte) []byte {
+	var checks [blocks][blockCheckBytes]byte
+	for block := range blocks {
+		checks[block] = errorCorrection(data[block*blockDataBytes : (block+1)*blockDataBytes])
+	}
+
+	mixed := make([]byte, 0, blocks*(blockDataBytes+blockCheckBytes))
+	for index := range blockDataBytes {
+		for block := range blocks {
+			mixed = append(mixed, data[block*blockDataBytes+index])
+		}
+	}
+	for index := range blockCheckBytes {
+		for block := range blocks {
+			mixed = append(mixed, checks[block][index])
+		}
+	}
+	return mixed
+}
+
+// errorCorrection is the Reed-Solomon remainder of a block of data.
+func errorCorrection(data []byte) [blockCheckBytes]byte {
+	// The product of (x - 2^i), highest power first, without its leading 1
+	var generator [blockCheckBytes]byte
+	generator[blockCheckBytes-1] = 1
+	root := byte(1)
+	for range blockCheckBytes {
+		for index := range generator {
+			generator[index] = multiply(generator[index], root)
+			if index+1 < len(generator) {
+				generator[index] ^= generator[index+1]
+			}
+		}
+		root = multiply(root, 2)
+	}
+
+	var remainder [blockCheckBytes]byte
+	for _, value := range data {
+		factor := value ^ remainder[0]
+		copy(remainder[:], remainder[1:])
+		remainder[blockCheckBytes-1] = 0
+		for index := range remainder {
+			remainder[index] ^= multiply(generator[index], factor)
+		}
+	}
+	return remainder
+}
+
+// multiply is multiplication in the field QR codes calculate in, GF(256) modulo x^8+x^4+x^3+x^2+1.
+func multiply(a, b byte) byte {
+	product := 0
+	for bit := 7; bit >= 0; bit-- {
+		product <<= 1
+		if product&0x100 != 0 {
+			product ^= 0x11D
+		}
+		if b>>bit&1 != 0 {
+			product ^= int(a)
+		}
+	}
+	return byte(product)
+}
+
+func (code *modules) drawPatterns() {
+	for position := range size {
+		code.setFunction(timingLine, position, position%2 == 0)
+		code.setFunction(position, timingLine, position%2 == 0)
+	}
+
+	code.drawFinder(3, 3)
+	code.drawFinder(size-4, 3)
+	code.drawFinder(3, size-4)
+
+	for y := -2; y <= 2; y++ {
+		for x := -2; x <= 2; x++ {
+			code.setFunction(alignment+x, alignment+y, max(abs(x), abs(y)) != 1)
+		}
+	}
+}
+
+// drawFinder draws one of the three large corner squares, with the light border that sets it apart.
+func (code *modules) drawFinder(centreX, centreY int) {
+	for y := centreY - 4; y <= centreY+4; y++ {
+		for x := centreX - 4; x <= centreX+4; x++ {
+			if x < 0 || x >= size || y < 0 || y >= size {
+				continue
+			}
+			ring := max(abs(x-centreX), abs(y-centreY))
+			code.setFunction(x, y, ring != 2 && ring != 4)
+		}
+	}
+}
+
+// drawFormat writes, twice, which error correction level and mask the code uses.
+func (code *modules) drawFormat(mask int) {
+	format := levelQ<<3 | mask
+	remainder := format
+	for range 10 {
+		remainder = remainder<<1 ^ (remainder>>9)*0x537
+	}
+	// The standard's fixed pattern keeps the format from ever being all light
+	bits := (format<<10 | remainder) ^ 0x5412
+	bit := func(index int) bool { return bits>>index&1 != 0 }
+
+	for index := range 15 {
+		// Round the top left finder, stepping over the timing lines
+		switch {
+		case index < 6:
+			code.setFunction(8, index, bit(index))
+		case index < 8:
+			code.setFunction(8, index+1, bit(index))
+		case index == 8:
+			code.setFunction(7, 8, bit(index))
+		default:
+			code.setFunction(14-index, 8, bit(index))
+		}
+		// Shared between the other two finders
+		if index < 8 {
+			code.setFunction(size-1-index, 8, bit(index))
+		} else {
+			code.setFunction(8, size-15+index, bit(index))
+		}
+	}
+	// Always dark, in every QR code
+	code.setFunction(8, size-8, true)
+}
+
+// drawData fills the free modules in the standard's zigzag: two columns at a time from the right, up and
+// down in turn. The few modules left over stay light before masking.
+func (code *modules) drawData(data []byte, mask int) {
+	position := 0
+	upwards := true
+	for right := size - 1; right >= 1; right -= 2 {
+		if right == timingLine {
+			right--
+		}
+		for step := range size {
+			y := step
+			if upwards {
+				y = size - 1 - step
+			}
+			for x := right; x > right-2; x-- {
+				if code.function[y][x] {
+					continue
+				}
+				dark := false
+				if position < len(data)*8 {
+					dark = data[position/8]>>(7-position%8)&1 != 0
+					position++
+				}
+				code.dark[y][x] = dark != masked(mask, x, y)
+			}
+		}
+		upwards = !upwards
+	}
+}
+
+// masked reports whether the numbered mask of the standard inverts this module.
+func masked(mask, x, y int) bool {
+	switch mask {
+	case 0:
+		return (x+y)%2 == 0
+	case 1:
+		return y%2 == 0
+	case 2:
+		return x%3 == 0
+	case 3:
+		return (x+y)%3 == 0
+	case 4:
+		return (x/3+y/2)%2 == 0
+	case 5:
+		return x*y%2+x*y%3 == 0
+	case 6:
+		return (x*y%2+x*y%3)%2 == 0
+	default:
+		return ((x+y)%2+x*y%3)%2 == 0
+	}
+}
+
+// penalty scores how hard the code is to read by the four rules of the standard; lower is better.
+func (code *modules) penalty() int {
+	total := 0
+	darkModules := 0
+	row := func(line, position int) bool { return code.dark[line][position] }
+	column := func(line, position int) bool { return code.dark[position][line] }
+
+	for line := range size {
+		total += linePenalty(line, row) + linePenalty(line, column)
+	}
+
+	for y := range size {
+		for x := range size {
+			if code.dark[y][x] {
+				darkModules++
+			}
+			if x > 0 && y > 0 &&
+				code.dark[y][x] == code.dark[y][x-1] &&
+				code.dark[y][x] == code.dark[y-1][x] &&
+				code.dark[y][x] == code.dark[y-1][x-1] {
+				total += 3
+			}
+		}
+	}
+
+	// Ten for every five per cent that the share of dark modules is away from half
+	fivePercents := (darkModules*20 + size*size - 1) / (size * size)
+	return total + abs(fivePercents-10)*10
+}
+
+// linePenalty scores one row or column: runs of five or more alike, and anything that looks like a finder.
+func linePenalty(line int, dark func(line, position int) bool) int {
+	const (
+		window         = 1<<11 - 1
+		finderThenGap  = 0b10111010000
+		gapThenFinder  = 0b00001011101
+		finderPenalty  = 40
+		longRun        = 5
+		longRunPenalty = 3
+	)
+
+	total, run, recent := 0, 0, 0
+	for position := range size {
+		if position > 0 && dark(line, position) == dark(line, position-1) {
+			run++
+		} else {
+			run = 1
+		}
+		if run == longRun {
+			total += longRunPenalty
+		} else if run > longRun {
+			total++
+		}
+
+		recent = recent << 1 & window
+		if dark(line, position) {
+			recent |= 1
+		}
+		if position >= 10 && (recent == finderThenGap || recent == gapThenFinder) {
+			total += finderPenalty
+		}
+	}
+	return total
+}
+
+func abs(value int) int {
+	return max(value, -value)
+}

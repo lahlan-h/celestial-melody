@@ -17,7 +17,10 @@ seeing the result.
 - Commands starting `ssh` run on the laptop. Every SSH connection needs a touch of the key, so the long
   ones are one connection each, with the output kept by `tee`.
 - The scripts are on the Pi in `~/celestial-install/device/acceptance/` after `install-release.sh`.
-- Pictures are chosen on the console page, `http://celestial.local/` (scene and brightness), or with
+- Pictures are chosen on the test console, `http://celestial.local/console` (test pattern and brightness), or
+  with the command below. A test pattern overrides everything else the display would show; "none", or an empty
+  `scene`, ends it. Once a PIN is set, enter it on the dashboard first, and run the command on the Pi itself,
+  with `localhost` in place of `celestial.local`.
 
   ```
   curl -H 'X-Celestial: 1' -H 'Content-Type: application/json' \
@@ -93,7 +96,7 @@ the panel's defaults: 150 Hz, 5 refreshes per frame, 65 ns, slowdown 1, sleeping
 1. **Slowdown 1 or 2.** Look at `white`, `checker` and `gradient` with `--gpio-slowdown=1`, then `=2`.
    Pass: the lowest value with no stray or sparkling pixels on any of the three. Try 3 only if 2 shows
    faults. Each step costs slack, so 1 is wanted.
-2. **Dimmest bit: 65, 100 or 130 ns.** `gradient` at the lowest brightness the console offers, in a dim
+2. **Dimmest bit: 65, 100 or 130 ns.** `gradient` at the lowest brightness the test console offers, in a dim
    room, with `--pwm-lsb-ns=65`, `=100`, `=130`. Pass: the lowest value at which the dark end of the
    gradient is even, with no sparkle and no missing steps.
 Steps 3 and 4 use `blind.sh panel`, which wants no `CELESTIAL_PANEL_ARGS` in `device.env`: comment the line
@@ -140,7 +143,7 @@ a disturbance can be put down to one cause.
 Then the two loads that cannot be hidden, for each picture, 30 seconds each with `loads.sh quiet 30`
 running to collect the numbers:
 
-- **The console page open** on a phone, with its preview running.
+- **The test console open** on a phone, with its preview running.
 - **An update**: start an install on the recovery page (`http://celestial.local:8081/`) and watch the panel
   until the new release has confirmed.
 
@@ -162,7 +165,7 @@ is the likely cause, and section 9 is what to do.
 
 ## 4. Twenty-four hours
 
-With the chosen settings, in the housing. `scroll` for most of it, the console page open for part of it,
+With the chosen settings, in the housing. `scroll` for most of it, the test console open for part of it,
 and one hour of `white` at brightness 100.
 
 ```
@@ -288,7 +291,7 @@ cure is the supply or the cable, not the software.
 ## 9. If late refreshes under load can still be seen
 
 This is the gate for the kernel. It applies if, in section 3 with the best stock settings, a load (`spawn`,
-`wifi`, `sd`, the console page, an update) is rated below the pass mark and its `late_ticks` are raised.
+`wifi`, `sd`, the test console, an update) is rated below the pass mark and its `late_ticks` are raised.
 In this order, running section 3 again after each step and stopping at the first that passes:
 
 1. **120 Hz / 4**, if 150 Hz / 5 was chosen in section 2. More slack for the same delay.

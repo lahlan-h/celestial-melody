@@ -244,6 +244,17 @@ install_settings_file() {
 
 # Extra flags for the panel program, for example the settings chosen in the hardware acceptance run.
 #CELESTIAL_PANEL_ARGS=
+
+# The setup hotspot. Whoever sets the display up types this password into their phone, so tell them. It has
+# to be 8 to 63 characters long.
+#HOTSPOT_SSID=celestial-melody-setup
+#HOTSPOT_PASSWORD=password
+
+# The Spotify app the display logs in with, from developer.spotify.com. Without them there is no Spotify. The
+# redirect is the HTTPS relay page (docs/spotify-callback), exactly as registered in the Spotify dashboard.
+#SPOTIFY_CLIENT_ID=
+#SPOTIFY_CLIENT_SECRET=
+#SPOTIFY_REDIRECT_URI=
 EOF
   )
   note "wrote $SETTINGS_FILE, mode 0600, with every key commented out"
@@ -380,6 +391,77 @@ configure_wifi() {
   install -d -m 0755 /etc/NetworkManager/conf.d
   # 2 is NetworkManager's value for "disable"
   printf '[connection]\nwifi.powersave = 2\n' | replace_file /etc/NetworkManager/conf.d/wifi-powersave-off.conf 0644
+}
+
+# The app runs without privileges, and NetworkManager asks polkit whether it may do what the setup needs.
+allow_app_to_set_up_wifi() {
+  local rules=/etc/polkit-1/rules.d
+  step "Letting the app set up the Wi-Fi (a polkit rule for user celestial)"
+  if [[ ! -d "$rules" ]]; then
+    note "polkit is not installed: NOT done"
+    left_undone+=("the app cannot set up the Wi-Fi: $rules does not exist, so polkit is not installed")
+    return
+  fi
+  # Named to come before the rules of the system: the first rule with an answer wins
+  replace_file "$rules/10-celestial-wifi.rules" 0644 << 'EOF'
+// Written by celestial-melody's device/provision.sh. The app starts and stops the setup hotspot, scans,
+// joins the home network, and saves and deletes networks. Nothing else is granted.
+polkit.addRule(function (action, subject) {
+  var allowed = [
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.wifi.share.protected",
+    "org.freedesktop.NetworkManager.settings.modify.system"
+  ];
+  if (subject.user === "celestial" && allowed.indexOf(action.id) !== -1) {
+    return polkit.Result.YES;
+  }
+});
+EOF
+}
+
+# The Imager's Wi-Fi arrives as a netplan file, from which NetworkManager's profile is made anew at every
+# boot. The app can delete the profile but not the file, so a display that had been reset would remember its
+# giver's Wi-Fi again at the next start. As a profile of NetworkManager's own it can be forgotten for good.
+adopt_imager_wifi() {
+  local file profile converted country adopted=/etc/NetworkManager/system-connections/celestial-melody-home.nmconnection
+  local netplan_files=() profiles=()
+
+  step "Making the Imager's Wi-Fi one that the display can forget"
+  for file in /etc/netplan/*.yaml; do
+    if [[ -f "$file" ]] && grep -Eq '^[[:space:]]*wifis:' "$file"; then
+      netplan_files+=("$file")
+    fi
+  done
+  if ((${#netplan_files[@]} == 0)); then
+    note "netplan holds no Wi-Fi"
+    return
+  fi
+  for profile in /run/NetworkManager/system-connections/netplan-*.nmconnection; do
+    if [[ -f "$profile" ]] && grep -Eq '^type=(wifi|802-11-wireless)$' "$profile"; then
+      profiles+=("$profile")
+    fi
+  done
+
+  # Anything but the one network the Imager writes is left alone: a Pi without Wi-Fi is the worse outcome.
+  # The new name matters: Raspberry Pi OS writes profiles named "netplan-..." back to /etc/netplan.
+  if ((${#netplan_files[@]} != 1 || ${#profiles[@]} != 1)) || [[ -e "$adopted" ]] ||
+    ! converted="$(nmcli --offline connection modify connection.id celestial-melody-home < "${profiles[0]}")"; then
+    note "${#netplan_files[@]} netplan files with Wi-Fi, ${#profiles[@]} profiles made from them: NOT done"
+    left_undone+=("the Wi-Fi in ${netplan_files[*]} stays there: a display that is reset remembers it at the next start")
+    return
+  fi
+
+  # netplan also sets the radio's country, without which the channels and the power are the most cautious ones
+  country="$(sed -nE 's/^[[:space:]]*regulatory-domain:[[:space:]]*"?([A-Z]{2})"?[[:space:]]*$/\1/p' "${netplan_files[0]}")"
+  if [[ -n "$country" ]]; then
+    echo "options cfg80211 ieee80211_regdom=$country" | replace_file /etc/modprobe.d/celestial-wifi-country.conf 0644
+  fi
+  printf '%s\n' "$converted" | replace_file "$adopted" 0600
+  # The new profile is on the card before the old one goes
+  sync
+  rm "${netplan_files[0]}"
+  note "removed ${netplan_files[0]}; the new profile is in use from the next start"
 }
 
 disable_bluetooth_services() {
@@ -587,6 +669,8 @@ main() {
 
   keep_cpu_governor
   configure_wifi
+  allow_app_to_set_up_wifi
+  adopt_imager_wifi
   disable_bluetooth_services
   disable_cloud_init
   mask_periodic_jobs

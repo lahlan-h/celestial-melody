@@ -15,6 +15,7 @@ set -u
 CONTROL=/etc/celestial-test
 SELECTOR_CALLS=/var/log/celestial-test-selector-calls
 RELEASE_UNITS=(celestial-panel.service celestial-app.service celestial-updater.service)
+NEEDED_PERMISSIONS="org.freedesktop.NetworkManager.network-control org.freedesktop.NetworkManager.settings.modify.system org.freedesktop.NetworkManager.wifi.scan org.freedesktop.NetworkManager.wifi.share.protected "
 failures=0
 
 # shellcheck source=device/acceptance/lib.sh
@@ -128,6 +129,38 @@ EOF
   printf '#!/bin/sh\necho "$*" >> /var/log/celestial-test-initramfs\n' > /usr/local/sbin/update-initramfs
   chmod 0755 /usr/local/sbin/update-initramfs
 
+  # What cloud-init leaves of the Imager's Wi-Fi, and the profile netplan 1.1.2 makes from it at a boot
+  mkdir -p /etc/netplan /run/NetworkManager/system-connections
+  cat > /etc/netplan/50-cloud-init.yaml << 'EOF'
+network:
+  version: 2
+  wifis:
+    wlan0:
+      dhcp4: true
+      regulatory-domain: "AU"
+      access-points:
+        "Home: Net":
+          password: "rightpassword"
+EOF
+  cat > '/run/NetworkManager/system-connections/netplan-wlan0-Home%3A%20Net.nmconnection' << 'EOF'
+[connection]
+id=netplan-wlan0-Home: Net
+type=wifi
+interface-name=wlan0
+
+[ipv4]
+method=auto
+
+[wifi]
+ssid=Home: Net
+mode=infrastructure
+
+[wifi-security]
+key-mgmt=wpa-psk
+psk=rightpassword
+EOF
+  chmod 0600 /etc/netplan/*.yaml /run/NetworkManager/system-connections/*
+
   mkdir -p /root/release
   install -m 0755 /device/test/stubs/app /device/test/stubs/panel /device/test/stubs/updater /root/release/
   echo "0.0.0-stub" > /root/release/VERSION
@@ -169,7 +202,7 @@ phase_provision() {
   expect "the factory copy holds the release and DIGEST says factory" \
     '[[ -x /usr/local/lib/celestial/factory/app && -x /usr/local/lib/celestial/factory/panel && -x /usr/local/lib/celestial/factory/updater && "$(cat /usr/local/lib/celestial/factory/DIGEST)" == factory ]]'
   expect "device.env is root's, mode 0600, with every key commented out" \
-    '[[ "$(stat -c "%a %U" /etc/celestial/device.env)" == "600 root" ]] && ! grep -q "^[^#]" /etc/celestial/device.env && [[ "$(grep -c "^#CELESTIAL_" /etc/celestial/device.env)" == 4 ]]'
+    '[[ "$(stat -c "%a %U" /etc/celestial/device.env)" == "600 root" ]] && ! grep -q "^[^#]" /etc/celestial/device.env && [[ "$(grep -Ec "^#(CELESTIAL|HOTSPOT|SPOTIFY)_[A-Z_]+=" /etc/celestial/device.env)" == 9 ]]'
   expect "the select unit is enabled" '[[ "$(systemctl is-enabled celestial-select.service)" == enabled ]]'
 
   expect "cmdline.txt is one line with isolcpus=3 and fsck.repair=yes, once each" \
@@ -185,6 +218,9 @@ phase_provision() {
     '[[ "$(cat /etc/modprobe.d/blacklist-rgb-matrix.conf)" == "blacklist snd_bcm2835" && "$(cat /var/log/celestial-test-initramfs)" == "-u" ]]'
   expect "the governor udev rule is masked" '[[ "$(readlink /etc/udev/rules.d/60-ondemand-governor.rules)" == /dev/null ]]'
   expect "Wi-Fi power saving is off" 'grep -qx "wifi.powersave = 2" /etc/NetworkManager/conf.d/wifi-powersave-off.conf'
+  expect "the Imager's Wi-Fi is NetworkManager's own profile, private, and gone from netplan" \
+    'file=/etc/NetworkManager/system-connections/celestial-melody-home.nmconnection; [[ "$(stat -c "%a %U" "$file")" == "600 root" ]] && grep -qx "id=celestial-melody-home" "$file" && grep -qx "ssid=Home: Net" "$file" && grep -qx "psk=rightpassword" "$file" && [[ ! -e /etc/netplan/50-cloud-init.yaml ]]'
+  expect "the radio keeps its country" 'grep -qx "options cfg80211 ieee80211_regdom=AU" /etc/modprobe.d/celestial-wifi-country.conf'
   expect "cloud-init is off" '[[ -e /etc/cloud/cloud-init.disabled ]]'
   expect "the apt timers are masked" \
     '[[ "$(systemctl is-enabled apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer fstrim.timer e2scrub_all.timer | sort -u)" == masked ]]'
@@ -252,6 +288,13 @@ phase_units() {
     '! nsenter --target "$(main_process app)" --mount -- touch /usr/local/probe 2> /dev/null && nsenter --target "$(main_process app)" --mount -- sh -c "touch /data/app/probe /run/celestial/volatile/probe && rm /data/app/probe /run/celestial/volatile/probe"'
   expect "the panel cannot be chosen by the OOM killer, may lock memory, and has 1 MiB stacks" \
     '[[ "$(cat "/proc/$(main_process panel)/oom_score_adj")" == -1000 ]] && grep -q "^Max locked memory *unlimited" "/proc/$(main_process panel)/limits" && grep -q "^Max stack size *1048576 " "/proc/$(main_process panel)/limits"'
+  # As the app runs nmcli: in the unit's own view of the system, without a login session
+  expect "NetworkManager lets the app do what setup needs and nothing else" \
+    '[[ "$(nsenter --target "$(main_process app)" --mount -- runuser -u celestial -- nmcli -t general permissions | grep ":yes$" | cut -d : -f 1 | sort | tr "\n" " ")" == "$NEEDED_PERMISSIONS" ]]'
+  expect "NetworkManager grants another service user nothing" \
+    '! runuser -u nobody -- nmcli -t general permissions | grep -q ":yes$"'
+  expect "the app can save and delete a network, and nobody else can" \
+    'nsenter --target "$(main_process app)" --mount -- runuser -u celestial -- nmcli connection add type wifi con-name probe ssid probe > /dev/null && ! runuser -u nobody -- nmcli connection delete probe 2> /dev/null && nsenter --target "$(main_process app)" --mount -- runuser -u celestial -- nmcli connection delete probe > /dev/null'
   expect "the deadline timer is armed with about three minutes to go" \
     'systemctl list-timers celestial-deadline.timer --no-legend | grep -E -q " (2min [0-9]+s|3min) "'
   echo "        (monotonic start times, microseconds: select $(systemctl show -p ActiveEnterTimestampMonotonic --value celestial-select.service)," \

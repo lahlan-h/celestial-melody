@@ -1,0 +1,544 @@
+package wifi
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+const (
+	hotspotQR = "http://10.42.0.1"
+	ownQR     = "http://192.168.1.20"
+)
+
+var homeWiFi = Credentials{SSID: "Home: Net", Password: "rightpassword"}
+
+// bench is a device whose clock only moves when a test sleeps.
+type bench struct {
+	*testing.T
+	*Setup
+	fake   *Fake
+	data   string
+	logged *bytes.Buffer
+}
+
+// run starts a device over the fake, inside a bubble of fake time, and stops it after the test.
+func run(t *testing.T, fake *Fake, test func(device *bench)) {
+	runIn(t, t.TempDir(), fake, test)
+}
+
+func runIn(t *testing.T, data string, fake *Fake, test func(device *bench)) {
+	synctest.Test(t, func(t *testing.T) {
+		logged := &bytes.Buffer{}
+		device := &bench{T: t, fake: fake, data: data, logged: logged}
+		device.Setup = New(fake, 80, data, log.New(logged, "", 0))
+
+		ctx, stop := context.WithCancel(t.Context())
+		finished := make(chan struct{})
+		go func() {
+			device.Setup.Run(ctx)
+			close(finished)
+		}()
+		test(device)
+		stop()
+		<-finished
+	})
+}
+
+// wait lets time pass and everything that is due in it happen.
+func (device *bench) wait(duration time.Duration) {
+	time.Sleep(duration)
+	synctest.Wait()
+}
+
+func (device *bench) expect(state State, qr string) {
+	device.Helper()
+	synctest.Wait()
+	if status := device.Status(); status.Setup != state || status.QRURL != qr {
+		device.Fatalf("setup %q with the QR code %q, want %q with %q\ncalls: %v\nlog: %s",
+			status.Setup, status.QRURL, state, qr, device.fake.asked(), device.logged)
+	}
+}
+
+func (device *bench) arrange(change func(fake *Fake)) {
+	device.fake.mutex.Lock()
+	defer device.fake.mutex.Unlock()
+	change(device.fake)
+}
+
+func (fake *Fake) asked() []string {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	return slices.Clone(fake.calls)
+}
+
+func (fake *Fake) count(call string) int {
+	count := 0
+	for _, asked := range fake.asked() {
+		if asked == call {
+			count++
+		}
+	}
+	return count
+}
+
+// absent is a device with a saved network that is out of reach.
+func absent() *Fake {
+	fake := NewFake("Home")
+	fake.address, fake.name, fake.outOfReach = netip.Addr{}, "", true
+	return fake
+}
+
+func TestAFreshDeviceIsSetUpFromItsHotspot(t *testing.T) {
+	run(t, NewFake(""), func(device *bench) {
+		device.wait(time.Second)
+		device.expect(SetupNeeded, hotspotQR)
+		if device.Status().Starting {
+			t.Error("still starting while the hotspot is on")
+		}
+
+		if err := device.Submit(homeWiFi); err != nil {
+			t.Fatal(err)
+		}
+		device.expect(SetupJoining, hotspotQR)
+		if device.fake.count("stop hotspot") != 0 {
+			t.Error("the hotspot went before the answer could reach the phone")
+		}
+
+		device.wait(10 * time.Second)
+		device.expect(SetupDone, ownQR)
+		status := device.Status()
+		if !status.Online || status.Name != homeWiFi.SSID || status.SignalDBm != -55 || status.DetailsWrong {
+			t.Errorf("status = %+v, want to be online on the home Wi-Fi", status)
+		}
+
+		device.DashboardOpened()
+		device.expect(SetupDone, "")
+	})
+}
+
+func TestASavedNetworkIsJoinedWithoutAnyHotspot(t *testing.T) {
+	fake := absent()
+	run(t, fake, func(device *bench) {
+		device.wait(time.Minute)
+		device.expect(SetupDone, "")
+		if status := device.Status(); status.Online || status.Starting {
+			t.Errorf("status = %+v, want the display to run without a network", status)
+		}
+
+		fake.Connect("Home")
+		device.wait(5 * time.Second)
+		device.expect(SetupDone, ownQR)
+		if fake.count("hotspot") != 0 {
+			t.Error("the hotspot was started")
+		}
+	})
+}
+
+func TestADeviceThatIsAlreadyOnlineRunsNothingButTheNameLookup(t *testing.T) {
+	fake := NewFake("Home")
+	run(t, fake, func(device *bench) {
+		device.wait(24 * time.Hour)
+		if calls := fake.asked(); !slices.Equal(calls, []string{"name"}) {
+			t.Errorf("a day online asked NetworkManager for %v, want the name once", calls)
+		}
+	})
+}
+
+func TestAnAbsentSavedNetworkBringsTheHotspotAfterFiveMinutesAndIsNeverForgotten(t *testing.T) {
+	fake := absent()
+	run(t, fake, func(device *bench) {
+		device.wait(5*time.Minute - time.Second)
+		device.expect(SetupDone, "")
+		device.wait(3 * time.Second)
+		device.expect(SetupNeeded, hotspotQR)
+
+		device.wait(time.Hour)
+		device.expect(SetupNeeded, hotspotQR)
+		if retries := fake.count("join saved"); retries < 9 || retries > 12 {
+			t.Errorf("%d retries in an hour, want one about every five minutes", retries)
+		}
+		saved, _ := fake.SavedNetworks(t.Context())
+		if !slices.Equal(saved, []string{"Home"}) || fake.count("forget") != 0 {
+			t.Errorf("saved networks = %v after an hour out of reach", saved)
+		}
+
+		// The router is back, and the next retry finds it
+		device.arrange(func(fake *Fake) { fake.outOfReach = false })
+		device.wait(6 * time.Minute)
+		device.expect(SetupDone, ownQR)
+	})
+}
+
+func TestARetryTakesTheHotspotDownForAbout45Seconds(t *testing.T) {
+	fake := absent()
+	run(t, fake, func(device *bench) {
+		for fake.count("stop hotspot") == 0 {
+			device.wait(time.Second)
+		}
+		began := time.Now()
+		if err := device.Submit(homeWiFi); !errors.Is(err, ErrNotWaiting) {
+			t.Errorf("Submit during a retry = %v, want ErrNotWaiting", err)
+		}
+		for fake.count("hotspot") == 1 {
+			device.wait(time.Second)
+		}
+		if lasted := time.Since(began); lasted < 40*time.Second || lasted > 50*time.Second {
+			t.Errorf("the hotspot was away for %v", lasted)
+		}
+	})
+}
+
+func TestNetworkManagerJoiningByItselfDuringARetryCounts(t *testing.T) {
+	fake := absent()
+	run(t, fake, func(device *bench) {
+		for fake.count("stop hotspot") == 0 {
+			device.wait(time.Second)
+		}
+		device.wait(20 * time.Second)
+		fake.Connect("Home")
+		device.wait(3 * time.Second)
+		device.expect(SetupDone, ownQR)
+	})
+}
+
+func TestAPhoneInTheMiddleOfSetupKeepsTheHotspot(t *testing.T) {
+	fake := absent()
+	run(t, fake, func(device *bench) {
+		device.wait(5*time.Minute + 5*time.Second)
+		device.expect(SetupNeeded, hotspotQR)
+
+		for range 20 {
+			device.PhoneSeen()
+			device.wait(time.Minute)
+		}
+		if fake.count("stop hotspot") != 0 {
+			t.Fatal("a retry interrupted the phone")
+		}
+		device.wait(5 * time.Minute)
+		if fake.count("stop hotspot") != 1 {
+			t.Error("no retry after the phone had gone")
+		}
+	})
+}
+
+func TestWrongDetailsBringTheHotspotBackAndSaySo(t *testing.T) {
+	fake := NewFake("")
+	run(t, fake, func(device *bench) {
+		device.wait(time.Second)
+		if err := device.Submit(Credentials{SSID: "Home", Password: "wrong"}); err != nil {
+			t.Fatal(err)
+		}
+		device.wait(10 * time.Second)
+		device.expect(SetupNeeded, hotspotQR)
+		if !device.Status().DetailsWrong || fake.count("hotspot") != 2 {
+			t.Fatalf("status = %+v, want the hotspot back and the details called wrong", device.Status())
+		}
+		if strings.Contains(device.logged.String(), `"wrong"`) {
+			t.Error("the password is in the log")
+		}
+
+		if err := device.Submit(homeWiFi); err != nil {
+			t.Fatal(err)
+		}
+		if device.Status().DetailsWrong {
+			t.Error("new details are called wrong before they were tried")
+		}
+		device.wait(10 * time.Second)
+		device.expect(SetupDone, ownQR)
+	})
+}
+
+func TestWrongDetailsLeaveTheSavedNetworkToTheNextRetry(t *testing.T) {
+	fake := absent()
+	run(t, fake, func(device *bench) {
+		device.wait(5*time.Minute + 5*time.Second)
+		if err := device.Submit(Credentials{SSID: "Other", Password: "wrong"}); err != nil {
+			t.Fatal(err)
+		}
+		device.wait(10 * time.Second)
+		device.arrange(func(fake *Fake) { fake.outOfReach = false })
+		device.wait(6 * time.Minute)
+		device.expect(SetupDone, ownQR)
+		if status := device.Status(); status.Name != "Home" || status.DetailsWrong {
+			t.Errorf("status = %+v, want the saved network and nothing called wrong", status)
+		}
+	})
+}
+
+func TestDetailsAreRefusedUnlessTheHotspotWaitsForThem(t *testing.T) {
+	run(t, NewFake("Home"), func(device *bench) {
+		device.wait(time.Second)
+		if err := device.Submit(homeWiFi); !errors.Is(err, ErrNotWaiting) {
+			t.Errorf("Submit on a device that is set up = %v", err)
+		}
+	})
+	run(t, NewFake(""), func(device *bench) {
+		device.wait(time.Second)
+		if err := device.Submit(Credentials{SSID: "Home"}); err == nil || errors.Is(err, ErrNotWaiting) {
+			t.Errorf("Submit without a password = %v", err)
+		}
+		if err := device.Check(homeWiFi); err != nil {
+			t.Errorf("Check = %v", err)
+		}
+		device.expect(SetupNeeded, hotspotQR)
+		if err := device.Submit(homeWiFi); err != nil {
+			t.Fatal(err)
+		}
+		if err := device.Submit(homeWiFi); !errors.Is(err, ErrNotWaiting) {
+			t.Errorf("a second Submit = %v, want ErrNotWaiting", err)
+		}
+	})
+}
+
+func TestAResetForgetsTheNetworkAndStartsSetupAgain(t *testing.T) {
+	fake := NewFake("Home")
+	run(t, fake, func(device *bench) {
+		device.wait(time.Second)
+		device.DashboardOpened()
+		device.Reset()
+		device.Reset()
+		synctest.Wait()
+		if fake.count("forget") != 0 {
+			t.Error("the network went before the answer could reach the phone")
+		}
+
+		device.wait(5 * time.Second)
+		device.expect(SetupNeeded, hotspotQR)
+		if status := device.Status(); status.Online || status.Name != "" || status.Address != "" {
+			t.Errorf("status = %+v, want nothing left of the old network", status)
+		}
+		device.wait(time.Hour)
+		if fake.count("join saved") != 0 {
+			t.Error("a forgotten network was tried")
+		}
+
+		if err := device.Submit(homeWiFi); err != nil {
+			t.Fatal(err)
+		}
+		device.wait(10 * time.Second)
+		device.expect(SetupDone, ownQR)
+	})
+}
+
+func TestAResetThatCannotForgetKeepsTryingAndNeverRejoins(t *testing.T) {
+	fake := NewFake("Home")
+	fake.failing["forget"] = errors.New("nmcli did not finish")
+	run(t, fake, func(device *bench) {
+		device.wait(time.Second)
+		device.Reset()
+		device.wait(30 * time.Second)
+		device.expect(SetupNeeded, hotspotQR)
+
+		device.wait(20 * time.Minute)
+		if fake.count("join saved") != 0 {
+			t.Error("the device went back to the network it was told to forget")
+		}
+		device.arrange(func(fake *Fake) { delete(fake.failing, "forget") })
+		device.wait(6 * time.Minute)
+		if saved, _ := fake.SavedNetworks(t.Context()); len(saved) != 0 {
+			t.Errorf("%v is still saved", saved)
+		}
+	})
+}
+
+func TestADroppedConnectionChangesNothingAndComesBackByItself(t *testing.T) {
+	fake := NewFake("Home")
+	run(t, fake, func(device *bench) {
+		device.wait(time.Second)
+		device.DashboardOpened()
+		device.arrange(func(fake *Fake) { fake.address = netip.Addr{} })
+		device.wait(3 * time.Hour)
+		device.expect(SetupDone, "")
+		if device.Status().Online || fake.count("hotspot") != 0 {
+			t.Error("want to be offline, and no hotspot")
+		}
+
+		fake.Connect("Home")
+		device.wait(3 * time.Second)
+		if status := device.Status(); !status.Online || status.Name != "Home" {
+			t.Errorf("status = %+v, want to be back", status)
+		}
+	})
+}
+
+func TestTheOwnPageQRStaysAwayOnceTheDashboardWasOpened(t *testing.T) {
+	data := t.TempDir()
+	runIn(t, data, NewFake("Home"), func(device *bench) {
+		device.wait(time.Second)
+		device.expect(SetupDone, ownQR)
+	})
+	runIn(t, data, NewFake("Home"), func(device *bench) {
+		device.DashboardOpened() // before the device is online, so not by a phone on the home Wi-Fi
+		device.wait(time.Second)
+		device.expect(SetupDone, ownQR)
+		device.DashboardOpened()
+	})
+	runIn(t, data, NewFake("Home"), func(device *bench) {
+		device.wait(time.Second)
+		device.expect(SetupDone, "")
+	})
+}
+
+func TestSettingUpAgainBringsTheOwnPageQRBack(t *testing.T) {
+	data := t.TempDir()
+	if err := os.WriteFile(filepath.Join(data, openedFile), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, data, absent(), func(device *bench) {
+		device.wait(6 * time.Minute)
+		if err := device.Submit(homeWiFi); err != nil {
+			t.Fatal(err)
+		}
+		device.wait(10 * time.Second)
+		device.expect(SetupDone, ownQR)
+	})
+}
+
+func TestAReadOnlyCardStillLetsTheDashboardTakeOver(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	runIn(t, missing, NewFake("Home"), func(device *bench) {
+		device.wait(time.Second)
+		device.DashboardOpened()
+		device.expect(SetupDone, "")
+		if device.logged.Len() == 0 {
+			t.Error("nothing was logged about it")
+		}
+	})
+}
+
+func TestADeviceWaitsForNetworkManagerAndMeanwhileRuns(t *testing.T) {
+	fake := NewFake("")
+	fake.notRunning = true
+	run(t, fake, func(device *bench) {
+		device.wait(30 * time.Second)
+		if !device.Status().Starting {
+			t.Error("the display gave up on NetworkManager after half a minute")
+		}
+		device.wait(time.Minute)
+		device.expect(SetupDone, "")
+		if device.Status().Starting || len(fake.asked()) != 0 {
+			t.Error("want the display to go on, and to ask nothing of a NetworkManager that is not there")
+		}
+
+		device.arrange(func(fake *Fake) { fake.notRunning = false })
+		device.wait(5 * time.Second)
+		device.expect(SetupNeeded, hotspotQR)
+	})
+}
+
+func TestARestartInTheMiddleOfSetupGoesStraightBackToIt(t *testing.T) {
+	fake := absent()
+	fake.address = hotspotAddress
+	run(t, fake, func(device *bench) {
+		device.wait(time.Second)
+		device.expect(SetupNeeded, hotspotQR)
+	})
+}
+
+func TestAHotspotThatDisappearsIsStartedAgain(t *testing.T) {
+	fake := NewFake("")
+	run(t, fake, func(device *bench) {
+		device.wait(time.Second)
+		device.arrange(func(fake *Fake) { fake.address = netip.Addr{} })
+		device.wait(30 * time.Second)
+		if !fake.Link().isHotspot() {
+			t.Error("the hotspot is still gone")
+		}
+	})
+}
+
+func TestAFailingNetworkManagerNeverEndsSetup(t *testing.T) {
+	broken := errors.New("nmcli did not finish: context deadline exceeded")
+
+	t.Run("the list of saved networks", func(t *testing.T) {
+		fake := absent()
+		fake.failing["saved"] = broken
+		run(t, fake, func(device *bench) {
+			device.wait(4 * time.Minute)
+			device.expect(SetupDone, "") // a saved network is assumed, and given its five minutes
+			device.wait(20 * time.Minute)
+			device.expect(SetupNeeded, hotspotQR)
+			if fake.count("stop hotspot") != 0 {
+				t.Error("the hotspot went although there was nothing to try")
+			}
+		})
+	})
+	t.Run("the hotspot", func(t *testing.T) {
+		fake := NewFake("")
+		fake.failing["hotspot"] = broken
+		run(t, fake, func(device *bench) {
+			device.wait(time.Hour)
+			device.expect(SetupDone, "") // there is no hotspot to send anybody to
+			if starts := fake.count("hotspot"); device.Status().Starting || starts < 100 || starts > 200 {
+				t.Errorf("%d attempts in an hour, starting %v", starts, device.Status().Starting)
+			}
+			device.arrange(func(fake *Fake) { delete(fake.failing, "hotspot") })
+			device.wait(30 * time.Second)
+			device.expect(SetupNeeded, hotspotQR)
+		})
+	})
+	t.Run("stopping the hotspot", func(t *testing.T) {
+		fake := NewFake("")
+		fake.failing["stop hotspot"] = broken
+		run(t, fake, func(device *bench) {
+			device.wait(time.Second)
+			if err := device.Submit(homeWiFi); err != nil {
+				t.Fatal(err)
+			}
+			device.wait(10 * time.Second)
+			device.expect(SetupDone, ownQR) // joining takes the radio from the hotspot anyway
+		})
+	})
+	t.Run("joining", func(t *testing.T) {
+		fake := NewFake("")
+		fake.failing["join"] = broken
+		run(t, fake, func(device *bench) {
+			device.wait(time.Second)
+			if err := device.Submit(homeWiFi); err != nil {
+				t.Fatal(err)
+			}
+			device.wait(10 * time.Second)
+			device.expect(SetupNeeded, hotspotQR)
+			if !device.Status().DetailsWrong {
+				t.Error("the phone's owner is not told that it did not work")
+			}
+		})
+	})
+	t.Run("the network's name", func(t *testing.T) {
+		fake := NewFake("Home")
+		fake.failing["name"] = broken
+		run(t, fake, func(device *bench) {
+			device.wait(10 * time.Minute)
+			if asked := fake.count("name"); asked < 9 || asked > 11 {
+				t.Errorf("asked for the name %d times in ten minutes, want once a minute", asked)
+			}
+			if !device.Status().Online {
+				t.Error("a missing name took the device offline")
+			}
+		})
+	})
+}
+
+func TestTheQRCodeCarriesAPortOnlyWhenItIsNot80(t *testing.T) {
+	setup := New(NewFake("Home"), 8080, t.TempDir(), log.New(&bytes.Buffer{}, "", 0))
+	for status, want := range map[Status]string{
+		{Setup: SetupNeeded}:  "http://10.42.0.1:8080",
+		{Setup: SetupJoining}: "http://10.42.0.1:8080",
+		{Setup: SetupDone, Online: true, Address: "192.168.1.20"}: "http://192.168.1.20:8080",
+		{Setup: SetupDone}: "",
+	} {
+		if got := setup.qrURL(status); got != want {
+			t.Errorf("%+v: %q, want %q", status, got, want)
+		}
+	}
+}

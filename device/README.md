@@ -31,8 +31,8 @@ Lite (64-bit)**, the Debian 13 "trixie" release. In the Imager's customisation s
 - Raspberry Pi Connect: off.
 
 The Imager writes these as cloud-init files on the boot partition, and cloud-init applies them at the first
-boot. The Wi-Fi settings end up in `/etc/netplan/`, from which a NetworkManager connection is made at every
-boot, so they keep working after `provision.sh` switches cloud-init off.
+boot. The Wi-Fi settings end up in `/etc/netplan/`; `provision.sh` moves them into a NetworkManager connection
+that the display itself can forget (see [Wi-Fi setup](#wi-fi-setup)).
 
 ### 2. First boot
 
@@ -92,6 +92,8 @@ restart, because none of them could be checked without the Pi.
 | Sound module | `/etc/modprobe.d/blacklist-rgb-matrix.conf` with `blacklist snd_bcm2835`, then `update-initramfs -u`. | As above. The initramfs has its own copy of the blacklist. |
 | Governor | `/etc/udev/rules.d/60-ondemand-governor.rules -> /dev/null` | Raspberry Pi OS sets the `ondemand` governor through this udev rule. The matrix library sets `performance` when the panel starts, which is now early in the boot; the rule could undo it seconds later. |
 | Wi-Fi | `/etc/NetworkManager/conf.d/wifi-powersave-off.conf` (`wifi.powersave = 2`) | A dozing radio answers a phone slowly. |
+| Wi-Fi setup | `/etc/polkit-1/rules.d/10-celestial-wifi.rules` lets user `celestial` control NetworkManager: hotspot, scan, join, save and delete networks. | The app runs without privileges and does the first-time setup. |
+| The Imager's Wi-Fi | Moved from `/etc/netplan` to `/etc/NetworkManager/system-connections/celestial-melody-home.nmconnection`; the country goes to `/etc/modprobe.d/celestial-wifi-country.conf`. | netplan makes its profile anew at every start, so a display that was reset would remember its giver's Wi-Fi. |
 | cloud-init | `/etc/cloud/cloud-init.disabled`, once its first run has finished. | It has done its work, and it cost 7.6 seconds of every boot on this Pi. |
 | Periodic jobs | Masked, see [the list](#periodic-jobs). | The device's software changes only through its own updater. Their bursts of processes and SD card access would show on the panel. |
 | Journal | `/etc/systemd/journald.conf.d/90-celestial.conf`: `Storage=volatile`, `RuntimeMaxUse=16M` | No log writes to the card. Raspberry Pi OS already keeps the journal in memory; this adds the limit. |
@@ -220,6 +222,31 @@ How they hold together:
   check, so the panel stays dark while `e2fsck` or an erase runs. For a clean filesystem that is a moment;
   how long a repair or an erase of the 4 GiB image takes on the real card has not been measured.
 
+## Wi-Fi setup
+
+The app sets the Wi-Fi up, through NetworkManager's `nmcli`. Nobody needs a computer for it:
+
+1. A display without a saved network starts a hotspot of its own and shows a QR code. The person joins the
+   hotspot with a phone, scans the code, and enters the home Wi-Fi's name and password and a new 4-digit PIN.
+2. The display joins that network and shows a second QR code, with its new address. It stays until the
+   dashboard has been opened once.
+3. If the details were wrong, a red dot flashes and the hotspot comes back.
+
+A display provisioned with the Imager's Wi-Fi skips the first step, and has no PIN until one is set in Settings.
+
+| What happens | What the display does |
+| --- | --- |
+| The saved network is missing at power on | Waits five minutes, then starts the hotspot. About every five minutes it tries the saved network again, unless a phone is in the middle of setup. |
+| The Wi-Fi drops while it is running | Nothing: the display carries on, and NetworkManager joins again by itself. |
+| The PIN is forgotten | Power it on out of reach of its Wi-Fi, wait five minutes, and set it up again with a new PIN. |
+| "Reset device" in Settings | Forgets the Wi-Fi, Spotify and the PIN, and starts setup again. Photos and settings stay. |
+
+The hotspot's name and password are `HOTSPOT_SSID` and `HOTSPOT_PASSWORD` in `device.env`; without them they are
+`celestial-melody-setup` and `password`.
+
+**Before giving the display away:** the Imager's `network-config` file on the boot partition may still hold your
+Wi-Fi password in plain text after a reset. Look for it before the display leaves the house.
+
 ## Where everything lives
 
 ```
@@ -236,7 +263,7 @@ How they hold together:
 /var/lib/celestial/data.size                 how large that file is to be, for when an erase makes it anew
 /var/lib/celestial/erase-requested           present only between an erase request and the next boot
 /data/releases/  /data/state/                releases installed by the updater; the selector's state
-/data/app/                                   the app's settings (user celestial)
+/data/app/                                   the app's: settings, photos, PIN, Spotify login, last forecast
 /run/celestial/current                       symlink to the release directory of this generation
 /run/celestial/select.json                   what the selector decided for this generation
 /run/celestial/panel.sock                    the panel's socket
@@ -246,8 +273,12 @@ How they hold together:
 ```
 
 `/etc/celestial/device.env` keys, all optional: `CELESTIAL_UPDATE_IMAGE`, `CELESTIAL_UPDATE_CHANNEL`,
-`CELESTIAL_REGISTRY_URL`, `CELESTIAL_PANEL_ARGS`. After changing `CELESTIAL_PANEL_ARGS`:
-`sudo systemctl restart celestial-panel.service`.
+`CELESTIAL_REGISTRY_URL`, `CELESTIAL_PANEL_ARGS`, `HOTSPOT_SSID`, `HOTSPOT_PASSWORD`, `SPOTIFY_CLIENT_ID`,
+`SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. After changing `CELESTIAL_PANEL_ARGS`:
+`sudo systemctl restart celestial-panel.service`; after a `HOTSPOT_` or `SPOTIFY_` key:
+`sudo systemctl restart celestial-app.service`. A `device.env` that exists is never rewritten, so on a Pi that was
+provisioned before a key existed it has to be added by hand. What Spotify needs is in the
+[main README](../README.md#spotify).
 
 ## Replacing the factory copy
 
@@ -337,8 +368,8 @@ In order of how much is lost:
 3. **Run the factory copy until the next restart:**
    `sudo touch /run/celestial/force-factory && sudo systemctl restart celestial-select.service`
 4. **Erase the storage by hand:** `sudo systemctl start celestial-erase-data.service`. The Pi restarts,
-   makes a new, empty data filesystem and runs the factory copy. Installed releases and the app's settings
-   are lost; the system, the factory copy and `device.env` are not.
+   makes a new, empty data filesystem and runs the factory copy. Installed releases, the photos and the app's
+   settings are lost; the system, the factory copy and `device.env` are not.
 5. **Reflash.** Nothing on the card is needed to make a new one: write the card, first boot, provision,
    as above. Everything in `/data` is lost.
 
@@ -382,6 +413,8 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
 - `RuntimeWatchdogSec=15s` with the Pi's watchdog hardware, and that the Pi resets when systemd hangs.
 - The boot order with the real card: how long after power the dot appears, and that the selector always
   runs after the mount of `/data` has finished.
+- Wi-Fi setup on the Pi's own radio: the hotspot, a phone joining it and scanning the codes, and the move of the
+  Imager's Wi-Fi.
 - The units with the real `selector`, `panel`, `app` and `updater`. The container used stand-ins: nothing
   here has driven the LED matrix, the panel socket, or the real selector's state.
 - The loop-mounted image on the real card: its speed, and its behaviour over power cuts.
@@ -398,7 +431,8 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
   unit otherwise runs after *every* failed run, not only at the start limit (measured).
 - **`unit-kept-failing` looks for a queued job** before it asks the selector to fall back. systemd also runs
   `OnFailure=` for a unit that fails while being stopped, and gives the same result code for both, so without
-  this a new release could be blamed for how the old one stopped (measured).
+  this a new release could be blamed for how the old one stopped (measured). It asks for the unit's state and
+  its job in one call: between two calls a restart can finish, and a healthy release would be blamed.
 - **The erase happens at the next boot**, not when it is asked for: a mounted filesystem cannot be recreated
   safely while programs still hold it.
 - **Only `celestial-select.service` is enabled**; it wants the other three. With `PartOf=` alone, a unit that

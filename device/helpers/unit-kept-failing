@@ -18,8 +18,11 @@ unit="${1:?usage: unit-kept-failing <unit name>}"
 # has a job queued or is already running again; one at its start limit is failed and has neither. (The
 # failed unit's result in MONITOR_SERVICE_RESULT cannot tell them apart: measured with systemd 257, it is
 # "exit-code" in both cases.)
-state="$(systemctl show --property=ActiveState --value "$unit")"
-job="$(systemctl show --property=Job --value "$unit")"
+# Both are asked for at once: between two questions the restart can finish, and "failed" from before it with
+# "no job" from after it would look like a unit at its start limit.
+properties="$(systemctl show --property=ActiveState,Job "$unit")"
+state="$(printf '%s\n' "$properties" | sed -n 's/^ActiveState=//p')"
+job="$(printf '%s\n' "$properties" | sed -n 's/^Job=//p')"
 # No answer at all counts as failed: OnFailure= does not come a second time for a unit that stays failed
 if [ -n "$state" ] && { [ "$state" != failed ] || [ "${job:-0}" != 0 ]; }; then
   echo "celestial: $unit failed while it was being restarted (now $state); nothing to fall back from" >&2
