@@ -192,10 +192,11 @@ follow. The package has to be public: a device downloads it without an account. 
 number, such as `v0.5.0-rc1`, is published under its own name and never becomes `stable`.
 
 To withdraw a release, move `stable` back to an earlier version. Devices then offer that one, and refuse to install
-the withdrawn one even if they had already found it:
+the withdrawn one even if they had already found it. It has to be 0.4.0 or later: the v0.2.x
+versions are not made for these devices.
 
 ```bash
-docker buildx imagetools create --prefer-index=false --tag ghcr.io/lahlan-h/celestial-melody:stable ghcr.io/lahlan-h/celestial-melody:v0.3.0
+docker buildx imagetools create --prefer-index=false --tag ghcr.io/lahlan-h/celestial-melody:stable ghcr.io/lahlan-h/celestial-melody:v<earlier version>
 ```
 
 ## Setting up a Pi

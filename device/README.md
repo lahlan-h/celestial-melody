@@ -67,9 +67,9 @@ already done says so and changes nothing, and an existing data filesystem is nev
 
 ### 4. After the restart
 
-The panel should show its dim dot early in the boot, and the app's picture once the app runs (how many
-seconds after power is one of the things to measure). On your Wi-Fi that picture is a QR code with the display's own
-address, until the dashboard has been opened once. Then go on with stage 1 of
+The panel should show its dim dot early in the boot, and once the app runs a start-up animation of about nine
+seconds and then the picture (how many seconds after power is one of the things to measure). On your Wi-Fi that
+picture is a QR code with the display's own address, until the dashboard has been opened once. Then go on with stage 1 of
 [acceptance/README.md](acceptance/README.md#stage-1-a-quarter-of-an-hour): it confirms what could not be checked without
 the Pi, and runs the survey itself.
 
@@ -240,16 +240,17 @@ The app sets the Wi-Fi up, through NetworkManager's `nmcli`. Nobody needs a comp
    phone has joined, a QR code with the address of the setup page comes first, for 20 seconds, and the other two take
    turns with it. The address, `10.42.0.1`, also stands under the letters. On that page the person enters the home
    Wi-Fi's name and password and a new 4-digit PIN.
-2. The display joins that network and shows another QR code, with its new address. It stays until the dashboard
-   has been opened once.
-3. If the details were wrong, a red dot flashes and the hotspot comes back.
+2. The display says "JOINING YOUR WI-FI" while it joins that network, and then shows another QR code, with its new
+   address. It stays until the dashboard has been opened once.
+3. If the details were wrong, a red dot flashes, the display says "COULD NOT JOIN YOUR WI-FI" until the hotspot is back,
+   and then shows the ways to join it again.
 
 A display provisioned with the Imager's Wi-Fi skips the first step, and has no PIN until one is set in Settings.
 
 | What happens | What the display does |
 | --- | --- |
-| The saved network is missing at power on | Waits five minutes, then starts the hotspot. The usual pictures carry on, and the code and the letters come between them, together for 65 seconds, about every six minutes; once a phone has joined the hotspot, they stay up. About every five minutes the display tries the saved network again, or after 15 while a phone is in the middle of setup. |
-| The same, on a display that is off, by hand or by the schedule | It lights up for the codes only during the first 30 minutes after power on, and then stays dark. Unplugging it and plugging it back in brings them back. A phone that has the setup page open when the 30 minutes are over keeps them until five minutes after it was last heard from. One that has only joined keeps them until 35 minutes after power on at the latest, because a phone that has been on the hotspot before joins it by itself. A restart of the app alone does not count as power on. Without the internet a display that has just been powered on does not know the time, so it cannot follow the schedule and is on until it does; one that was switched off by hand is off all the same. |
+| The saved network is missing at power on | Waits five minutes, then starts the hotspot. The usual pictures carry on, and the code and the letters come between them, together for 65 seconds, about every six minutes. They stay up while a phone has the setup page open, and in the first 35 minutes after power on also once a phone has only joined the hotspot: later that says little, because a phone that has been on the hotspot before joins it by itself. About every five minutes the display tries the saved network again, or after 15 while a phone keeps the codes up. |
+| The same, on a display that is off, by hand or by the schedule | It lights up for the codes only during the first 30 minutes after power on, and then stays dark. Unplugging it and plugging it back in brings them back. A phone that has the setup page open when the 30 minutes are over keeps them until five minutes after it was last heard from. One that has only joined keeps them until 35 minutes after power on at the latest. A restart of the app alone does not count as power on. Without the internet a display that has just been powered on does not know the time, so it cannot follow the schedule and is on until it does; one that was switched off by hand is off all the same. |
 | A display that has never been set up, or was reset, is off by an old setting | Shows its codes all the time, until the dashboard has been opened. |
 | The Wi-Fi drops while it is running | The display carries on, and NetworkManager joins again by itself. It stops trying once a router has refused the password, so after ten minutes the app asks for the saved network too, and again every five. There is no hotspot until the next power on. |
 | The PIN is forgotten | Switch the router off, unplug the display and plug it back in, wait about five minutes for the code or the letters and set it up again with a new PIN, with the router back on by the time the Wi-Fi details are sent. Until then the phone has to stay awake with the setup page open: when it has been silent for five minutes the display tries the saved network, and is back on it with the old PIN. A display that is off shows them too, for the first half hour. The dashboard's PIN page says all this as well. Nothing else is lost. |

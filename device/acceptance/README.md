@@ -33,8 +33,8 @@ Keep the second card as it is, for its evidence. More in [device/README.md](../R
   `on_pi sudoedit /etc/celestial/device.env`, then `on_pi sudo systemctl restart celestial-app.service`, and link the
   account in Settings. Without them everything else can still be tested.
 - The router: you have to be able to unplug it, to unplug only its internet line, and to change its Wi-Fi password.
-- For the update steps, a release in the registry: a pushed version tag. Without one leave out 3.3, 4.6 and 5.4, and do
-  them before hand-over.
+- For the update steps, a release in the registry: a pushed version tag. Without one leave out 3.3, 4.6 and the two
+  checks for updates in 5.4, and do them before hand-over.
 
 | Stage | At the device | Waiting | SSH connections (key touches) |
 | --- | --- | --- | --- |
@@ -119,13 +119,14 @@ time. Do not begin 1.3 unless you can finish it: half way through, the display i
 ### 1.1 From power to picture, in the dark (2 min)
 
 Make the room dark. Unplug the display, wait ten seconds, look at the panel and plug it in. Note the seconds until the
-small dot shows and until the picture shows.
+small dot shows and until the start-up animation begins. That is a comet and then the ringed planet; it takes about nine
+seconds, and the picture comes after it.
 
 | Good | Bad, and what to do | Blocks |
 | --- | --- | --- |
 | Completely dark until a small **blue** dot in the **top right corner** | *A row or some pixels light up before the dot:* nothing drives the pin that switches the LEDs off until the panel program runs. In `device/provision.sh`, in `configure_firmware`, under the line with `dtoverlay=disable-bt`, add `block+="gpio=18=op,dh"$'\n'`, do stage 0, step 4 again and look again. That this is how the firmware wants it written is from memory: **looking again is what finds out**. | yes: no update can change it |
 | The dot is easy to see and does not light the room | Say so: its two brightnesses are in `panel/src/boot_dot.h`. | no |
-| The picture follows the dot: the QR code of its own address, or the usual pictures if you have opened the dashboard before. No pass mark: nobody has measured the time | If it takes longer than a minute, send the survey of 1.2 back before going on. | no |
+| The animation follows the dot, and then comes the picture: the QR code of its own address, or the usual pictures if you have opened the dashboard before. No pass mark: nobody has measured the time | If it takes longer than a minute, send the survey of 1.2 back before going on. | no |
 
 ### 1.2 Five test pictures, and everything the Pi can say about itself (5 min)
 
@@ -143,7 +144,7 @@ For a `BAD` line after the pictures:
 | BAD | What it means and what to do | Blocks |
 | --- | --- | --- |
 | bars: colours in another order | The panel wants another colour order. No setting for it: send a photo. | yes |
-| bars: top and bottom half show the same | The panel's fifth address line does not arrive (the Bonnet's "E" pads). The same panel and Bonnet ran v0.2.3, so look at the cable first. Send a photo. | yes |
+| scroll: the line of text appears at more than one height, in bright and complete copies, or in broken pieces (the QR code of stage 0 is broken too) | The panel's fifth address line does not arrive (the Bonnet's "E" pads). The same panel and Bonnet ran v0.2.3, so look at the cable first. Send a photo. | yes |
 | bars: nothing lit, though the app says it shows something | `sudo journalctl -b -u celestial-panel` is in the survey under "What the panel program said": paste it back. | yes |
 | grey or white: flicker | Do [2.1, the supply](#21-the-supply-10-min) first, then 2.3 and 2.4. | yes, if none of them cures it |
 | white: sparkling or stray pixels | [2.2](#22-stray-pixels-only-if-white-or-checker-showed-any-3-min). | yes, if it does not cure it |
@@ -192,7 +193,7 @@ display", "Reset this display". **From here the Pi is off your Wi-Fi and SSH doe
    length.** Note from where it worked and how long it took. The phone offers to join `celestial-melody-setup`: join.
 3. Within seconds the panel shows another code first, the one of the setup page. Scan it. The page opens.
 4. Enter your Wi-Fi's name and password and a made-up PIN. Press Connect.
-5. The panel joins your Wi-Fi and shows one more code. The phone goes back to your Wi-Fi by itself; scan the code. The
+5. The panel says "JOINING YOUR WI-FI" and then shows one more code. The phone goes back to your Wi-Fi by itself; scan the code. The
    dashboard opens and asks for the PIN.
 
 | Good | Bad, and what to do | Blocks |
@@ -210,7 +211,7 @@ with the letters, then `ssh pi@10.42.0.1` (nobody has tried that).
 Put a finger on the supply, its plug at the panel, the panel's back. Warm is right; too hot to stay on is a reason to
 stop.
 
-**Paste back after stage 1:** `1-first.txt`; the seconds to the dot and to the picture; whether anything lit before the
+**Paste back after stage 1:** `1-first.txt`; the seconds to the dot and to the animation; whether anything lit before the
 dot; from how far each code was read, by which phone; whether the letters could be typed; what was warm.
 
 ## Stage 2: the settings of the panel
@@ -226,7 +227,8 @@ was which, with the panel's own numbers. Ctrl-C ends one early and keeps what wa
 
 First, because a weak supply looks like bad settings. The meter goes to header pins 2 (5 V) and 6 (ground), which the
 Bonnet passes through, with the supply and cable that will be given away. In About this display, "Test pattern" (or on
-`http://celestial.local/console`) choose `grey` at brightness 1, then `white` at 100, then go back and forth. Note three
+`http://celestial.local/console`) choose `grey` at brightness 1, then `white` at 100, then go back and forth. The brightness is on Home.
+With a PIN the console works once it has been entered on `http://celestial.local` in the same browser. Note three
 voltages, and the current if the meter can.
 
 | Good | Bad, and what to do | Blocks |
@@ -299,7 +301,7 @@ A large download needs a source. In a second terminal on the laptop, which has t
 never ends, and look up the laptop's address:
 
 ```
-docker run --rm --name cm-stream -p 8000:8000 node:24-trixie-slim node -e 'require("http").createServer((_, answer) => { const block = Buffer.alloc(1 << 20); const fill = () => { while (answer.write(block)); answer.once("drain", fill) }; fill() }).listen(8000)'
+docker run --rm --detach --name cm-stream -p 8000:8000 node:24-trixie-slim node -e 'require("http").createServer((_, answer) => { const block = Buffer.alloc(1 << 20); const fill = () => { while (answer.write(block)); answer.once("drain", fill) }; fill() }).listen(8000)'
 ipconfig getifaddr en0
 ```
 
@@ -358,7 +360,7 @@ minutes: `on_pi $A/loads.sh quiet 300 | tee $OUT/3-slideshow.txt`. The same mark
 ### 3.2 Three phones on Home (5 min)
 
 Open the dashboard's Home on every phone you have, with music playing if Spotify is linked, and `/console` on the
-laptop:
+laptop (with a PIN, enter it on `http://celestial.local` first, in the same browser):
 
 ```
 on_pi $A/loads.sh quiet 60 | tee $OUT/3-phones.txt
@@ -370,7 +372,7 @@ they rise and you see it: [the kernel's gate](#if-late-refreshes-can-still-be-se
 ### 3.3 An update, three times (20 min)
 
 Settings, "Software": check, and install, with an animation showing and the dashboard open on a phone. When it is
-kept, "Go back", and install again; three installs in all. Start the second from the recovery page,
+kept, "Go back", then "Check for updates", after which "Install now" is there again; three installs in all. Start the second from the recovery page,
 `http://celestial.local:8081/`, instead. For the third, first give the schedule a time in which the display is off,
 now. Start this just before the first:
 
@@ -383,7 +385,7 @@ on_pi $A/loads.sh quiet 240 | tee $OUT/3-update.txt
 | Good | Bad, and what to do | Blocks |
 | --- | --- | --- |
 | The picture stays smooth during the download and the unpacking | `updater=` in `3-update.txt` says what it took; paste back. | if you see it |
-| "Installed" each time, about a minute after the restart | Note the reason the page gives, and `on_pi curl -s http://localhost:8081/v1/status` | yes |
+| Each time, about a minute after the restart, Software names the new version and says "Installed", and so does `http://celestial.local:8081/` under "Last result" | Note the reason the page gives, and `on_pi curl -s http://localhost:8081/v1/status` | yes |
 | The third time the panel lights for the trial, is kept, and goes dark again | Paste back. | yes |
 | `on_pi "sudo ls /data/releases; df -m /data; pid=\$(systemctl show -p MainPID --value celestial-updater); grep VmHWM /proc/\$pid/status"`: at most two releases, updater under 25000 kB | Paste back. | no |
 
@@ -395,7 +397,7 @@ Pull the router's internet line. Open Weather on a phone. Then unplug the displa
 
 | Good | Bad, and what to do | Blocks |
 | --- | --- | --- |
-| After some minutes Home says that the display can't reach the internet, and the message goes after the line is back | With no weather place and no Spotify nothing is asked, and nothing is noticed: then this says nothing. | no |
+| Once the display is plugged back in, Home says that the clock isn't set yet and sets itself from the internet, and the message goes after the line is back. Before that Home may say that the display can't reach the internet, but it can take over twenty minutes to notice, unless Spotify is linked | Paste back. | no |
 | After the power cut the picture comes at the usual time, **with no wrong time on it** | Paste back. | yes |
 | The Weather page says that the clock isn't set yet, and shows no current temperature | Paste back. | no |
 | With the line back, the clock appears by itself | `on_pi "timedatectl; systemctl status systemd-timesyncd --no-pager"` | yes |
@@ -592,7 +594,7 @@ on_pi "sudo $A/boots.sh stop; sudo systemctl stop celestial-select.service && su
 | ... "the release was chosen before /data was mounted" never | The order of the start is wrong: after a power cut a display could forget its settings. | yes |
 | `last_result=` is `installed`, `rolled_back`, `interrupted` or `-` | Paste back. | yes |
 | ... or `refused`, if `last_reason=` speaks of the clock, the internet or the update server, or a version that is still being confirmed: right after a power cut the updater turns an install down before it touches anything | Another reason: paste back. | yes |
-| The seconds to the first picture are about the same, also with the router off | Something waits for the network. They count from the kernel's start: the stopwatch of 1.1 minus these is the firmware's part. | if the router matters |
+| The seconds to the first picture are about the same, also with the router off | Something waits for the network. They count from the kernel's start: the stopwatch of 1.1, to the start of the animation, minus these is the firmware's part. | if the router matters |
 | `check_from_s` to `check_to_s`: a moment, and longer only for the repair and the erase | Over 30 seconds on an ordinary start is a panel that stays dark too long. | no |
 | `e2fsck exit status 0` | The power cuts damaged the storage beyond what the start repairs. | yes |
 
@@ -601,9 +603,10 @@ the starts of 4.4 had no router.
 
 ## Stage 5: heat, and a day's run
 
-In the closed housing, where it will stand, set up as it will be given away. The laptop stays open, on its charger, on
-the same Wi-Fi; `caffeinate` keeps it awake until you close the terminal. All four runs are one command, which asks
-for the password **once, at the start**:
+In the closed housing, where it will stand, set up as it will be given away: the reset of 3.7 and the erasing of 4.5
+forgot things, so link Spotify, choose the place, set the PIN and add the photos again first. The laptop stays open,
+on its charger, on the same Wi-Fi; `caffeinate` keeps it awake until you close the terminal. All four runs are one
+command, which asks for the password **once, at the start**:
 
 ```
 caffeinate -i -w $$ &
