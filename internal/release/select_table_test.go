@@ -90,7 +90,8 @@ type selectRow struct {
 	// pending and tries are the state's fields afterwards.
 	pending string
 	tries   int
-	// rolledBack is the reason of the rolled_back outcome recorded, or "" when no outcome is recorded.
+	// rolledBack is the reason of the outcome recorded for the pending release, or "" when it was not given up.
+	// What a damaged installed release leaves in the state follows from the directories: see rowState.
 	rolledBack string
 }
 
@@ -109,7 +110,7 @@ var selectTable = []selectRow{
 	{stateOnlyCurrent, allMissing, SlotFactory, "", 0, ""},
 	{stateOnlyCurrent, allShort, SlotFactory, "", 0, ""},
 
-	// Current and previous: a damaged current falls to the previous release without touching the state
+	// Current and previous: a damaged current falls to the previous release and is marked bad
 	{stateCurrentAndPrevious, allValid, SlotCurrent, "", 0, ""},
 	{stateCurrentAndPrevious, firstMissing, SlotPrevious, "", 0, ""},
 	{stateCurrentAndPrevious, firstShort, SlotPrevious, "", 0, ""},

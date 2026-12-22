@@ -77,6 +77,8 @@ type Config struct {
 	// StagedEnvironment is given to the staged updater's self-check, so that it tries the same
 	// registry as this one.
 	StagedEnvironment []string
+	// IsMounted reports whether the data filesystem is mounted, usable or not.
+	IsMounted func(path string) bool
 	// EraseData starts the unit that recreates the data filesystem and reboots.
 	EraseData func(ctx context.Context) error
 
@@ -119,11 +121,15 @@ type Status struct {
 	Previous   string          `json:"previous"`
 	Pending    string          `json:"pending"`
 	DataUsable bool            `json:"data_usable"`
-	Phase      Phase           `json:"phase"`
-	Available  *Available      `json:"available"`
-	CheckedAt  string          `json:"checked_at"`
-	LastResult *LastResult     `json:"last_result"`
-	Error      string          `json:"error"`
+	// DataMounted tells the two kinds of unusable storage apart. Storage that is mounted passed the check at
+	// boot and failed since, which the check at the next boot repairs. Storage that is not could not be
+	// repaired.
+	DataMounted bool        `json:"data_mounted"`
+	Phase       Phase       `json:"phase"`
+	Available   *Available  `json:"available"`
+	CheckedAt   string      `json:"checked_at"`
+	LastResult  *LastResult `json:"last_result"`
+	Error       string      `json:"error"`
 }
 
 // Updater is the one updater of a device. It runs at most one job at a time.
@@ -138,6 +144,8 @@ type Updater struct {
 	mutex    sync.Mutex
 	phase    Phase
 	selector SelectorStatus
+	// dataMounted is as old as selector
+	dataMounted bool
 	// runningID is the id the running release was installed under, read from its DIGEST. Empty for
 	// a factory release that records none.
 	runningID  string
@@ -213,15 +221,16 @@ func (u *Updater) Status() Status {
 	defer u.mutex.Unlock()
 
 	status := Status{
-		Version:    u.config.Version,
-		Current:    u.selector.Current,
-		Previous:   u.selector.Previous,
-		Pending:    u.selector.Pending,
-		DataUsable: u.selector.DataUsable,
-		Phase:      u.phase,
-		CheckedAt:  u.checkedAt,
-		LastResult: u.lastResult,
-		Error:      u.checkError,
+		Version:     u.config.Version,
+		Current:     u.selector.Current,
+		Previous:    u.selector.Previous,
+		Pending:     u.selector.Pending,
+		DataUsable:  u.selector.DataUsable,
+		DataMounted: u.dataMounted,
+		Phase:       u.phase,
+		CheckedAt:   u.checkedAt,
+		LastResult:  u.lastResult,
+		Error:       u.checkError,
 	}
 	if running := u.selector.Running; running != nil {
 		status.Running = &RunningRelease{ID: running.ID, Slot: running.Slot}
@@ -286,9 +295,10 @@ func (u *Updater) refreshSelector(ctx context.Context) (SelectorStatus, error) {
 	if err != nil {
 		return SelectorStatus{}, err
 	}
+	dataMounted := u.config.IsMounted(u.config.Data)
 	u.mutex.Lock()
 	defer u.mutex.Unlock()
-	u.selector = status
+	u.selector, u.dataMounted = status, dataMounted
 	return status, nil
 }
 
@@ -312,7 +322,7 @@ func (u *Updater) check(ctx context.Context) {
 	if _, err := u.refreshSelector(ctx); err != nil {
 		u.config.Log.Printf("selector status: %v", err)
 	}
-	release, err := u.resolve(ctx, u.config.Registry.Reference)
+	release, err := u.resolve(ctx)
 	if ctx.Err() != nil {
 		return
 	}
@@ -332,14 +342,14 @@ func (u *Updater) check(ctx context.Context) {
 	}
 }
 
-// resolve asks the registry what a tag or digest names, once the clock can be trusted.
-func (u *Updater) resolve(ctx context.Context, reference string) (registry.Release, error) {
+// resolve asks the registry which release the channel names, once the clock can be trusted.
+func (u *Updater) resolve(ctx context.Context) (registry.Release, error) {
 	if err := u.waitForClock(ctx); err != nil {
 		return registry.Release{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, u.config.Overall)
 	defer cancel()
-	return u.client.Resolve(ctx, reference)
+	return u.client.Resolve(ctx, u.config.Registry.Reference)
 }
 
 const (

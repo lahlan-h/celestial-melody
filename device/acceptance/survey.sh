@@ -43,6 +43,8 @@ section "How it was booted"
 show cat /proc/cmdline
 show_file /sys/devices/system/cpu/isolated
 show_file /sys/devices/system/cpu/nohz_full
+echo "cgroup controllers (a memory limit in a unit only works if memory is among them):"
+show_file /sys/fs/cgroup/cgroup.controllers
 echo "/boot/firmware/config.txt without comments and blank lines:"
 grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' /boot/firmware/config.txt 2>&1 | sed 's/^/  /'
 show vcgencmd get_config int
@@ -79,7 +81,7 @@ show_file /sys/class/thermal/thermal_zone0/temp
 show_file /proc/loadavg
 show_file /proc/sys/kernel/sched_rt_runtime_us
 
-section "Supply and throttling (0x0 is right; bit 0 or bit 16 set means the 5 V supply sagged)"
+section "Supply and throttling (bit 0 or 16 set: the 5 V supply sagged; 0x0 may only mean no detector, so measure)"
 show_file /sys/devices/platform/soc/soc:firmware/get_throttled
 show vcgencmd get_throttled
 show vcgencmd measure_volts core
@@ -99,7 +101,7 @@ show cat /proc/softirqs
 section "Everything that is on core 3 right now"
 ps -eLo psr,cls,rtprio,pcpu,tid,comm | awk 'NR == 1 || $1 == 3'
 
-section "The panel's and the app's threads (FF is realtime)"
+section "The panel's and the app's threads (FF is realtime; the app's Cpus_allowed_list must be 0-2)"
 for program in panel app updater; do
   process="$(pgrep -o -x "$program" || true)"
   if [[ -n "$process" ]]; then
@@ -119,6 +121,7 @@ for attribute in name type manfid oemid date hwrev fwrev preferred_erase_size; d
   show_file "/sys/block/mmcblk0/device/$attribute"
 done
 show_file /sys/block/mmcblk0/size
+show_file /sys/block/mmcblk0/queue/scheduler
 show_file /sys/kernel/debug/mmc0/ios
 show df -h / /boot/firmware /data
 grep -E ' (mmcblk0|loop[0-9]+) ' /proc/diskstats

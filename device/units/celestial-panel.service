@@ -17,6 +17,13 @@ StartLimitBurst=10
 OnFailure=celestial-fallback@%n.service
 
 [Service]
+# Only for WatchdogSec= below: the panel says that it is alive, not when it is ready
+NotifyAccess=main
+# The panel sends WATCHDOG=1 with its report, once a second. One that waits for ever on hardware that stopped
+# answering sends none and is killed; without this the app would be blamed for it, and its release marked bad.
+# The number belongs with the start limit above: hardware that stays broken gives a start every 16 seconds,
+# too few to reach ten in two minutes, so no release is marked bad for it either. Under about 12 it would be.
+WatchdogSec=15
 # Empty unless device.env sets it; without this line systemd warns about an unset variable at each start
 Environment=CELESTIAL_PANEL_ARGS=
 EnvironmentFile=-/etc/celestial/device.env

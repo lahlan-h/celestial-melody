@@ -8,6 +8,7 @@
 
 #include "display.h"
 #include "options.h"
+#include "process.h"
 #include "protocol.h"
 
 // The protocol loop: asks the app for one frame at each frame boundary, shows what arrives, and falls
@@ -43,6 +44,7 @@ class Panel {
   const int listener_;
   const int signals_;
   std::unique_ptr<Display> display_;
+  KeepAlive keep_alive_;
 
   // How long a frame stays on the panel
   const int64_t frame_period_;

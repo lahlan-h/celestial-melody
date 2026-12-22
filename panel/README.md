@@ -102,7 +102,8 @@ Adafruit RGB Matrix Bonnet), and from reading the library's source at the pinned
 The process also: locks its memory (`mlockall`), with thread stacks of 256 kB so that locking does not
 pin 8 MB a thread; keeps its own thread on cores 0 to 2, because the library pins the refresh thread to
 core 3; blocks SIGTERM and SIGINT in every thread and takes them through a descriptor, so a signal
-never interrupts a refresh; allocates nothing once it is running; and checks at start that the refresh
+never interrupts a refresh; allocates nothing once it is running; sends systemd `WATCHDOG=1` with each report, once
+a second, so that a panel stuck on its hardware is killed and started again; and checks at start that the refresh
 thread really has `SCHED_FIFO` priority 99 on core 3, which the library itself only warns about.
 
 ## Still to be decided on the hardware

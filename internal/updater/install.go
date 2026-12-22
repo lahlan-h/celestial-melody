@@ -36,7 +36,7 @@ func (u *Updater) install(ctx context.Context) {
 	attempt := Attempt{StartedAt: u.timestamp(), Phase: PhaseChecking}
 	u.mutex.Lock()
 	if u.found != nil {
-		// Install what the owner was shown, even if the channel has moved since
+		// What the owner was shown is the only release this may install
 		attempt.TargetID, attempt.TargetVersion = u.found.ID, u.found.Version
 	}
 	u.mutex.Unlock()
@@ -88,13 +88,16 @@ func (u *Updater) runInstall(ctx context.Context, attempt *Attempt) error {
 		return fmt.Errorf("could not record the attempt: %w", err)
 	}
 
-	reference := u.config.Registry.Reference
-	if attempt.TargetID != "" {
-		reference = "sha256:" + attempt.TargetID
-	}
-	release, err := u.resolve(ctx, reference)
+	release, err := u.resolve(ctx)
 	if err != nil {
 		return err
+	}
+	if attempt.TargetID != "" && attempt.TargetID != release.ID {
+		// The channel moved since the check, which is also how a faulty release is withdrawn
+		u.mutex.Lock()
+		u.found = &release
+		u.mutex.Unlock()
+		return errors.New("the version on offer has changed since you last looked; look again before you install")
 	}
 	attempt.TargetID, attempt.TargetVersion = release.ID, release.Version
 	if release.ID == u.runningID {

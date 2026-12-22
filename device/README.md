@@ -85,14 +85,14 @@ restart, because none of them could be checked without the Pi.
 | Programs | `/usr/local/lib/celestial/selector` and the helper scripts. | The frozen part: no update ever replaces it. |
 | Factory release | `/usr/local/lib/celestial/factory/`, verified against its MANIFEST. `DIGEST` is written as `factory` if the release has none. | The release that always exists, whatever happens to `/data`. |
 | Settings | `/etc/celestial/device.env`, mode 0600, every key commented out; left alone if it exists. | Read by the three release units. |
-| Kernel command line | Adds `isolcpus=3`; keeps `fsck.repair=yes`. Original kept as `cmdline.txt.before-celestial`. | The matrix library pins its refresh thread to core 3; `isolcpus` keeps ordinary programs off it. |
+| Kernel command line | Adds `isolcpus=3` and `cpufreq.default_governor=performance`; keeps `fsck.repair=yes`. Original kept as `cmdline.txt.before-celestial`. | The matrix library pins its refresh thread to core 3; `isolcpus` keeps ordinary programs off it. The governor is for a boot in which the panel starts too early to set it, see below. |
 | `config.txt`: sound | `dtparam=audio=on` becomes `dtparam=audio=off`. | The Pi's sound uses the PWM hardware that the matrix library times the panel with; the library refuses to start while the sound module is loaded. |
 | `config.txt`: graphics | `dtoverlay=vc4-kms-v3d` is commented out (`#celestial# ` in front). | The device has no screen. The overlay loads the graphics driver, which reserves memory (CMA) on a 512 MB board for nothing. |
 | `config.txt`: `gpu_mem=16` | Only if `start_cd.elf` and `fixup_cd.dat` are on the boot partition. | Gives the memory the firmware keeps for graphics back to Linux. 16 selects the cut-down firmware, which must be there or the Pi does not start; hence the check. |
 | `config.txt`: Bluetooth | `dtoverlay=disable-bt`; `bluetooth.service` and `hciuart.service` disabled if present. | Not used. One less radio and one less source of interrupts. |
 | `config.txt`: crash log | `dtoverlay=ramoops,total-size=0x20000,console-size=0x10000` | Keeps the kernel's last messages in 128 KiB of memory across a reset. After the restart they are in `/var/lib/systemd/pstore/`. The old resets left nothing behind; this is so the next one does. |
 | Sound module | `/etc/modprobe.d/blacklist-rgb-matrix.conf` with `blacklist snd_bcm2835`, then `update-initramfs -u`. | As above. The initramfs has its own copy of the blacklist. |
-| Governor | `/etc/udev/rules.d/60-ondemand-governor.rules -> /dev/null` | Raspberry Pi OS sets the `ondemand` governor through this udev rule. The matrix library sets `performance` when the panel starts, which is now early in the boot; the rule could undo it seconds later. |
+| Governor | `/etc/udev/rules.d/60-ondemand-governor.rules -> /dev/null` | Raspberry Pi OS sets the `ondemand` governor through this udev rule. The matrix library sets `performance` when the panel starts, which is now early in the boot; the rule could undo it seconds later. The library tries once and says nothing if it fails, so the kernel command line asks for `performance` as well; without either the kernel would use `ondemand`. |
 | Wi-Fi | `/etc/NetworkManager/conf.d/wifi-powersave-off.conf` (`wifi.powersave = 2`) | A dozing radio answers a phone slowly. |
 | Wi-Fi setup | `/etc/polkit-1/rules.d/10-celestial-wifi.rules` lets user `celestial` control NetworkManager: hotspot, scan, join, save and delete networks. | The app runs without privileges and does the first-time setup. |
 | The Imager's Wi-Fi | Moved from `/etc/netplan` to `/etc/NetworkManager/system-connections/celestial-melody-home.nmconnection`; the country goes to `/etc/modprobe.d/celestial-wifi-country.conf`. | netplan makes its profile anew at every start, so a display that was reset would remember its giver's Wi-Fi. |
@@ -119,7 +119,9 @@ Originals of the three edited system files are kept once, as `/boot/firmware/con
   unplugged a few times in a row would lose a good release that way, and a weak supply would look the same.
   The recovery page can leave such a release by hand.
 - **`MemoryMax=` on the app.** The stock command line of this Pi had `cgroup_disable=memory`, so the limit
-  would silently not exist.
+  would silently not exist. `survey.sh` prints what this system has (`cgroup.controllers`). If `memory` is among
+  them, `MemoryMax=160M` on the app and `64M` on the updater could be added; nothing measured comes near that, so
+  leaving them out is fine too. Never `MemoryHigh=`: it slows the drawing down instead of ending it.
 
 ### The data filesystem
 
@@ -191,9 +193,9 @@ and the three programs run from that one directory until the next generation.
 | --- | --- |
 | `celestial-data-check.service` | At boot, before `/data` is mounted: `e2fsck -y` on the image, or, when an erase was asked for, a new filesystem. If it fails, the mount is not attempted. |
 | `celestial-select.service` | Runs `selector select` once the attempt to mount `/data` is over, successful or not. It starts very early (no dependency on the network or on `sysinit.target`). It wants the three units below and the deadline timer, so starting it starts them. The only unit that is enabled. |
-| `celestial-panel.service` | `/run/celestial/current/panel`, as root, plus the flags in `CELESTIAL_PANEL_ARGS`. Never killed for memory (`OOMScoreAdjust=-1000`), may lock its memory, 1 MiB stacks. Not sandboxed: the matrix library writes to `/sys` and `/proc/sys` and maps `/dev/mem`. |
+| `celestial-panel.service` | `/run/celestial/current/panel`, as root, plus the flags in `CELESTIAL_PANEL_ARGS`. Has a 15 s watchdog, fed once a second. Never killed for memory (`OOMScoreAdjust=-1000`), may lock its memory, 1 MiB stacks. Not sandboxed: the matrix library writes to `/sys` and `/proc/sys` and maps `/dev/mem`. |
 | `celestial-app.service` | The release's `app`, as user `celestial`, on port 80. `Type=notify` with a 30 s watchdog. Sees the whole system read-only except its data directory. |
-| `celestial-updater.service` | `/run/celestial/current/updater serve`, as root, on port 8081. |
+| `celestial-updater.service` | `/run/celestial/current/updater serve`, as root, on port 8081. A fifth of the usual weight for processor and card, so that an install does not hold up the app. |
 | `celestial-fallback@.service` | Runs `selector fallback <unit>` when one of the three has hit its start limit. |
 | `celestial-deadline.timer`, `.service` | 180 s after each generation starts, runs `selector deadline`. |
 | `celestial-erase-data.service` | Leaves a request to erase the data filesystem and restarts the Pi. |
@@ -208,6 +210,10 @@ How they hold together:
   or, at the factory copy, wait 30 s and start that one unit again (the updater keeps running there, because
   installing a release is the way out). `RestartMode=direct` is what makes this fire once, at the limit,
   and not at every crash.
+- **A panel that hangs** (the hardware it waits for stopped answering) is killed by its watchdog after 15 s and
+  started again. If it hangs at every start this goes on for ever, on purpose: a start every 16 s stays under the
+  panel's start limit, so no release is given up for a fault of the hardware. `WatchdogSec=` and the start limit
+  have to be changed together. A release whose panel does not send `WATCHDOG=1` cannot run with this unit.
 - **If the selector itself fails**, the device still lights up. `helpers/select-generation` then points
   `/run/celestial/current` at the factory copy by its fixed path, and `helpers/unit-kept-failing` does
   the restarting itself after 30 s when `selector fallback` fails. No path ends in a unit that stays failed.
@@ -228,23 +234,30 @@ How they hold together:
 
 The app sets the Wi-Fi up, through NetworkManager's `nmcli`. Nobody needs a computer for it:
 
-1. A display without a saved network starts a hotspot of its own and shows a QR code. The person joins the
-   hotspot with a phone, scans the code, and enters the home Wi-Fi's name and password and a new 4-digit PIN.
-2. The display joins that network and shows a second QR code, with its new address. It stays until the
-   dashboard has been opened once.
+1. A display without a saved network starts a hotspot of its own and shows a QR code. Scanned with a phone's
+   camera, it joins the phone to the hotspot. The panel then shows the address of the setup page as a QR code, in
+   turns with the first one, 20 seconds each. On that page the person enters the home Wi-Fi's name and password
+   and a new 4-digit PIN.
+2. The display joins that network and shows another QR code, with its new address. It stays until the dashboard
+   has been opened once.
 3. If the details were wrong, a red dot flashes and the hotspot comes back.
 
 A display provisioned with the Imager's Wi-Fi skips the first step, and has no PIN until one is set in Settings.
 
 | What happens | What the display does |
 | --- | --- |
-| The saved network is missing at power on | Waits five minutes, then starts the hotspot. About every five minutes it tries the saved network again, unless a phone is in the middle of setup. |
-| The Wi-Fi drops while it is running | Nothing: the display carries on, and NetworkManager joins again by itself. |
-| The PIN is forgotten | Power it on out of reach of its Wi-Fi, wait five minutes, and set it up again with a new PIN. |
-| "Reset this display" in Settings, under "About this display" | Forgets the Wi-Fi, Spotify and the PIN, and starts setup again. Photos and settings stay, the two dates of the special days among them: take those out first for a display that goes to somebody else. |
+| The saved network is missing at power on | Waits five minutes, then starts the hotspot. The usual pictures carry on, and the QR code comes between them for 20 seconds every three minutes; once a phone has joined the hotspot, the codes stay up. About every five minutes the display tries the saved network again, or after 15 while a phone is in the middle of setup. |
+| The Wi-Fi drops while it is running | The display carries on, and NetworkManager joins again by itself. It stops trying once a router has refused the password, so after ten minutes the app asks for the saved network too, and again every five. There is no hotspot until the next power on. |
+| The PIN is forgotten | Switch the router off, unplug the display and plug it back in, wait for the QR code and set it up again with a new PIN, with the router back on by the time the Wi-Fi details are sent. The dashboard's PIN page says so too. Nothing else is lost. |
+| Somebody guesses at the PIN | After five wrong ones an address waits a minute, after five more ten minutes, then an hour each time. All addresses together get 15 wrong ones, and one more every two minutes; until then every phone that has yet to enter the PIN waits too. The journal names the address, never the PIN. |
+| "Reset this display" in Settings, under "About this display" | Forgets the Wi-Fi, Spotify, the PIN and the dates of the birthday and the anniversary, ends a test pattern, and starts setup again, with a new password for the hotspot. The photos and the other settings stay, the place for the weather among them: delete the photos first for a display that goes to somebody else. |
 
-The hotspot's name and password are `HOTSPOT_SSID` and `HOTSPOT_PASSWORD` in `device.env`; without them they are
-`celestial-melody-setup` and `password`.
+The hotspot is called `celestial-melody-setup`, or what `HOTSPOT_SSID` in `device.env` says. Its password is random,
+made by each display when it first needs one and again after a reset, and kept in `/data/app/hotspot-password`. It is
+shown only in the QR code on the panel, which a test pattern does not cover during setup, so whoever is on the hotspot
+has stood in front of the display since its last reset. That is why setting it up there
+replaces a forgotten PIN without asking for it; the new PIN and the new network take the place of the old ones only
+once the network has been joined. Until setup is done the dashboard shows and changes nothing else.
 
 **Before giving the display away:** the Imager's `network-config` file on the boot partition may still hold your
 Wi-Fi password in plain text after a reset. Look for it before the display leaves the house.
@@ -275,9 +288,9 @@ Wi-Fi password in plain text after a reset. Look for it before the display leave
 ```
 
 `/etc/celestial/device.env` keys, all optional: `CELESTIAL_UPDATE_IMAGE`, `CELESTIAL_UPDATE_CHANNEL`,
-`CELESTIAL_REGISTRY_URL`, `CELESTIAL_PANEL_ARGS`, `HOTSPOT_SSID`, `HOTSPOT_PASSWORD`, `SPOTIFY_CLIENT_ID`,
+`CELESTIAL_REGISTRY_URL`, `CELESTIAL_PANEL_ARGS`, `HOTSPOT_SSID`, `SPOTIFY_CLIENT_ID`,
 `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. After changing `CELESTIAL_PANEL_ARGS`:
-`sudo systemctl restart celestial-panel.service`; after a `HOTSPOT_` or `SPOTIFY_` key:
+`sudo systemctl restart celestial-panel.service`; after `HOTSPOT_SSID` or a `SPOTIFY_` key:
 `sudo systemctl restart celestial-app.service`. A `device.env` that exists is never rewritten, so on a Pi that was
 provisioned before a key existed it has to be added by hand. What Spotify needs is in the
 [main README](../README.md#spotify).
@@ -291,8 +304,9 @@ device/install-release.sh factory <release directory>
 copies the release and runs `sudo provision.sh --factory-only`: the release is verified, swapped into
 `/usr/local/lib/celestial/factory`, and the display restarts from it at once (through the selector's
 `/run/celestial/force-factory` marker). The selector, the units and the system settings are not touched.
-Until the Pi is next restarted it runs the factory copy even if a release installed by the updater is the
-current one. Releases do not otherwise arrive this way: the updater installs only what the registry serves.
+Until the Pi is next restarted, or an update is installed, it runs the factory copy even if a release installed
+by the updater is the current one. Releases do not otherwise arrive this way: the updater installs only what the
+registry serves.
 
 ## Going back to v0.2.3
 
@@ -371,8 +385,8 @@ too. This way has never been tried on a Pi; a freshly flashed card is the one th
 - Never push a `v0.2.x`-style tag from `main` unless you mean to release the old build: its workflow moves
   `latest`. Tags pushed from this branch run this branch's workflow, which does not.
 - Do not delete the `v0.2.3` image or the `latest` tag from the package's page on GitHub.
-- Keep `packages/core/.env` from the `main` checkout. This build wants the same five values in
-  `/etc/celestial/device.env`.
+- Keep `packages/core/.env` from the `main` checkout. This build takes the same Spotify values
+  and hotspot name in `/etc/celestial/device.env`; it makes the hotspot's password itself.
 
 ## When something is wrong
 
@@ -380,7 +394,10 @@ In order of how much is lost:
 
 1. **The recovery page, `http://celestial.local:8081/`.** Served by the updater, so it works when the app
    is dead. It shows the versions and the last result and offers: check, install, revert, and, only when
-   the storage cannot be used, erase storage.
+   the storage could not be opened at the last start, erase storage. While the app answers and a PIN is set, a phone
+   has to have entered the PIN on the dashboard first; the page says so and links there. On the setup hotspot, where
+   the dashboard takes no PIN, it is open at `http://10.42.0.1:8081/`. When the app does not answer the page is open to
+   everybody on the network, because it is then the only way in.
 2. **Look.** `systemctl status 'celestial-*'`, `journalctl -b -u 'celestial-*'`,
    `cat /run/celestial/select.json`, `sudo /usr/local/lib/celestial/selector status`,
    `ls /var/lib/systemd/pstore/`. The journal is in memory: it starts empty at every boot.
@@ -394,6 +411,9 @@ In order of how much is lost:
 
 A data filesystem that is damaged is repaired at boot where `e2fsck` can. Where it cannot, `/data` stays
 unmounted, the factory copy runs with settings kept in memory, and the recovery page offers the erase.
+
+An error while the display runs only makes `/data` read-only, with everything still on it. **Unplugging the display
+and plugging it in again repairs that.** The recovery page and the dashboard say so, and the erase is refused.
 
 **Never run `e2fsck -y` on `/var/lib/celestial/data.img` by hand.** Given the file itself, `e2fsck` can
 write far beyond the end of a damaged filesystem, and the file grows: in the container a 1 GiB image came
@@ -413,7 +433,7 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
   the updater: `provision.sh` on a copy of the stock `config.txt`, `cmdline.txt` and `fstab`, run twice,
   with the second run changing nothing; the boot; a restart of the app leaving the panel alone; a new
   generation; the start limit and the fallback; a failing `selector select`; a failing
-  `selector fallback`; the app's watchdog; the deadline timer; a boot without `/data`; a damaged data
+  `selector fallback`; the app's watchdog and the panel's; the deadline timer; a boot without `/data`; a damaged data
   filesystem repaired at boot; one repaired into an empty filesystem, with its directories put back; a
   destroyed one leaving `/data` unmounted; the erase; the acceptance scripts against a canned
   `/api/status`.
@@ -428,7 +448,8 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
   flags still work then. No source was found that tests exactly this board with this system; the evidence
   is indirect (the overlay only loads the graphics driver; the documentation describes `gpu_mem=16` and the
   cut-down firmware). If it does not start, see "Changing config.txt" above.
-- `isolcpus=3` taking effect, and the governor staying at `performance` with the udev rule masked.
+- `isolcpus=3` and `cpufreq.default_governor=performance` taking effect, and the governor staying at `performance`
+  with the udev rule masked.
 - The `ramoops` overlay: that a crash log survives a watchdog reset and appears in
   `/var/lib/systemd/pstore/`.
 - `RuntimeWatchdogSec=15s` with the Pi's watchdog hardware, and that the Pi resets when systemd hangs.

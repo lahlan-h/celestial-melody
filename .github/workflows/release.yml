@@ -99,8 +99,16 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
+          # Only plain versions count. A v0.5.0-rc1 is for trying out, and sort puts it after v0.5.0, which would
+          # then never be offered.
+          plain='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if ! grep --quiet --extended-regexp "$plain" <<< "$GITHUB_REF_NAME"; then
+            echo "$GITHUB_REF_NAME is not a plain version; stable stays where it is"
+            exit 0
+          fi
           # Running an old release's job again must not offer devices that old release
-          newest="$(git ls-remote --tags --refs origin 'v*' | sed 's|.*/||' | sort --version-sort | tail -n 1)"
+          newest="$(git ls-remote --tags --refs origin 'v*' | sed 's|.*/||' | grep --extended-regexp "$plain" |
+            sort --version-sort | tail -n 1)"
           if [ "$GITHUB_REF_NAME" != "$newest" ]; then
             echo "$GITHUB_REF_NAME is not the newest release, $newest is; stable stays where it is"
             exit 0

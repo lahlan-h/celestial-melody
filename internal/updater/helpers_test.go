@@ -36,6 +36,9 @@ type fakeSelector struct {
 	calls     []string
 	statusErr error
 	switchErr error
+	// commitErr, when set, is asked about every commit. An error it returns leaves the state as it was.
+	commitErr func(call int) error
+	commits   int
 	clock     Clock
 }
 
@@ -60,6 +63,12 @@ func (selector *fakeSelector) Commit(context.Context) error {
 	selector.mutex.Lock()
 	defer selector.mutex.Unlock()
 	selector.calls = append(selector.calls, "commit")
+	selector.commits++
+	if selector.commitErr != nil {
+		if err := selector.commitErr(selector.commits); err != nil {
+			return err
+		}
+	}
 	status := &selector.status
 	status.LastOutcome = &Outcome{
 		At: selector.clock.Now().UTC().Format(time.RFC3339), From: status.Current, To: status.Pending,
@@ -135,6 +144,7 @@ type device struct {
 	celsius   float64
 	log       bytes.Buffer
 	synced    []string
+	unmounted bool
 	erased    int
 	published registrytest.Published
 	// stop ends the updater started last, the way stopping its process would.
@@ -195,6 +205,7 @@ func (d *device) start() *Updater {
 		Overall:    10 * time.Second,
 		Selector:   d.selector,
 		RunProgram: Execute,
+		IsMounted:  func(string) bool { return !d.unmounted },
 		EraseData: func(context.Context) error {
 			d.erased++
 			return nil

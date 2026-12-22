@@ -189,6 +189,11 @@ func (s *Selector) decideAndRecord(decide func(State, Facts) (decision, error)) 
 
 	err = s.saveState(facts, decided.state)
 	if err == nil {
+		if decided.endForceFactory && facts.ForceFactory {
+			if err := s.files.Remove(filepath.Join(s.Run, forceFactoryName)); err != nil {
+				s.logf("could not remove the marker %s: %v", forceFactoryName, err)
+			}
+		}
 		return decided, nil
 	}
 	if !decided.orFactory {

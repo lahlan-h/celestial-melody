@@ -13,6 +13,9 @@ const (
 	reasonMarkedBad    = "the release was marked bad"
 	reasonNotConfirmed = "did not confirm within 3 minutes"
 	reasonReverted     = "reverted by the user"
+	// Before the name of the failed unit, for a release that was kept and failed later.
+	reasonFailedLater = "it worked at first, but then "
+	reasonDamaged     = reasonFailedLater + "its files on the memory card were damaged"
 )
 
 // selectDecision is what `select` does: the state to record first, then the release to run.
@@ -31,6 +34,9 @@ type decision struct {
 	// orFactory is for the verbs that take a failing release out of service: when the state cannot be
 	// written they force the factory release instead of giving up.
 	orFactory bool
+	// endForceFactory takes the marker force-factory away once the state is written: with it the next
+	// generation would run the factory release and never try the pending one.
+	endForceFactory bool
 	// restart starts a new generation.
 	restart bool
 	// startUnit names one failed unit to start again by itself, after a wait. A failing part of the
@@ -85,6 +91,17 @@ func decideSelect(state State, facts Facts, at string) selectDecision {
 			}
 		}
 		notes = append(notes, fmt.Sprintf("%s release %s %s", candidate.slot, candidate.id, problem))
+		if state.isBad(candidate.id) {
+			continue
+		}
+		// Marked, so that this is recorded once, and so that a damaged release is never the one to go back to
+		next.Bad, write = append(next.badWithout(candidate.id), candidate.id), true
+		// What was given up first is what the owner should hear of
+		if next.LastOutcome == state.LastOutcome {
+			next.LastOutcome = &Outcome{
+				At: at, From: nextInstalled(next, facts), To: candidate.id, Result: ResultRolledBack, Reason: reasonDamaged,
+			}
+		}
 	}
 
 	return selectFactory(next, write, facts, notes)
@@ -143,6 +160,16 @@ func startProblem(state State, facts Facts, id string) string {
 	return ""
 }
 
+// nextInstalled is the installed release a generation of this state runs, or "" for the factory release.
+func nextInstalled(state State, facts Facts) string {
+	for _, id := range []string{state.Current, state.Previous} {
+		if id != "" && startProblem(state, facts, id) == "" {
+			return id
+		}
+	}
+	return ""
+}
+
 // withoutPending is the state after the pending release was given up. When it was an installed release
 // being tried again it is marked bad, or the next generation would start it as current or previous.
 func withoutPending(state State, reason, at string) State {
@@ -181,7 +208,8 @@ func decideSwitch(state State, facts Facts, id string, problem error) (decision,
 	next.Pending = id
 	next.Tries = pendingTries
 	next.Bad = state.badWithout(id)
-	return decision{state: next, write: true, restart: true, why: "release " + id + " is now pending"}, nil
+	why := "release " + id + " is now pending"
+	return decision{state: next, write: true, endForceFactory: true, restart: true, why: why}, nil
 }
 
 // decideCommit makes the running pending release the current one.
@@ -250,6 +278,12 @@ func decideRevert(state State, facts Facts, at string) (decision, error) {
 	next := state
 	outcome := &Outcome{At: at, From: state.Current, Result: ResultInstalled, Reason: reasonReverted}
 	next.LastOutcome = outcome
+	if facts.Running != nil && facts.Running.Slot == SlotPrevious && facts.Running.ID == state.Previous {
+		// The current release could not run, so the device has already gone back once: this is the one to leave
+		outcome.From = state.Previous
+		next.Bad = append(state.badWithout(state.Previous), state.Previous)
+		return decision{state: next, write: true, restart: true, why: "reverted to the factory release"}, nil
+	}
 	if state.Previous != "" && startProblem(state, facts, state.Previous) == "" {
 		outcome.To = state.Previous
 		next.Current, next.Previous = state.Previous, state.Current
@@ -290,6 +324,10 @@ func decideFallback(state State, facts Facts, unit, at string) decision {
 	case id == state.Current || id == state.Previous:
 		next := state
 		next.Bad = append(state.badWithout(id), id)
+		next.LastOutcome = &Outcome{
+			At: at, From: nextInstalled(next, facts), To: id, Result: ResultRolledBack,
+			Reason: reasonFailedLater + unit + " kept failing",
+		}
 		return decision{
 			state: next, write: true, orFactory: true, restart: true,
 			why: fmt.Sprintf("%s kept failing: release %s is marked bad", unit, id),

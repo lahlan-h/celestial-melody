@@ -1,13 +1,29 @@
-#!/bin/bash
-# Stand-in for the panel in device/test/run.sh.
-if [[ "${1:-}" == "--version" ]]; then
-  echo "0.0.0-stub"
-  exit 0
-fi
-[[ -e /etc/celestial-test/panel-crashes ]] && exit 1
-echo "started with: $*" >> /var/log/celestial-test-panel-starts
-if [[ -e /etc/celestial-test/panel-stops-badly ]]; then
-  trap 'exit 3' TERM
-  while :; do sleep 0.1; done
-fi
-exec sleep infinity
+#!/usr/bin/python3
+"""Stand-in for the panel in device/test/run.sh: feeds the watchdog and draws nothing."""
+import os
+import signal
+import socket
+import sys
+import time
+
+CONTROL = "/etc/celestial-test"
+
+if sys.argv[1:] == ["--version"]:
+    print("0.0.0-stub")
+    sys.exit(0)
+
+if os.path.exists(CONTROL + "/panel-crashes"):
+    sys.exit(1)
+
+with open("/var/log/celestial-test-panel-starts", "a") as starts:
+    starts.write("started with: " + " ".join(sys.argv[1:]) + "\n")
+
+if os.path.exists(CONTROL + "/panel-stops-badly"):
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(3))
+
+notify = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+notify.connect(os.environ["NOTIFY_SOCKET"])
+
+while True:
+    notify.send(b"WATCHDOG=1")
+    time.sleep(1)

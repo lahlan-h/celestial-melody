@@ -202,6 +202,7 @@ func serve(ctx context.Context, getenv func(string) string, stderr io.Writer,
 		Selector:          updater.NewCommandSelector(selector, data, runDirectory),
 		RunProgram:        updater.Execute,
 		StagedEnvironment: stagedEnvironment,
+		IsMounted:         updater.IsMounted,
 		EraseData: func(ctx context.Context) error {
 			_, err := updater.Execute(ctx, updater.Command{
 				Program:   systemctl,

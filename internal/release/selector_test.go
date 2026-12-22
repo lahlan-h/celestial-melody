@@ -202,6 +202,42 @@ func TestRevertSwapsCurrentAndPreviousAndRestartsTheGeneration(t *testing.T) {
 	}
 }
 
+func TestGoingBackAfterAFallbackDoesNotStartTheSameReleaseAgain(t *testing.T) {
+	f := newFixture(t)
+	f.install(idA, idB)
+	f.writeState(tableState(stateCurrentAndPrevious))
+	f.mustSelect()
+	f.must(f.selector().Fallback("celestial-app.service"))
+	if chosen := f.mustSelect(); chosen.ID != idA {
+		t.Fatalf("after the fallback %+v runs, want A", chosen)
+	}
+
+	f.must(f.selector().Revert())
+
+	if chosen := f.mustSelect(); chosen.Slot != SlotFactory {
+		t.Fatalf("going back from A runs %+v, want the factory release", chosen)
+	}
+}
+
+func TestAReleaseSwitchedToWhileTheFactoryIsForcedGetsItsTrial(t *testing.T) {
+	f := newFixture(t)
+	f.install(idB, idC)
+	f.writeState(tableState(stateOnlyCurrent))
+	f.mustSelect()
+	// As `provision.sh --factory-only` leaves it, to have the new factory copy run at once
+	f.must(os.WriteFile(filepath.Join(f.run, forceFactoryName), nil, 0o644))
+	if chosen := f.mustSelect(); chosen.Slot != SlotFactory {
+		t.Fatalf("the marker has %+v running, want the factory release", chosen)
+	}
+
+	f.must(f.selector().Switch(idC))
+
+	if chosen := f.mustSelect(); chosen.Slot != SlotPending || chosen.ID != idC {
+		t.Fatalf("after the switch %+v runs, want C on trial", chosen)
+	}
+	f.must(f.selector().Commit())
+}
+
 func TestFallbackWalksDownFromCurrentToPreviousToFactory(t *testing.T) {
 	f := newFixture(t)
 	f.install(idA, idB)
@@ -937,5 +973,30 @@ func TestAVerbWaitsForTheVerbThatHoldsTheLock(t *testing.T) {
 		f.must(err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("the verb did not run after the lock was released")
+	}
+}
+
+func TestAKeptReleaseWhoseFilesWereDamagedIsSaidOnceToHaveBeenLeft(t *testing.T) {
+	f := newFixture(t)
+	f.install(idA, idB)
+	installed := &Outcome{At: testTime, From: idA, To: idB, Result: ResultInstalled}
+	f.writeState(filled(State{Current: idB, Previous: idA, LastOutcome: installed}))
+	shorten(t, f.releaseDirectory(idB))
+
+	if chosen := f.mustSelect(); chosen.ID != idA {
+		t.Fatalf("select chose %+v, want the previous release", chosen)
+	}
+	want := filled(State{Current: idB, Previous: idA, Bad: []string{idB}, LastOutcome: &Outcome{
+		At: testTime, From: idA, To: idB, Result: ResultRolledBack, Reason: reasonDamaged,
+	}})
+	if state := f.state(); !sameState(state, want) {
+		t.Fatalf("state = %+v (outcome %+v), want %+v (outcome %+v)", state, state.LastOutcome, want, want.LastOutcome)
+	}
+
+	// Every start after that finds it again, and must not wear the card
+	before := f.stateBytes()
+	decided := decideSelect(f.state(), f.selector().inspector.Gather(f.state()), "2024-03-09T00:00:00Z")
+	if decided.write || f.mustSelect().ID != idA || f.stateBytes() != before {
+		t.Error("the next start recorded it again")
 	}
 }

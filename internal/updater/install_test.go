@@ -109,19 +109,33 @@ func TestInstallWithoutACheckInstallsWhatTheChannelNames(t *testing.T) {
 	}
 }
 
-func TestInstallInstallsTheReleaseTheCheckFoundEvenAfterTheChannelMoved(t *testing.T) {
-	d := newDevice(t)
-	shown := d.publish(registrytest.OCIIndex)
-	u := d.start()
-	u.RequestCheck()
-	u.Wait()
+func TestAReleaseThatIsNoLongerOnOfferIsNotInstalled(t *testing.T) {
+	for name, version := range map[string]string{"it was withdrawn": "1.0.5", "a newer one replaced it": "2.0.0"} {
+		t.Run(name, func(t *testing.T) {
+			d := newDevice(t)
+			d.publish(registrytest.OCIIndex)
+			u := d.start()
+			u.RequestCheck()
+			u.Wait()
 
-	later := registrytest.ReleaseFiles(t, "2.0.0", registrytest.Programs("2.0.0"))
-	d.registry.Publish("stable", registrytest.OCIIndex, "2.0.0", registrytest.ReleaseLayer(later))
-	d.install(u)
+			files := registrytest.ReleaseFiles(t, version, registrytest.Programs(version))
+			offered := d.registry.Publish("stable", registrytest.OCIIndex, version, registrytest.ReleaseLayer(files))
+			status := d.install(u)
 
-	if calls := d.selector.called("switch"); !reflect.DeepEqual(calls, []string{"switch " + shown.ID}) {
-		t.Fatalf("selector calls = %v, want the release the owner was shown; log:\n%s", calls, d.log.String())
+			d.assertRefused(status, "the version on offer has changed")
+			if status.LastResult.ToVersion != newVersion {
+				t.Errorf("the refusal names %q, want the version the owner was shown", status.LastResult.ToVersion)
+			}
+			if status.Available == nil || status.Available.ID != offered.ID {
+				t.Fatalf("available = %+v, want what is on offer now", status.Available)
+			}
+
+			// The owner has seen it now, so asking again installs it
+			d.install(u)
+			if calls := d.selector.called("switch"); !reflect.DeepEqual(calls, []string{"switch " + offered.ID}) {
+				t.Errorf("selector calls = %v, want a switch to what is on offer; log:\n%s", calls, d.log.String())
+			}
+		})
 	}
 }
 

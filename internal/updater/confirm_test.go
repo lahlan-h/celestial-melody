@@ -2,6 +2,7 @@ package updater
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -117,7 +118,7 @@ func TestAConfirmedInstallIsNotLaterTakenForAnInterruptedOne(t *testing.T) {
 
 func TestOneBadAnswerStartsTheHealthyMinuteAgain(t *testing.T) {
 	app := healthyApp()
-	const badRequest = 11 // 20 s in, at one request every 2 s
+	const badRequest = 21 // 20 s in, at one request a second
 	app.change = func(request int, app *fakeApp) { app.health["ready"] = request != badRequest }
 	d, _ := onTrial(t, app)
 	started := d.clock.Now()
@@ -131,6 +132,102 @@ func TestOneBadAnswerStartsTheHealthyMinuteAgain(t *testing.T) {
 	want := time.Duration(badRequest)*confirmPoll + confirmWindow
 	if waited := d.clock.Now().Sub(started); waited != want {
 		t.Errorf("committed after %v, want %v: a full minute after the bad answer", waited, want)
+	}
+}
+
+func TestShortStuttersDoNotCostAHealthyRelease(t *testing.T) {
+	stutters := map[string]func(request int) bool{
+		"two late frames in a second, every five seconds": func(request int) bool { return request%5 == 0 },
+		"a rough start": func(request int) bool { return request <= 10 },
+	}
+	for name, isRough := range stutters {
+		t.Run(name, func(t *testing.T) {
+			app := healthyApp()
+			app.change = func(request int, app *fakeApp) {
+				app.panel()["answered_ratio"] = 1.0
+				if isRough(request) {
+					app.panel()["answered_ratio"] = 28.0 / 30
+				}
+			}
+			d, _ := onTrial(t, app)
+			started := d.clock.Now()
+
+			d.start().Wait()
+
+			if calls := d.selector.called(""); !reflect.DeepEqual(calls, []string{"commit"}) {
+				t.Fatalf("selector calls = %v, want one commit", calls)
+			}
+			if waited := d.clock.Now().Sub(started); waited != confirmWindow {
+				t.Errorf("committed after %v, want %v", waited, confirmWindow)
+			}
+		})
+	}
+}
+
+func TestABadStretchIsForgottenOnceAGoodMinuteFollowsIt(t *testing.T) {
+	app := healthyApp()
+	app.change = func(request int, app *fakeApp) {
+		app.panel()["answered_ratio"] = 1.0
+		if request <= 20 {
+			app.panel()["answered_ratio"] = 0.5
+		}
+	}
+	d, _ := onTrial(t, app)
+
+	d.start().Wait()
+
+	if calls := d.selector.called(""); !reflect.DeepEqual(calls, []string{"commit"}) {
+		t.Fatalf("selector calls = %v, want one commit", calls)
+	}
+}
+
+func TestACommitThatFailsIsTriedAgain(t *testing.T) {
+	d, pending := onTrial(t, healthyApp())
+	d.selector.commitErr = func(call int) error {
+		if call <= 3 {
+			return errors.New("input/output error")
+		}
+		return nil
+	}
+
+	status := func() Status { u := d.start(); u.Wait(); return u.Status() }()
+
+	if calls := d.selector.called(""); !reflect.DeepEqual(calls, []string{"commit", "commit", "commit", "commit"}) {
+		t.Fatalf("selector calls = %v, want the commit repeated until it worked", calls)
+	}
+	if status.Current != pending || status.LastResult == nil || status.LastResult.Result != resultInstalled {
+		t.Errorf("status = %+v, want the release installed", status)
+	}
+}
+
+func TestACommitThatWasRecordedAlthoughItFailedIsNotRepeated(t *testing.T) {
+	d, pending := onTrial(t, healthyApp())
+	d.selector.commitErr = func(int) error {
+		d.selector.status.Current, d.selector.status.Pending = pending, ""
+		return errors.New("signal: killed")
+	}
+
+	d.start().Wait()
+
+	if calls := d.selector.called(""); !reflect.DeepEqual(calls, []string{"commit"}) {
+		t.Fatalf("selector calls = %v, want one commit and nothing after it", calls)
+	}
+}
+
+func TestACommitThatNeverWorksEndsInARollbackAtTheDeadline(t *testing.T) {
+	d, _ := onTrial(t, healthyApp())
+	d.selector.commitErr = func(int) error { return errors.New("read-only file system") }
+	started := d.clock.Now()
+
+	d.start().Wait()
+
+	calls := d.selector.called("rollback")
+	want := "rollback it was healthy, but the device could not record that: read-only file system"
+	if !reflect.DeepEqual(calls, []string{want}) {
+		t.Fatalf("selector calls = %q, want %q", calls, want)
+	}
+	if waited := d.clock.Now().Sub(started) - restartGrace; waited != confirmDeadline {
+		t.Errorf("rolled back after %v, want %v", waited, confirmDeadline)
 	}
 }
 
@@ -148,11 +245,20 @@ func TestAPendingReleaseThatIsNotHealthyIsRolledBackWithWhatWasMissing(t *testin
 		{"the panel is not lit", func(app *fakeApp) { app.panel()["lit"] = false }, "the panel never lit up"},
 		{"the panel misses frames", func(app *fakeApp) { app.panel()["answered_ratio"] = 0.9 },
 			"the panel showed only 90% of its frames in time"},
+		{"the panel shows no frames at all", func(app *fakeApp) { app.panel()["answered_ratio"] = 0 },
+			"the panel showed none of the app's frames"},
+		{"every other frame is late", func(app *fakeApp) { app.panel()["answered_ratio"] = 0.5 },
+			"the panel showed only 50% of its frames in time"},
+		{"every other second stutters", func(app *fakeApp) {
+			app.change = func(request int, app *fakeApp) {
+				app.panel()["answered_ratio"] = []float64{1, 0.5}[request%2]
+			}
+		}, "the panel showed only 7"},
 		{"the dashboard page is empty", func(app *fakeApp) { app.index = "" }, "the dashboard page was empty"},
 		{"the health check is not JSON", func(app *fakeApp) { app.raw = "<html>starting</html>" },
 			"the app's health check did not answer with JSON"},
 		{"it gets well too late to fill a minute", func(app *fakeApp) {
-			app.change = func(request int, app *fakeApp) { app.health["ready"] = request > 50 }
+			app.change = func(request int, app *fakeApp) { app.health["ready"] = request > 100 }
 		}, "the app was not ready"},
 	}
 	for _, test := range cases {

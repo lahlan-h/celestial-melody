@@ -255,6 +255,10 @@ void Panel::CountBoundary(int64_t boundary, bool app_frame_shown) {
 }
 
 void Panel::Report(int64_t now) {
+  // From here because this runs every second in every state, lit or off, and stops with a display that never
+  // reaches its next boundary
+  keep_alive_.Send();
+
   int32_t temperature = -1;
   const bool readable = ReadTemperature(options_.thermal_file, &temperature);
   if (!readable && !temperature_complained_) {

@@ -57,6 +57,23 @@ func rowState(row selectRow) State {
 			At: testTime, From: before.Current, To: before.Pending, Result: ResultRolledBack, Reason: row.rolledBack,
 		}
 	}
+
+	// A damaged release that would otherwise have run is marked bad, and the first of them is the outcome
+	runs := map[string]string{SlotPrevious: before.Previous}[row.slot]
+	for _, id := range []string{before.Current, before.Previous} {
+		if row.slot == SlotPending || id == "" || id == slotID(row.slot) {
+			break
+		}
+		if before.isBad(id) || directoryCondition(row.directories, before, id) == "valid" {
+			continue
+		}
+		after.Bad = append(after.badWithout(id), id)
+		if after.LastOutcome == nil {
+			after.LastOutcome = &Outcome{
+				At: testTime, From: runs, To: id, Result: ResultRolledBack, Reason: reasonDamaged,
+			}
+		}
+	}
 	return after
 }
 
@@ -429,6 +446,10 @@ func TestRevertDecision(t *testing.T) {
 			state: tableState(stateCurrentAndPrevious), facts: usableFacts(idA),
 			want: filled(State{Current: idA, Previous: idB, LastOutcome: reverted(idB, idA)})},
 
+		{name: "a device that already fell back to the previous release leaves that one for the factory release",
+			state: tableState(stateCurrentInBad), facts: usableFacts(idA, idB).runningFrom(SlotPrevious, idA),
+			want: filled(State{Current: idB, Previous: idA, Bad: []string{idB, idA}, LastOutcome: reverted(idA, "")})},
+
 		{name: "an empty state is refused",
 			state: tableState(stateEmpty), facts: usableFacts(), refusal: "no release to go back to"},
 		{name: "a device that is already back on the factory release is refused",
@@ -547,6 +568,10 @@ func TestDeadlineDecision(t *testing.T) {
 func TestFallbackDecision(t *testing.T) {
 	const unit = "celestial-app.service"
 	keptFailing := &Outcome{At: testTime, From: idB, To: idC, Result: ResultRolledBack, Reason: unit + " kept failing"}
+	failedLater := func(back, failed string) *Outcome {
+		return &Outcome{At: testTime, From: back, To: failed, Result: ResultRolledBack,
+			Reason: "it worked at first, but then " + unit + " kept failing"}
+	}
 	cases := []struct {
 		name  string
 		state State
@@ -561,24 +586,29 @@ func TestFallbackDecision(t *testing.T) {
 			want: filled(State{Current: idB, Previous: idA, LastOutcome: keptFailing}), wantWrite: true},
 		{name: "a failing current release is marked bad",
 			state: tableState(stateCurrentAndPrevious), facts: usableFacts(idA, idB).runningFrom(SlotCurrent, idB),
-			want: filled(State{Current: idB, Previous: idA, Bad: []string{idB}}), wantWrite: true},
+			want:      filled(State{Current: idB, Previous: idA, Bad: []string{idB}, LastOutcome: failedLater(idA, idB)}),
+			wantWrite: true},
 		{name: "a failing current release is marked bad while another release is pending",
 			state: tableState(statePendingTwoTries), facts: usableFacts(idA, idB, idC).runningFrom(SlotCurrent, idB),
-			want:      filled(State{Current: idB, Previous: idA, Pending: idC, Tries: 2, Bad: []string{idB}}),
+			want: filled(State{Current: idB, Previous: idA, Pending: idC, Tries: 2, Bad: []string{idB},
+				LastOutcome: failedLater(idA, idB)}),
 			wantWrite: true},
 		{name: "a failing previous release is marked bad too",
 			state: tableState(stateCurrentInBad), facts: usableFacts(idA, idB).runningFrom(SlotPrevious, idA),
-			want: filled(State{Current: idB, Previous: idA, Bad: []string{idB, idA}}), wantWrite: true},
+			want:      filled(State{Current: idB, Previous: idA, Bad: []string{idB, idA}, LastOutcome: failedLater("", idA)}),
+			wantWrite: true},
 		{name: "a release committed during this generation still runs as pending and is marked bad",
 			state: filled(State{Current: idC, Previous: idB}), facts: usableFacts(idB, idC).runningFrom(SlotPending, idC),
-			want: filled(State{Current: idC, Previous: idB, Bad: []string{idC}}), wantWrite: true},
+			want:      filled(State{Current: idC, Previous: idB, Bad: []string{idC}, LastOutcome: failedLater(idB, idC)}),
+			wantWrite: true},
 		{name: "a release that is already marked bad is not listed twice",
 			state: tableState(stateCurrentInBad), facts: usableFacts(idA, idB).runningFrom(SlotCurrent, idB),
-			want: tableState(stateCurrentInBad), wantWrite: true},
+			want:      filled(State{Current: idB, Previous: idA, Bad: []string{idB}, LastOutcome: failedLater(idA, idB)}),
+			wantWrite: true},
 		{name: "a failing release is marked bad even when the data has become unusable",
 			state: tableState(stateOnlyCurrent),
 			facts: usableFacts(idB).runningFrom(SlotCurrent, idB).withUnusableData("read-only file system"),
-			want:  filled(State{Current: idB, Bad: []string{idB}}), wantWrite: true},
+			want:  filled(State{Current: idB, Bad: []string{idB}, LastOutcome: failedLater("", idB)}), wantWrite: true},
 
 		{name: "a release the state no longer names only restarts the generation",
 			state: tableState(stateCurrentAndPrevious), facts: usableFacts(idA, idB).runningFrom(SlotPending, idC),

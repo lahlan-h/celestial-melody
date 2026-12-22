@@ -21,6 +21,7 @@ package update_test
 
 import (
 	"flag"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -512,4 +513,89 @@ func TestAPowerCutBetweenTheRenameAndTheSwitchLeavesTheOldReleaseRunning(t *test
 			generations)
 	}
 	d.awaitHealthyApp(factoryVersion)
+}
+
+// fromTheNetwork sends a state-changing request to the updater as a phone would: to an address of this machine
+// that is not the loopback, with the session cookie unless it is nil.
+func (d *device) fromTheNetwork(path string, session *http.Cookie) (code int) {
+	d.t.Helper()
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	for _, address := range addresses {
+		network, isNetwork := address.(*net.IPNet)
+		if !isNetwork || network.IP.IsLoopback() || network.IP.To4() == nil {
+			continue
+		}
+		_, port, _ := net.SplitHostPort(strings.TrimPrefix(d.updaterURL, "http://"))
+		request, err := http.NewRequest(http.MethodPost, "http://"+net.JoinHostPort(network.IP.String(), port)+path,
+			strings.NewReader("{}"))
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		request.Header.Set("X-Celestial", "1")
+		request.Header.Set("Content-Type", "application/json")
+		if session != nil {
+			request.AddCookie(session)
+		}
+		response, err := httpClient.Do(request)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		response.Body.Close()
+		return response.StatusCode
+	}
+	d.t.Fatal("this machine has no address but the loopback")
+	return 0
+}
+
+// Proves that the updater and the app agree about the PIN: the recovery page changes nothing for a phone that has
+// not entered it, takes the session the app gave to one that has, and lets everybody in once the app no longer answers.
+func TestTheRecoveryPageAsksForThePINWhileTheAppIsAlive(t *testing.T) {
+	t.Parallel()
+	buildPrograms(t)
+	d := newDevice(t)
+	d.bootFromFactory()
+
+	if code := d.fromTheNetwork("/v1/check", nil); code != http.StatusAccepted {
+		t.Errorf("with no PIN set a phone gets %d, want 202", code)
+	}
+
+	request, err := http.NewRequest(http.MethodPut, d.appURL+"/api/pin",
+		strings.NewReader(`{"current":"","new":"2468"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("X-Celestial", "1")
+	request.Header.Set("Content-Type", "application/json")
+	response, err := httpClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || len(response.Cookies()) != 1 {
+		t.Fatalf("setting the PIN answered %d with %d cookies", response.StatusCode, len(response.Cookies()))
+	}
+	session := response.Cookies()[0]
+
+	if code := d.fromTheNetwork("/v1/check", nil); code != http.StatusUnauthorized {
+		t.Errorf("a phone that has not entered the PIN gets %d, want 401", code)
+	}
+	forged := &http.Cookie{Name: session.Name, Value: "0123." + strings.Repeat("0", 64)}
+	if code := d.fromTheNetwork("/v1/check", forged); code != http.StatusUnauthorized {
+		t.Errorf("a phone with a session the app never gave out gets %d, want 401", code)
+	}
+	if code := d.fromTheNetwork("/v1/check", session); code != http.StatusAccepted {
+		t.Errorf("a phone that has entered the PIN gets %d, want 202", code)
+	}
+	// The app has asked for the PIN itself before it passes a button on
+	if code := d.post(d.appURL + "/api/update/check"); code != http.StatusAccepted {
+		t.Errorf("the dashboard's button gets %d, want 202", code)
+	}
+
+	d.ask("hang-app")
+	if code := d.fromTheNetwork("/v1/check", nil); code != http.StatusAccepted {
+		t.Errorf("with the app hung a phone gets %d, want 202: the page is then the only way in", code)
+	}
 }

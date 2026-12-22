@@ -18,9 +18,9 @@ seeing the result.
   ones are one connection each, with the output kept by `tee`.
 - The scripts are on the Pi in `~/celestial-install/device/acceptance/` after `install-release.sh`.
 - Pictures are chosen on the test console, `http://celestial.local/console` (test pattern and brightness), or
-  with the command below. A test pattern overrides everything else the display would show; "none", or an empty
-  `scene`, ends it. Once a PIN is set, enter it on the dashboard first, and run the command on the Pi itself,
-  with `localhost` in place of `celestial.local`.
+  with the command below. A test pattern overrides everything else the display would show, except the QR codes
+  while it is being set up; "none", or an empty `scene`, ends it. Once a PIN is set, enter it on the dashboard
+  first, and run the command on the Pi itself, with `localhost` in place of `celestial.local`.
 
   ```
   curl -H 'X-Celestial: 1' -H 'Content-Type: application/json' \
@@ -63,10 +63,13 @@ and check, in its output:
 | What | Pass |
 | --- | --- |
 | The Pi started at all with `gpu_mem=16` and without the graphics overlay | It answers. If not: `device/README.md`, "Changing config.txt". |
-| "How it was booted": kernel command line, isolated cores | `isolcpus=3` is there; isolated: `3` |
+| "How it was booted": kernel command line, isolated cores | `isolcpus=3` and `cpufreq.default_governor=performance` are there; isolated: `3` |
 | "Memory": total memory | More than the stock system had (the old survey is the comparison). Record it. |
-| "Processor": governor | `performance` while the panel runs |
-| "Supply and throttling" | `0x0` |
+| "Processor": governor | `performance` on all four cores while the panel runs |
+| "Supply and throttling" | Record it. **`0x0` says nothing about the supply here**: whether this board can notice a low voltage at all is not known. The multimeter in section 8 decides. |
+| "The panel's and the app's threads": `Cpus_allowed_list` | `0-2` for `app` and `updater`. With one core a photo upload would hold the picture up; with core 3 among them the app could run beside the refresh thread. |
+| "How it was booted": cgroup controllers | Record it. If `memory` is listed, see `MemoryMax=` in `device/README.md`; if not, there is nothing to do. |
+| "SD card": I/O scheduler | Record it. The updater's `IOWeight=` only counts if `[bfq]` is the one in brackets. |
 | The sound module | `snd_bcm2835` is not in the list of modules |
 | "GPIO 18" | `alt5` while the panel runs (the Bonnet's hardware pulse) |
 | "Hardware watchdog" | Running, 15 s |
@@ -76,16 +79,30 @@ and check, in its output:
 | "Timers" | **Send this list back.** Every line is something that runs by itself. |
 | `findmnt /boot/firmware` | `ro` among the options |
 
-Then three things by hand:
+Then five things by hand:
 
 1. **Power to dot.** Pull the power, put it back, and time with a stopwatch until the dot shows, and until
    the picture shows. Record both, and the output of `systemd-analyze`. There is no pass number:
    nobody has measured it yet.
+   **Do one of these cold boots in a dark room and watch the panel from the moment the power comes on.** Until the
+   panel program starts, nothing drives the pin that switches the LEDs off. Pass: the panel is dark until the dot.
+   If rows or pixels light up before it, add `gpio=18=op,dh` to the celestial block in `configure_firmware` of
+   `provision.sh`, provision again, and look again: the pin is then held at "off" from the firmware on. It has to
+   be done before the display is given away, because no update can change it.
 2. **The crash log and the watchdog, in one test.** `ssh -t pi@celestial.local 'echo c | sudo tee /proc/sysrq-trigger'`
    crashes the kernel on purpose. Pass: the Pi restarts by itself within about a minute (the watchdog; time
    it), and afterwards `sudo ls -l /var/lib/systemd/pstore/` shows files from the crash. If the Pi stays
    dead, the watchdog does not work; if it restarts and the directory is empty, the crash log does not.
-3. **Phone camera.** Film the panel once. Dark bands rolling through the picture are expected at a held
+3. **The panel's watchdog.** `ssh -t pi@celestial.local 'sudo kill -STOP $(systemctl show -p MainPID --value celestial-panel)'`
+   hangs the panel program. Pass: the picture is back by itself within about 20 seconds, and
+   `journalctl -u celestial-panel` says `Watchdog timeout`.
+4. **Writes when idle.** `stat -c %y /var/lib/systemd/timesync/clock` twice, two minutes apart, with the clock
+   set from the network. Good: the same time twice, or a step of an hour. If it moved within the two minutes,
+   systemd-timesyncd writes to the card about once a minute, some 24 MB a day. That does not wear a sound card out,
+   so this is a choice and not a fault: `SaveIntervalSec=1h` under `[Time]` in
+   `/etc/systemd/timesyncd.conf.d/90-celestial.conf` makes it once an hour, and the clock then starts up to an
+   hour late after a power cut, until the network sets it. Check with `systemd-analyze cat-config systemd/timesyncd.conf`.
+5. **Phone camera.** Film the panel once. Dark bands rolling through the picture are expected at a held
    120 to 150 Hz and are not a failure; it is so that you have seen it before the recipient does.
 
 ## 2. First light: the settings
@@ -97,8 +114,18 @@ the panel's defaults: 150 Hz, 5 refreshes per frame, 65 ns, slowdown 1, sleeping
    Pass: the lowest value with no stray or sparkling pixels on any of the three. Try 3 only if 2 shows
    faults. Each step costs slack, so 1 is wanted.
 2. **Dimmest bit: 65, 100 or 130 ns.** `gradient` at the lowest brightness the test console offers, in a dim
-   room, with `--pwm-lsb-ns=65`, `=100`, `=130`. Pass: the lowest value at which the dark end of the
-   gradient is even, with no sparkle and no missing steps.
+   room. A longer bit makes a refresh longer (about 4.9, 7.1 and 9.0 ms), so each is judged at a rate it can keep. At
+   150 Hz the two longer ones would run unheld and flicker for that reason alone:
+
+   | Bit | Flags |
+   | --- | --- |
+   | 65 ns | none, or `--refresh-hz=120 --refreshes-per-frame=4` |
+   | 100 ns | `--pwm-lsb-ns=100 --refresh-hz=120 --refreshes-per-frame=4` |
+   | 130 ns | `--pwm-lsb-ns=130 --refresh-hz=90 --refreshes-per-frame=3` |
+
+   Pass: the lowest value at which the dark end of the gradient is even, with no sparkle and no missing steps, and
+   whose `late_ticks` stay near 0. If that is not 65 ns, leave out step 4: 150 Hz is then out of reach.
+
 Steps 3 and 4 use `blind.sh panel`, which wants no `CELESTIAL_PANEL_ARGS` in `device.env`: comment the line
 out first, and add the flags chosen in steps 1 and 2 to **every** condition in the commands below.
 
@@ -156,7 +183,7 @@ Pass, for every picture:
 | Frames repeated (`ticks - frames_shown`) | A handful an hour; **proposed:** at most 5 in an hour, so 0 in most 30 s runs |
 | `major_faults` | `+0` |
 | `unanswered` | 0 (**proposed**) |
-| `under_voltage` | `0` |
+| `under_voltage` | For information: a `1` means a weak supply, a `0` proves nothing (section 8) |
 
 `late_ticks` and `worst_overrun_us` have no pass number on purpose. The old measurements (49 late refreshes
 in 20 s under load, none to one in 10 s when quiet) were never tied to what the eye sees; this run is what
@@ -181,8 +208,7 @@ Pass:
 | `systemctl show -p NRestarts celestial-panel celestial-app celestial-updater` afterwards | All 0 (**proposed**) |
 | `major_faults` | The same in the last sample as in the first |
 | `longest_repeat_run` | Under 3 in every sample |
-| `under_voltage` | `0` in every sample |
-| `sudo journalctl -k \| grep -ci voltage` afterwards | `0`: the kernel looks every two seconds and logs a dip that the samples miss |
+| `under_voltage`, and `sudo journalctl -k \| grep -ci voltage` afterwards | For information: anything but `0` means a weak supply, `0` proves nothing (section 8) |
 | `sudo ls /var/lib/systemd/pstore/` afterwards | Nothing new (**proposed**) |
 
 Also record `free -m` and the output of `survey.sh` at the end, for the memory and swap figures.
@@ -199,7 +225,7 @@ The last column is the SoC temperature now minus ten minutes ago, in thousandths
 over when it has stayed **under 500 (0.5 °C in 10 minutes)** for three samples in a row; stop it
 with Ctrl-C, or let it run on if it has not got there.
 
-Pass: it gets there; `under_voltage` is `0` throughout; the picture never goes dark (the panel switches
+Pass: it gets there; the picture never goes dark (the panel switches
 itself off at its own limit). Record the temperature it settles at, and the brightness the app has by then, since the
 app turns the brightness down before the panel's own limit (82 °C) is reached.
 
@@ -224,11 +250,14 @@ These destroy what is in `/data`. Do them before anything worth keeping is store
 1. **Twenty cold boots.** Pull the power and put it back twenty times. After each:
 
    ```
-   ssh pi@celestial.local 'cat /run/celestial/select.json; systemctl show -p ActiveEnterTimestampMonotonic data.mount celestial-select.service'
+   ssh pi@celestial.local 'cat /run/celestial/select.json; systemctl show -p ActiveEnterTimestampMonotonic data.mount celestial-select.service; cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor'
    ```
 
-   Pass, twenty of twenty: `data_usable` is true, and the select unit's time is later than the
-   mount's.
+   Pass, twenty of twenty: `data_usable` is true, the select unit's time is later than the
+   mount's, and the last four lines are `performance`. The panel sets that governor once, as it starts, and says
+   nothing if it is too early to work; `cpufreq.default_governor=performance` on the kernel command line is there
+   for that boot. That this kernel heeds it could not be checked here. If any boot shows another governor, send the
+   output of `cat /proc/cmdline` along with the four lines.
 2. **A damaged filesystem.**
 
    ```
@@ -246,12 +275,14 @@ These destroy what is in `/data`. Do them before anything worth keeping is store
    ```
 
    (`shred` stops at the end of the file. `dd` without a `count=` would go on until the card is full.)
-   Pass: the picture comes up anyway, from the factory copy; the recovery page says the storage is damaged;
-   "erase storage" there restarts the Pi, and afterwards `/data` is mounted, empty, and `data_usable` is
+   Pass: the picture comes up anyway, from the factory copy; the recovery page says the storage could not be
+   opened and to unplug the display first, which changes nothing here; "erase storage" there restarts the Pi,
+   and afterwards `/data` is mounted, empty, and `data_usable` is
    true. (Noise over only the start of the image is a third case: `e2fsck` then saves an empty filesystem,
    and the device puts its directories back and carries on.)
 4. **Fifty power cuts during updates.** Needs two published releases, so that there is always something to
-   install or to go back to. On the laptop, leave this running (never run against a real device yet):
+   install or to go back to. No PIN may be set, or the laptop is refused. On the laptop, leave this running (never
+   run against a real device yet):
 
    ```
    post() { curl -s -m 20 -X POST -H 'X-Celestial: 1' -H 'Content-Type: application/json' -d '{}' "http://celestial.local:8081/v1/$1"; echo; }
@@ -280,12 +311,18 @@ These destroy what is in `/data`. Do them before anything worth keeping is store
 
 ## 8. The supply
 
-A multimeter on header pins 2 (5 V) and 6 (ground), which the Bonnet passes through. Read it with `grey`
+A multimeter on header pins 2 (5 V) and 6 (ground), which the Bonnet passes through, with the supply and the cable
+that will be given away and the housing closed as far as the probes allow. Read it with `grey`
 at the lowest brightness; then with `white` at brightness 100; then while switching between the two.
 
-Pass: `sudo journalctl -k | grep -i voltage` prints nothing afterwards (the firmware's under-voltage
-detector trips at about 4.63 V). **Proposed:** at least 4.75 V at the
-pins during full white. Record all three readings. A sag here shows as flicker that no setting removes; the
+**Pass: at least 4.75 V at the pins during full white (proposed).** Record all three readings. This reading alone
+decides. The Pi's own flags (`vcgencmd get_throttled`, `under_voltage`, "voltage" in the kernel's log) are
+information: a flag that is set means a weak supply, but boards of the Zero range may have no detector, and then
+the flags are clear whatever the supply does. To find out, if you have a supply that can be turned down or a long
+thin cable: load it until the meter reads under 4.6 V and run `vcgencmd get_throttled`. If it still says `throttled=0x0`, this
+board has no detector, and the dashboard's notice about the power supply can never appear.
+
+A sag here shows as flicker that no setting removes; the
 cure is the supply or the cable, not the software.
 
 ## 9. If late refreshes under load can still be seen

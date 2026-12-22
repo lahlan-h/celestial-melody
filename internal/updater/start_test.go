@@ -165,6 +165,28 @@ func TestTheLastResultIsSettledFromTheAttemptAndTheSelectorsOutcome(t *testing.T
 	}
 }
 
+func TestAKeptReleaseThatFailedLaterIsNotStillCalledInstalled(t *testing.T) {
+	d := newDevice(t)
+	d.withReleases(map[string]string{idCurrent: newVersion, idPrevious: runningVersion})
+	d.writeAttempt(Attempt{StartedAt: "2026-12-20T09:55:00Z", TargetID: idCurrent, TargetVersion: newVersion,
+		Phase: PhaseSwitching, Result: resultInstalled})
+	const reason = "it worked at first, but then celestial-app.service kept failing"
+	d.selector.status = SelectorStatus{
+		Current: idCurrent, Previous: idPrevious, DataUsable: true,
+		Running: &Running{ID: idPrevious, Directory: filepath.Join(d.releases(), idPrevious), Slot: "previous"},
+		LastOutcome: &Outcome{At: "2026-12-21T09:00:00Z", From: idPrevious, To: idCurrent, Result: "rolled_back",
+			Reason: reason},
+	}
+
+	status := d.start().Status()
+
+	want := &LastResult{At: "2026-12-21T09:00:00Z", Result: "rolled_back", Reason: reason,
+		FromVersion: runningVersion, ToVersion: newVersion}
+	if !reflect.DeepEqual(status.LastResult, want) || status.Version != runningVersion {
+		t.Errorf("version %s, last result %+v, want %+v", status.Version, status.LastResult, want)
+	}
+}
+
 func TestAnAttemptRecordThatIsDamagedDoesNotStopTheUpdater(t *testing.T) {
 	d := newDevice(t)
 	mustWrite(t, filepath.Join(d.data, "state", "attempt.json"), "{ not json")

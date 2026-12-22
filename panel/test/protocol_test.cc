@@ -7,6 +7,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -118,6 +119,7 @@ class PanelProcess {
 
     process_ = fork();
     if (process_ == 0) {
+      if (!notify_socket.empty()) setenv("NOTIFY_SOCKET", notify_socket.c_str(), 1);
       dup2(pipe_ends[1], STDOUT_FILENO);
       dup2(pipe_ends[1], STDERR_FILENO);
       close(pipe_ends[0]);
@@ -184,6 +186,8 @@ class PanelProcess {
 
   std::string socket_path;
   std::string thermal_path;
+  // What the panel is told is systemd's socket. Empty for none.
+  std::string notify_socket;
   std::string output;
 
  private:
@@ -736,6 +740,62 @@ void ExitsOnSigtermWhileOff() {
   EXPECT(Now() - signalled_at < 0.3);
 }
 
+// systemd's end of the socket that NOTIFY_SOCKET names, an abstract one so that there is no file to remove.
+class Systemd {
+ public:
+  Systemd() : name_("@panel-test-" + std::to_string(getpid())) {
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    memcpy(address.sun_path + 1, name_.data() + 1, name_.size() - 1);
+    socket_ = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (bind(socket_, reinterpret_cast<const sockaddr *>(&address),
+             static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + name_.size())) != 0) {
+      perror("bind systemd's socket");
+      exit(1);
+    }
+  }
+  ~Systemd() { close(socket_); }
+
+  const std::string &name() const { return name_; }
+
+  // How many keep-alives come within this time. Any other message is a failure of the test.
+  int KeepAlivesWithin(double seconds) {
+    int count = 0;
+    for (const double deadline = Now() + seconds; Now() < deadline; usleep(5000)) {
+      char message[64];
+      ssize_t size;
+      while ((size = recv(socket_, message, sizeof(message), 0)) >= 0) {
+        EXPECT(std::string(message, static_cast<size_t>(size)) == "WATCHDOG=1");
+        ++count;
+      }
+    }
+    return count;
+  }
+
+ private:
+  std::string name_;
+  int socket_ = -1;
+};
+
+void TellsSystemdEverySecondThatItIsAliveLitOrOffAndStopsWhenItHangs() {
+  Systemd systemd;
+  PanelProcess panel;
+  panel.notify_socket = systemd.name();
+  panel.Start();
+  const int lit = systemd.KeepAlivesWithin(3.5);
+  EXPECT(lit >= 3 && lit <= 5);
+
+  Client app;
+  REQUIRE(app.Connect(panel.socket_path));
+  app.SendOff();
+  REQUIRE(panel.WaitUntilSaid("off: the app asked for it", 2));
+  EXPECT(systemd.KeepAlivesWithin(3.5) >= 3);
+
+  panel.Signal(SIGSTOP);
+  systemd.KeepAlivesWithin(0.2);
+  EXPECT(systemd.KeepAlivesWithin(2.5) == 0);
+}
+
 void ReplacesASocketFileLeftBehindByAPanelThatWasKilled() {
   PanelProcess panel;
   panel.Start();
@@ -838,6 +898,8 @@ const Test kTests[] = {
     {"drops a client that breaks the protocol and carries on", DropsAClientThatBreaksTheProtocolAndCarriesOn},
     {"exits 0 on SIGTERM and SIGINT and removes its socket", ExitsZeroOnSigtermAndSigintAndRemovesItsSocket},
     {"exits on SIGTERM at once while off", ExitsOnSigtermWhileOff},
+    {"tells systemd every second that it is alive, lit or off, and stops when it hangs",
+     TellsSystemdEverySecondThatItIsAliveLitOrOffAndStopsWhenItHangs},
     {"replaces a socket file left behind by a panel that was killed",
      ReplacesASocketFileLeftBehindByAPanelThatWasKilled},
     {"refuses to start over a file that is not a socket", RefusesToStartOverAFileThatIsNotASocket},

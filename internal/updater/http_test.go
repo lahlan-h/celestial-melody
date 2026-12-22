@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/registry/registrytest"
 )
@@ -45,7 +46,7 @@ func TestStatusHasTheDocumentedShape(t *testing.T) {
 	}
 	want := map[string]any{
 		"version": runningVersion, "running": map[string]any{"id": "factory", "slot": "factory"},
-		"current": "", "previous": "", "pending": "", "data_usable": true, "phase": "idle",
+		"current": "", "previous": "", "pending": "", "data_usable": true, "data_mounted": true, "phase": "idle",
 		"available": nil, "checked_at": "", "last_result": nil, "error": "",
 	}
 	if !reflect.DeepEqual(body, want) {
@@ -131,7 +132,7 @@ func TestCheckAndInstallAnswerWithTheStatusOfTheJob(t *testing.T) {
 	}
 }
 
-func TestEraseDataIsRefusedWhileStorageIsUsable(t *testing.T) {
+func TestEraseDataIsRefusedUnlessStorageCouldNotBeRepaired(t *testing.T) {
 	d := newDevice(t)
 	u := d.start()
 
@@ -140,10 +141,21 @@ func TestEraseDataIsRefusedWhileStorageIsUsable(t *testing.T) {
 		t.Errorf("answered %d %v, erased %d times", code, body, d.erased)
 	}
 
+	// An error while the device runs makes the storage read-only. The next start repairs it.
 	d.selector.status.DataUsable = false
 	code, body, _ = call(t, u, http.MethodPost, "/v1/erase-data", false)
-	if code != http.StatusAccepted || d.erased != 1 || body["data_usable"] != false {
-		t.Errorf("with unusable storage: answered %d %v, erased %d times", code, body, d.erased)
+	reason, _ := body["error"].(string)
+	if code != http.StatusConflict || !strings.Contains(reason, "Unplug the display") || d.erased != 0 {
+		t.Errorf("with storage that failed since the start: answered %d %v, erased %d times", code, body, d.erased)
+	}
+	if status := u.Status(); status.DataUsable || !status.DataMounted {
+		t.Errorf("the page cannot tell that a restart would mend it: %+v", status)
+	}
+
+	d.unmounted = true
+	code, body, _ = call(t, u, http.MethodPost, "/v1/erase-data", false)
+	if code != http.StatusAccepted || d.erased != 1 || body["data_mounted"] != false {
+		t.Errorf("with storage that could not be repaired: answered %d %v, erased %d times", code, body, d.erased)
 	}
 }
 
@@ -223,7 +235,7 @@ func TestTheRecoveryPageIsServedWholeAndLockedDown(t *testing.T) {
 		t.Errorf("content security policy = %q", policy)
 	}
 	for _, needed := range []string{`"X-Celestial": "1"`, "/v1/status", "/v1/check", "/v1/install", "/v1/revert",
-		"/v1/erase-data", "location.reload()", "confirm(", `name="viewport"`} {
+		"/v1/erase-data", "Unplug the display", "Open the dashboard", "location.reload()", "confirm(", `name="viewport"`} {
 		if !strings.Contains(page, needed) {
 			t.Errorf("the page lacks %s", needed)
 		}
@@ -245,6 +257,7 @@ func TestServeAnswersOverTheNetworkUntilItIsStopped(t *testing.T) {
 	u, err := New(Config{
 		Version: runningVersion, Data: d.data, AppURL: d.appURL, Registry: d.registry.Settings("stable"),
 		Selector: d.selector, Clock: d.clock, Log: log.New(io.Discard, "", 0),
+		IsMounted: func(string) bool { return true },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -270,5 +283,152 @@ func TestServeAnswersOverTheNetworkUntilItIsStopped(t *testing.T) {
 	stop()
 	if err := <-served; err != nil {
 		t.Errorf("Serve ended with %v, want a clean stop", err)
+	}
+}
+
+// sessionApp is an app that knows one unlocked session.
+func sessionApp(t *testing.T, pinSet bool) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/api/session" {
+			http.NotFound(response, request)
+			return
+		}
+		cookie, err := request.Cookie("celestial_session")
+		isUnlocked := !pinSet || err == nil && cookie.Value == "unlocked"
+		json.NewEncoder(response).Encode(map[string]any{"locked": !isUnlocked, "pin_set": pinSet})
+	}))
+	t.Cleanup(server.Close)
+	return server.URL
+}
+
+func TestTheActionsAskForThePINWheneverTheAppCanTell(t *testing.T) {
+	brokenApp := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		http.Error(response, "broken", http.StatusInternalServerError)
+	}))
+	defer brokenApp.Close()
+	const phone, thisDevice = "192.168.1.20:50000", "127.0.0.1:50000"
+
+	cases := []struct {
+		name, appURL, from, cookie string
+		isRefused                  bool
+	}{
+		{"a phone without a session", sessionApp(t, true), phone, "", true},
+		{"a phone with a session of an older PIN", sessionApp(t, true), phone, "old", true},
+		{"a phone that entered the PIN", sessionApp(t, true), phone, "unlocked", false},
+		{"no PIN is set", sessionApp(t, false), phone, "", false},
+		{"the app is dead", "http://127.0.0.1:1", phone, "", false},
+		{"the app only answers with errors", brokenApp.URL, phone, "", false},
+		{"the app passes the request on", sessionApp(t, true), thisDevice, "", false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			for _, action := range []string{"check", "install", "revert", "erase-data"} {
+				d := newDevice(t)
+				d.appURL = test.appURL
+				u := d.start()
+				request := httptest.NewRequest(http.MethodPost, "http://celestial.local:8081/v1/"+action, strings.NewReader("{}"))
+				request.RemoteAddr = test.from
+				request.Header.Set("X-Celestial", "1")
+				request.Header.Set("Content-Type", "application/json")
+				if test.cookie != "" {
+					request.AddCookie(&http.Cookie{Name: "celestial_session", Value: test.cookie})
+				}
+				recorder := httptest.NewRecorder()
+				u.Handler().ServeHTTP(recorder, request)
+				u.Wait()
+
+				if isRefused := recorder.Code == http.StatusUnauthorized; isRefused != test.isRefused {
+					t.Errorf("%s answered %d %s", action, recorder.Code, recorder.Body)
+				}
+				if test.isRefused && !strings.Contains(recorder.Body.String(), "enter the PIN") {
+					t.Errorf("%s does not say what to do: %s", action, recorder.Body)
+				}
+			}
+		})
+	}
+}
+
+// realSessionApp is sessionApp behind the limits of the app's own server, which takes a moment to answer.
+func realSessionApp(t *testing.T) string {
+	t.Helper()
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		time.Sleep(50 * time.Millisecond)
+		io.WriteString(response, `{"locked":true,"pin_set":true}`)
+	}))
+	server.Config.MaxHeaderBytes = 16 << 10
+	server.Start()
+	t.Cleanup(server.Close)
+	return server.URL
+}
+
+func revertRequest(t *testing.T) *http.Request {
+	request := httptest.NewRequest(http.MethodPost, "http://celestial.local:8081/v1/revert", strings.NewReader("{}"))
+	request.RemoteAddr = "192.168.1.20:50000"
+	request.Header.Set("X-Celestial", "1")
+	request.Header.Set("Content-Type", "application/json")
+	return request
+}
+
+func TestAPhoneThatHangsUpDoesNotGetPastThePIN(t *testing.T) {
+	d := newDevice(t)
+	d.appURL = realSessionApp(t)
+	d.selector.status.Previous = idPrevious
+	u := d.start()
+
+	hungUp, hangUp := context.WithCancel(t.Context())
+	hangUp()
+	recorder := httptest.NewRecorder()
+	u.Handler().ServeHTTP(recorder, revertRequest(t).WithContext(hungUp))
+	u.Wait()
+	if recorder.Code != http.StatusUnauthorized || len(d.selector.called("revert")) != 0 {
+		t.Errorf("answered %d, and the selector was asked for %v", recorder.Code, d.selector.called(""))
+	}
+}
+
+func TestACookieThatTheAppRefusesDoesNotGetPastThePIN(t *testing.T) {
+	d := newDevice(t)
+	d.appURL = realSessionApp(t)
+	d.selector.status.Previous = idPrevious
+	u := d.start()
+
+	request := revertRequest(t)
+	// Go's server takes 4 KB more than its limit
+	request.AddCookie(&http.Cookie{Name: "celestial_session", Value: strings.Repeat("a", 20<<10)})
+	recorder := httptest.NewRecorder()
+	u.Handler().ServeHTTP(recorder, request)
+	u.Wait()
+	if recorder.Code != http.StatusUnauthorized || len(d.selector.called("revert")) != 0 {
+		t.Errorf("answered %d, and the selector was asked for %v", recorder.Code, d.selector.called(""))
+	}
+}
+
+func TestAPhoneOnTheSetupHotspotNeedsNoPIN(t *testing.T) {
+	for address, want := range map[string]int{"10.42.0.1": http.StatusAccepted, "192.168.1.20": http.StatusUnauthorized} {
+		d := newDevice(t)
+		d.appURL = realSessionApp(t)
+		u := d.start()
+		request := revertRequest(t)
+		request.URL.Path = "/v1/check"
+		arrivedOn := &net.TCPAddr{IP: net.ParseIP(address), Port: 8081}
+		recorder := httptest.NewRecorder()
+		u.Handler().ServeHTTP(recorder,
+			request.WithContext(context.WithValue(request.Context(), http.LocalAddrContextKey, arrivedOn)))
+		u.Wait()
+		if recorder.Code != want {
+			t.Errorf("a request to %s was answered %d %s, want %d", address, recorder.Code, recorder.Body, want)
+		}
+	}
+}
+
+func TestTheStatusNeedsNoPIN(t *testing.T) {
+	d := newDevice(t)
+	d.appURL = sessionApp(t, true)
+	request := httptest.NewRequest(http.MethodGet, "http://celestial.local:8081/v1/status", nil)
+	request.RemoteAddr = "192.168.1.20:50000"
+	recorder := httptest.NewRecorder()
+	d.start().Handler().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Errorf("answered %d", recorder.Code)
 	}
 }

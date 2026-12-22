@@ -6,6 +6,7 @@
 #include <sched.h>
 #include <signal.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -137,4 +138,35 @@ void ReportRefreshThread() {
   closedir(threads);
 
   if (others != 1) Log("WARNING: expected one refresh thread beside the main thread, found %d", others);
+}
+
+KeepAlive::KeepAlive() {
+  const char *const name = getenv("NOTIFY_SOCKET");
+  if (name == nullptr) return;
+
+  const size_t length = strlen(name);
+  if (length < 2 || length >= sizeof(systemd_.sun_path) || (name[0] != '/' && name[0] != '@')) {
+    Log("cannot tell systemd that the panel is alive: NOTIFY_SOCKET is '%s'", name);
+    return;
+  }
+  systemd_.sun_family = AF_UNIX;
+  memcpy(systemd_.sun_path, name, length);
+  // systemd writes the zero byte that begins an abstract socket's name as @
+  if (name[0] == '@') systemd_.sun_path[0] = '\0';
+  systemd_size_ = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + length);
+
+  socket_ = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  if (socket_ < 0) Log("cannot tell systemd that the panel is alive: %s", strerror(errno));
+}
+
+KeepAlive::~KeepAlive() {
+  if (socket_ >= 0) close(socket_);
+}
+
+void KeepAlive::Send() {
+  if (socket_ < 0) return;
+  static constexpr char kAlive[] = "WATCHDOG=1";
+  // One that is lost is made up for by the next, a second later
+  sendto(socket_, kAlive, sizeof(kAlive) - 1, MSG_DONTWAIT | MSG_NOSIGNAL,
+         reinterpret_cast<const sockaddr *>(&systemd_), systemd_size_);
 }

@@ -1,6 +1,9 @@
 #ifndef CELESTIAL_PANEL_PROCESS_H
 #define CELESTIAL_PANEL_PROCESS_H
 
+#include <sys/socket.h>
+#include <sys/un.h>
+
 // What the process arranges for itself before it touches the panel.
 
 // Writes one line to stderr, "panel: " first. It formats on the stack, so it is safe after start-up,
@@ -27,5 +30,23 @@ void WakePromptly();
 // Says once whether the matrix library's refresh thread got realtime priority and core 3. The library
 // only prints a warning when it does not, and carries on with a picture that flickers.
 void ReportRefreshThread();
+
+// Tells systemd that the panel is alive (WatchdogSec= in celestial-panel.service). Outside systemd it does
+// nothing.
+class KeepAlive {
+ public:
+  KeepAlive();
+  ~KeepAlive();
+  KeepAlive(const KeepAlive &) = delete;
+  KeepAlive &operator=(const KeepAlive &) = delete;
+
+  // Never waits.
+  void Send();
+
+ private:
+  int socket_ = -1;
+  sockaddr_un systemd_{};
+  socklen_t systemd_size_ = 0;
+};
 
 #endif  // CELESTIAL_PANEL_PROCESS_H

@@ -3,6 +3,7 @@ package updater
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
@@ -29,4 +30,14 @@ func FreeSpace(path string) (uint64, error) {
 		return 0, fmt.Errorf("statfs %s: %w", path, err)
 	}
 	return filesystem.Bfree * uint64(filesystem.Bsize), nil
+}
+
+// IsMounted reports whether a filesystem is mounted at path. A path that cannot be looked at counts as
+// mounted: what is not known to be lost must not be offered for erasing.
+func IsMounted(path string) bool {
+	var directory, parent syscall.Stat_t
+	if syscall.Stat(path, &directory) != nil || syscall.Stat(filepath.Dir(path), &parent) != nil {
+		return true
+	}
+	return directory.Dev != parent.Dev
 }

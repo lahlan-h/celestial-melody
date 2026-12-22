@@ -29,9 +29,14 @@
   <dt>Last check</dt><dd id="checked">…</dd>
   <dt>Last result</dt><dd id="result">…</dd>
 </dl>
-<p id="storage" hidden>The storage is damaged: settings and photos cannot be kept, and no version can be installed
-  until it is erased.</p>
+<p id="unplug" hidden>The storage has stopped taking anything new, so nothing can be saved or installed. Your photos and
+  settings are still on it. Unplug the display, wait ten seconds and plug it in again: it repairs the storage as it
+  starts.</p>
+<p id="unrepaired" hidden>The storage could not be opened when the display started, so nothing can be saved or
+  installed. First unplug the display, wait ten seconds and plug it in again: that may be all it needs, and it loses
+  nothing. If this message comes back, erase the storage below. That deletes your photos and settings for good.</p>
 <p id="message" role="status"></p>
+<p id="locked" hidden><a id="dashboard">Open the dashboard</a></p>
 <button id="check">Check for a new version</button>
 <button id="install">Install</button>
 <button id="revert">Go back to previous version</button>
@@ -66,12 +71,14 @@ function render(status) {
     + (last.to_version ? " " + last.to_version : "") + (last.from_version ? " (from " + last.from_version + ")" : "")
     + (last.reason ? ": " + last.reason : "") + (last.at ? " — " + new Date(last.at).toLocaleString() : ""));
 
-  document.getElementById("storage").hidden = status.data_usable;
+  const unrepaired = !status.data_usable && !status.data_mounted;
+  document.getElementById("unplug").hidden = status.data_usable || !status.data_mounted;
+  document.getElementById("unrepaired").hidden = !unrepaired;
   document.getElementById("check").disabled = !idle;
   document.getElementById("install").disabled = !idle || !status.available || status.pending !== "" || !status.data_usable;
   document.getElementById("install").textContent = status.available ? "Install " + status.available.version : "Install";
   document.getElementById("revert").disabled = !idle || !status.running || status.running.slot === "factory" || status.pending !== "";
-  document.getElementById("erase").hidden = status.data_usable;
+  document.getElementById("erase").hidden = !unrepaired;
   document.getElementById("erase").disabled = false;
 }
 
@@ -90,11 +97,13 @@ async function refresh() {
 async function act(path, question) {
   if (!confirm(question)) return;
   show("message", "");
+  document.getElementById("locked").hidden = true;
   try {
     const response = await fetch(path, {
       method: "POST", headers: { "X-Celestial": "1", "Content-Type": "application/json" }, body: "{}",
     });
     const body = await response.json();
+    document.getElementById("locked").hidden = response.status !== 401;
     if (response.ok) render(body); else show("message", body.error || "That did not work (" + response.status + ").");
   } catch (error) {
     show("message", "The device did not answer; it may be restarting.");
@@ -107,7 +116,11 @@ document.getElementById("install").onclick = () =>
 document.getElementById("revert").onclick = () =>
   act("/v1/revert", "Go back to the version before this one? The display restarts.");
 document.getElementById("erase").onclick = () =>
-  act("/v1/erase-data", "Erase the storage? Settings and photos are deleted for good and the device restarts.");
+  act("/v1/erase-data", "Have you unplugged the display and plugged it in again first? Erasing deletes all photos and "
+    + "settings for good, and the display restarts.");
+
+// The same name or address as this page, because the PIN is remembered for that one
+document.getElementById("dashboard").href = location.protocol + "//" + location.hostname + "/";
 
 refresh();
 setInterval(refresh, 2000);

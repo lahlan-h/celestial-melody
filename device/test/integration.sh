@@ -241,11 +241,13 @@ phase_provision() {
   expect "the factory copy holds the release and DIGEST says factory" \
     '[[ -x /usr/local/lib/celestial/factory/app && -x /usr/local/lib/celestial/factory/panel && -x /usr/local/lib/celestial/factory/updater && "$(cat /usr/local/lib/celestial/factory/DIGEST)" == factory ]]'
   expect "device.env is root's, mode 0600, with every key commented out" \
-    '[[ "$(stat -c "%a %U" /etc/celestial/device.env)" == "600 root" ]] && ! grep -q "^[^#]" /etc/celestial/device.env && [[ "$(grep -Ec "^#(CELESTIAL|HOTSPOT|SPOTIFY)_[A-Z_]+=" /etc/celestial/device.env)" == 9 ]]'
+    '[[ "$(stat -c "%a %U" /etc/celestial/device.env)" == "600 root" ]] && ! grep -q "^[^#]" /etc/celestial/device.env && [[ "$(grep -Ec "^#(CELESTIAL|HOTSPOT|SPOTIFY)_[A-Z_]+=" /etc/celestial/device.env)" == 8 ]]'
   expect "the select unit is enabled" '[[ "$(systemctl is-enabled celestial-select.service)" == enabled ]]'
 
   expect "cmdline.txt is one line with isolcpus=3 and fsck.repair=yes, once each" \
     '[[ "$(wc -l < /boot/firmware/cmdline.txt)" == 1 && "$(grep -o "isolcpus=3" /boot/firmware/cmdline.txt | wc -l)" == 1 && "$(grep -o "fsck.repair=yes" /boot/firmware/cmdline.txt | wc -l)" == 1 ]]'
+  expect "cmdline.txt asks once for the governor the panel needs" \
+    '[[ "$(grep -ow "cpufreq.default_governor=performance" /boot/firmware/cmdline.txt | wc -l)" == 1 ]]'
   expect "config.txt: sound off" 'grep -qx "dtparam=audio=off" /boot/firmware/config.txt && ! grep -q "^dtparam=audio=on" /boot/firmware/config.txt'
   expect "config.txt: the graphics overlay is commented out" \
     'grep -qx "#celestial# dtoverlay=vc4-kms-v3d" /boot/firmware/config.txt && ! grep -q "^dtoverlay=vc4" /boot/firmware/config.txt'
@@ -308,6 +310,11 @@ phase_provision() {
   rm -f /data/app/marker
 
   finish provision
+}
+
+# One of the panel unit's durations, which systemctl prints as for example "2min"
+microseconds() {
+  systemd-analyze timespan "$(systemctl show --property="$1" --value celestial-panel.service)" | sed -n 's/^ *[^ ]*s: //p'
 }
 
 phase_units() {
@@ -416,6 +423,16 @@ phase_units() {
   expect "systemd says it was the watchdog" 'journalctl -u celestial-app.service --no-pager | grep -q "Watchdog timeout"'
   expect "the panel was not touched" '[[ "$(main_process panel)" == "$panel" ]]'
   wait_until 30 "the app runs again" all_running
+
+  echo "-- a panel that hangs is killed and started again, and the app is not"
+  panel="$(main_process panel)" app="$(main_process app)" fallbacks="$(calls fallback)"
+  kill -STOP "$panel"
+  wait_until 25 "the hung panel is replaced" '[[ "$(main_process panel)" != "$panel" && "$(main_process panel)" != 0 ]]'
+  expect "systemd says it was the watchdog" 'journalctl -u celestial-panel.service --no-pager | grep -q "Watchdog timeout"'
+  expect "the app was not touched, and the selector was not asked to fall back" \
+    '[[ "$(main_process app)" == "$app" && "$(calls fallback)" == "$fallbacks" ]]'
+  expect "a panel that hangs at every start stays clear of its start limit" \
+    '(($(microseconds WatchdogUSec) * $(systemctl show -p StartLimitBurst --value celestial-panel.service) > $(microseconds StartLimitIntervalUSec) * 12 / 10))'
 
   echo "-- the deadline fires once per generation (timer shortened to 4 s for this check)"
   mkdir -p /run/systemd/system/celestial-deadline.timer.d

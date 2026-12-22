@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/httpguard"
+	"github.com/lahlan-h/celestial-melody/internal/wifi"
 )
 
 //go:embed recovery.html
@@ -26,16 +28,17 @@ func (u *Updater) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/status", func(response http.ResponseWriter, _ *http.Request) {
 		writeJSON(response, http.StatusOK, u.Status())
 	})
-	mux.Handle("POST /v1/check", httpguard.StateChanging(http.HandlerFunc(
-		func(response http.ResponseWriter, _ *http.Request) {
-			writeJSON(response, http.StatusAccepted, u.RequestCheck())
-		})))
-	mux.Handle("POST /v1/install", httpguard.StateChanging(http.HandlerFunc(
-		func(response http.ResponseWriter, _ *http.Request) {
-			writeJSON(response, http.StatusAccepted, u.RequestInstall())
-		})))
-	mux.Handle("POST /v1/revert", httpguard.StateChanging(u.action(u.Revert)))
-	mux.Handle("POST /v1/erase-data", httpguard.StateChanging(u.action(u.EraseData)))
+	changing := func(pattern string, next http.Handler) {
+		mux.Handle(pattern, httpguard.StateChanging(u.behindPIN(next)))
+	}
+	changing("POST /v1/check", http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		writeJSON(response, http.StatusAccepted, u.RequestCheck())
+	}))
+	changing("POST /v1/install", http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		writeJSON(response, http.StatusAccepted, u.RequestInstall())
+	}))
+	changing("POST /v1/revert", u.action(u.Revert))
+	changing("POST /v1/erase-data", u.action(u.EraseData))
 	mux.HandleFunc("GET /{$}", func(response http.ResponseWriter, _ *http.Request) {
 		response.Header().Set("Content-Type", "text/html; charset=utf-8")
 		response.Header().Set("Content-Security-Policy", recoveryPagePolicy)
@@ -76,6 +79,70 @@ func (u *Updater) Serve(ctx context.Context, listener net.Listener) error {
 		return nil
 	}
 	return err
+}
+
+// sessionCookie is the cookie by which the app knows a phone that has entered the PIN. Browsers send the
+// cookies of a host to all of its ports, so it comes to this one too.
+const sessionCookie = "celestial_session"
+
+// A session is a hundred characters. The app refuses a request with too long a cookie in it, which must not pass
+// for an app that is broken.
+const maxSessionLength = 256
+
+const needsPIN = "This needs the PIN. Open the dashboard, enter the PIN there, then come back to this page " +
+	"and press the button again."
+
+// behindPIN lets a phone change something only when the app would.
+func (u *Updater) behindPIN(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if u.isLockedFor(request) {
+			writeJSON(response, http.StatusUnauthorized, map[string]string{"error": needsPIN})
+			return
+		}
+		next.ServeHTTP(response, request)
+	})
+}
+
+// isLockedFor asks the app, which has the PIN. An app that does not answer leaves everything open: this is
+// then the only way to mend the device. So nothing about the phone's request may keep the app from answering.
+func (u *Updater) isLockedFor(request *http.Request) bool {
+	if isFromThisDevice(request) {
+		// The app itself, which has asked for the PIN before it passes a request on
+		return false
+	}
+	if isOverHotspot(request) {
+		// Whoever has joined the hotspot has scanned the code on the display, and the dashboard asks for no PIN there
+		return false
+	}
+	cookie, _ := request.Cookie(sessionCookie)
+	if cookie != nil && len(cookie.Value) > maxSessionLength {
+		cookie = nil
+	}
+	// Bound to the updater, not to the request: a phone that hangs up would otherwise end the question, and with it
+	// the lock
+	code, body, err := u.getFromApp(u.base, "/api/session", cookie)
+	if err != nil || code != http.StatusOK {
+		return false
+	}
+	var session struct {
+		Locked bool `json:"locked"`
+		PINSet bool `json:"pin_set"`
+	}
+	if err := json.Unmarshal(body, &session); err != nil {
+		return false
+	}
+	return session.PINSet && (cookie == nil || session.Locked)
+}
+
+func isFromThisDevice(request *http.Request) bool {
+	address, err := netip.ParseAddrPort(request.RemoteAddr)
+	return err == nil && address.Addr().Unmap().IsLoopback()
+}
+
+// isOverHotspot reports whether a request came to the address that the device has only on its own setup hotspot.
+func isOverHotspot(request *http.Request) bool {
+	local, isKnown := request.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	return isKnown && local.AddrPort().Addr().Unmap() == wifi.HotspotAddress
 }
 
 // refusal is an action that was not carried out, with the reason to show.
@@ -130,8 +197,8 @@ func (u *Updater) Revert(ctx context.Context) error {
 	return nil
 }
 
-// EraseData recreates the data filesystem. It is the way out when that filesystem is damaged, and
-// it is refused whenever there is something left to lose.
+// EraseData recreates the data filesystem. It is the way out when that filesystem could not be repaired at
+// boot, and it is refused whenever there is something left to lose.
 func (u *Updater) EraseData(ctx context.Context) error {
 	status, err := u.refreshSelector(ctx)
 	if err != nil {
@@ -139,6 +206,10 @@ func (u *Updater) EraseData(ctx context.Context) error {
 	}
 	if status.DataUsable {
 		return refusal{"the storage is usable; nothing was erased"}
+	}
+	if u.Status().DataMounted {
+		return refusal{"Nothing was erased. Unplug the display, wait ten seconds and plug it in again: " +
+			"it repairs the storage as it starts, and your photos and settings are kept."}
 	}
 	if err := u.config.EraseData(ctx); err != nil {
 		return fmt.Errorf("could not start erasing the storage: %w", err)

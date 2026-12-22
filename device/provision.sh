@@ -247,10 +247,9 @@ install_settings_file() {
 # Extra flags for the panel program, for example the settings chosen in the hardware acceptance run.
 #CELESTIAL_PANEL_ARGS=
 
-# The setup hotspot. Whoever sets the display up types this password into their phone, so tell them. It has
-# to be 8 to 63 characters long.
+# The name of the setup hotspot, 23 characters at most. Its password is random, made by the display, and shown
+# only in the QR code on the panel.
 #HOTSPOT_SSID=celestial-melody-setup
-#HOTSPOT_PASSWORD=password
 
 # The Spotify app the display logs in with, from developer.spotify.com. Without them there is no Spotify. The
 # redirect is the HTTPS relay page (docs/spotify-callback), exactly as registered in the Spotify dashboard.
@@ -299,14 +298,16 @@ restore_boot_partition() {
 configure_kernel_command_line() {
   local line parameter
 
-  step "Kernel command line ($BOOT_COMMAND_LINE): a CPU core kept free for the panel, repairs at boot"
+  step "Kernel command line ($BOOT_COMMAND_LINE): a CPU core kept free for the panel, full speed, repairs at boot"
   [[ -f "$BOOT_COMMAND_LINE" ]] || fail "$BOOT_COMMAND_LINE does not exist"
   [[ "$(grep -c . "$BOOT_COMMAND_LINE")" == 1 ]] || fail "$BOOT_COMMAND_LINE must hold exactly one line"
   line="$(grep . "$BOOT_COMMAND_LINE")"
 
   # isolcpus=3 keeps ordinary programs off the last core, where the matrix library pins its refresh thread.
   # fsck.repair=yes is in the stock command line; it makes the boot repair the root filesystem by itself.
-  for parameter in isolcpus=3 fsck.repair=yes; do
+  # cpufreq.default_governor is for a panel that starts before the governor can be set: the matrix library tries
+  # once, and says nothing if it is too early. A kernel that does not know the parameter ignores it.
+  for parameter in isolcpus=3 fsck.repair=yes cpufreq.default_governor=performance; do
     if [[ " $line " == *" $parameter "* ]]; then
       note "$parameter is already there"
     elif [[ " $line " == *" ${parameter%%=*}="* ]]; then

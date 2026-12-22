@@ -225,7 +225,7 @@ exec `+built.selector+` --factory=`+factory+` --systemctl=`+systemctl+
 		},
 		"updater": {
 			name: "updater",
-			arguments: []string{"serve", "--listen=127.0.0.1:" + strconv.Itoa(updaterPort), "--data=" + d.data,
+			arguments: []string{"serve", "--listen=:" + strconv.Itoa(updaterPort), "--data=" + d.data,
 				"--run=" + d.run, "--selector=" + d.selector, "--app-url=" + d.appURL},
 			environment: []string{path, "CELESTIAL_UPDATE_IMAGE=" + updateImage,
 				"CELESTIAL_UPDATE_CHANNEL=" + channel, "CELESTIAL_REGISTRY_URL=" + d.registry.URL},
@@ -351,6 +351,9 @@ func (d *device) superviseUnits() {
 			if e.generation == d.generation {
 				d.startUnit(d.units[e.unit])
 			}
+
+		case "hang-app":
+			d.units["app"].process.command.Process.Signal(syscall.SIGSTOP)
 
 		case "power-cut", "shutdown":
 			d.generation++
