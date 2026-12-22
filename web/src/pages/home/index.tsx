@@ -13,9 +13,12 @@ import PictureButton from "../../components/PictureButton";
 import Placeholder from "../../components/Placeholder";
 import Switch from "../../components/Switch";
 import WhenLoaded from "../../components/WhenLoaded";
+import Word from "../../components/Word";
 import { isDisplayOn } from "../../display/showing";
+import { findTrouble } from "../../display/trouble";
 import { LAYOUT_NAMES, LAYOUT_PHRASES, LAYOUTS } from "../../display/options";
 import { notify, notifyError } from "../../messages";
+import { openSheet } from "../../router/sheets";
 import { ICONS } from "../../theme/icons";
 import HomeSentence from "./HomeSentence";
 import PictureAction from "./PictureAction";
@@ -136,6 +139,7 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
   };
 
   const trouble = describeTrouble(status);
+  const isCardToMend = findTrouble(status) === "read-only";
   const layoutOnShow = asked?.layout ?? findLayout(display);
 
   return (
@@ -144,6 +148,14 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
       {trouble && (
         <Note isSmall isWarning>
           {trouble}
+          {isCardToMend && (
+            <>
+              {" "}
+              <Word action={() => openSheet("mend-card")} stop=".">
+                {"Mend\u00a0it"}
+              </Word>
+            </>
+          )}
         </Note>
       )}
 

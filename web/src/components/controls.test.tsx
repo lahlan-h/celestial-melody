@@ -90,13 +90,13 @@ test("a PIN box takes digits and nothing else", async () => {
 
 test("a date is kept once its box is left, and only when it changed", async () => {
   const setDate = vi.fn();
-  await render(<DateField label="Birthday" date="1987-03-02" setDate={setDate} />);
+  await render(<DateField label="Birthday" date="2024-03-08" setDate={setDate} />);
   const box = find<HTMLInputElement>("input");
   await leave(box);
-  await enter(box, "1987-03-04");
+  await enter(box, "2024-03-09");
   expect(setDate).not.toHaveBeenCalled();
   await leave(box);
-  expect(setDate).toHaveBeenCalledExactlyOnceWith("1987-03-04");
+  expect(setDate).toHaveBeenCalledExactlyOnceWith("2024-03-09");
 
   await act(async () => find("button[aria-label='Clear birthday']").click());
   expect(setDate).toHaveBeenLastCalledWith(null);

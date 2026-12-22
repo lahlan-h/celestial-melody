@@ -34,6 +34,10 @@ export const applyPatch = (settings: Settings, patch: SettingsPatch): Settings =
   for (const [name, value] of Object.entries(patch)) {
     patched[name] = isGroup(value) ? { ...(patched[name] as object), ...value } : value;
   }
+  if (patch.schedule?.was) {
+    const { was: _, ...schedule } = patched.schedule as NonNullable<SettingsPatch["schedule"]>;
+    patched.schedule = schedule;
+  }
   return patched as unknown as Settings;
 };
 

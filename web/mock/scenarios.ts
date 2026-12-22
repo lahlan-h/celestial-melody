@@ -14,6 +14,8 @@ export interface Scenario {
   isEmpty?: boolean;
   isStorageFull?: boolean;
   isReadOnly?: boolean;
+  /** It started without its memory card: it takes every change, and keeps none when it is unplugged. */
+  isForgetful?: boolean;
   isOffline?: boolean;
   isMusicOn?: boolean;
   /** The device was given no Spotify client id and secret. */
@@ -39,6 +41,11 @@ export const SCENARIOS: Record<string, Scenario> = {
   empty: { description: "Set up, but every list is empty", isEmpty: true },
   full: { description: "Less than 200 MB free, so no photo can be added", isStorageFull: true },
   readonly: { description: "The memory card cannot be written to", isReadOnly: true },
+  forgetful: {
+    description: "Started without its memory card, so it forgets every change when it is unplugged",
+    isFresh: true,
+    isForgetful: true,
+  },
   offline: { description: "No internet: old weather and no music", isOffline: true },
   music: { description: "Music is playing and has taken over", isMusicOn: true },
   "no-spotify": { description: "Built without Spotify's client id and secret", isSpotifyMissing: true },

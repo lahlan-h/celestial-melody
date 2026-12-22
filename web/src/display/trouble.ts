@@ -7,5 +7,5 @@ export const findTrouble = ({ storage, device, network, panel }: Status): Troubl
   if (!panel.connected && !panel.simulated) return "panel";
   if (storage.read_only) return "read-only";
   if ("value" in device.under_voltage && device.under_voltage.value) return "weak-power";
-  return network.online ? null : "offline";
+  return network.internet ? null : "offline";
 };

@@ -73,6 +73,8 @@ export interface UpdaterStatus {
   previous: string;
   pending: string;
   data_usable: boolean;
+  /** False with `data_usable` false for a card that could not be opened at the start: only that can be erased. */
+  data_mounted: boolean;
   phase: UpdatePhase;
   available: { id: string; version: string } | null;
   /** Empty when nothing has been checked since the start. */
@@ -93,14 +95,17 @@ export interface Status {
   uptime_seconds: number;
   ready: boolean;
   network: {
+    /** On the home Wi-Fi. */
     online: boolean;
+    /** The internet answers through it too. */
+    internet: boolean;
     address: string;
     wifi: { ssid: string; signal_dbm: number } | null;
   };
   time: { now: string; zone: string; synced: boolean };
   storage: {
     directory: string;
-    /** Nothing can be kept. */
+    /** Nothing can be kept: a change is refused, or gone when the display is next unplugged. */
     read_only: boolean;
     total_bytes: number;
     free_bytes: number;
@@ -180,6 +185,9 @@ export interface Settings {
 /** Any part of the settings: groups are merged, the schedule's entries and the place are replaced whole. */
 export type SettingsPatch = {
   [Key in keyof Settings]?: Settings[Key] extends object ? Partial<Settings[Key]> : Settings[Key];
+} & {
+  /** `was` is the list that the new one was made from. If the display holds another by now, it answers 409. */
+  schedule?: { was?: readonly ScheduleEntry[] };
 };
 
 export interface Album {

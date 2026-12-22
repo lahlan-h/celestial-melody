@@ -5,7 +5,7 @@ import { updaterStatus } from "./settings.ts";
 import type { World } from "./world.ts";
 
 const JOIN_MS = 3_000;
-const LOCKOUT_MS = 60_000;
+const LOCKOUT_MINUTES = [1, 10, 60];
 const MAX_WRONG_PINS = 5;
 const SESSION_COOKIE = "celestial_session=mock";
 
@@ -14,6 +14,8 @@ export interface AccessWorld {
   joiningUntil: number;
   willJoinFail: boolean;
   pin: string | null;
+  /** The PIN sent with the Wi-Fi details, which counts once they have worked. */
+  chosenPin: string;
   /** Only the "locked" scenario locks: in the others the PIN would be in the way. */
   isGuarded: boolean;
   wrongPins: number;
@@ -25,6 +27,7 @@ export const createAccess = (scenario: Scenario): AccessWorld => ({
   joiningUntil: 0,
   willJoinFail: false,
   pin: scenario.isFresh || scenario.setup ? null : "1234",
+  chosenPin: "",
   isGuarded: scenario.isLocked ?? false,
   wrongPins: 0,
   lockedOutUntil: 0,
@@ -35,11 +38,13 @@ const readSetup = ({ access }: World): Session["setup"] => {
   if (Date.now() < access.joiningUntil) return "joining";
   access.joiningUntil = 0;
   access.setup = access.willJoinFail ? "needed" : "done";
+  if (!access.willJoinFail) access.pin = access.chosenPin;
   return access.setup;
 };
 
-export const isLocked = ({ access }: World, cookie: string): boolean =>
-  access.isGuarded && !cookie.includes(SESSION_COOKIE);
+/** While the display is being set up everything is locked. */
+export const isLocked = (world: World, cookie: string): boolean =>
+  readSetup(world) !== "done" || (world.access.isGuarded && !cookie.includes(SESSION_COOKIE));
 
 /** The addresses that answer a phone that has not entered the PIN. */
 export const OPEN_PATHS = ["/api/session", "/api/unlock", "/api/setup/wifi", "/api/spotify/callback"];
@@ -48,10 +53,14 @@ export const OPEN_PATHS = ["/api/session", "/api/unlock", "/api/setup/wifi", "/a
 const checkPin = ({ access }: World, entered: unknown) => {
   const left = Math.ceil((access.lockedOutUntil - Date.now()) / 1_000);
   if (left > 0) {
-    throw new Refusal(429, "Too many wrong PINs. Wait a minute, then try again.", { retry_after_seconds: left });
+    const wait = left > 60 ? `${Math.ceil(left / 60)} minutes` : "a minute";
+    throw new Refusal(429, `Too many wrong PINs. Wait ${wait}, then try again.`, { retry_after_seconds: left });
   }
   if (entered !== access.pin) {
-    if (++access.wrongPins % MAX_WRONG_PINS === 0) access.lockedOutUntil = Date.now() + LOCKOUT_MS;
+    if (++access.wrongPins % MAX_WRONG_PINS === 0) {
+      const minutes = LOCKOUT_MINUTES[access.wrongPins / MAX_WRONG_PINS - 1] ?? LOCKOUT_MINUTES.at(-1)!;
+      access.lockedOutUntil = Date.now() + minutes * 60_000;
+    }
     throw new Refusal(401, "That PIN isn't right. Try again.");
   }
   access.wrongPins = 0;
@@ -62,7 +71,7 @@ const submitWifi = ({ world, body }: MockRequest) => {
   if (readSetup(world) !== "needed") throw new Refusal(409, "The display is already set up.");
   if (typeof body.ssid !== "string" || body.ssid === "") throw new Refusal(400, "Enter the Wi-Fi's name.");
   if (!/^\d{4}$/.test(String(body.pin))) throw new Refusal(400, "The PIN is four digits.");
-  access.pin = String(body.pin);
+  access.chosenPin = String(body.pin);
   access.willJoinFail = body.password === "wrong";
   access.joiningUntil = Date.now() + JOIN_MS;
   return {};

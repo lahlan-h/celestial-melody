@@ -8,7 +8,7 @@ export interface Upload {
   file: File;
   /** Its place among the photos chosen together, from 1. Phones call many of them "image.jpg". */
   number: number;
-  /** "held" is one the display did not answer, which goes on by itself. */
+  /** "held" is one the display did not answer or had no time for, which goes on by itself. */
   state: "waiting" | "preparing" | "sending" | "held" | "added" | "failed";
   /** Why it failed, or empty. */
   reason: string;
@@ -38,15 +38,25 @@ export const isUnfinished = ({ state }: Upload) => state !== "added" && state !=
 
 export const countSettled = (uploads: readonly Upload[]) => uploads.filter((upload) => !isUnfinished(upload)).length;
 
-const canGoOnLater = (error: unknown) => error instanceof ApiError && (error.isUnreachable || error.isLocked);
+/** A display that answers everything except this photo is not out of reach: something is wrong with the photo. */
+const MOST_LOST_SENDS = 3;
+
+const TOO_SLOW = 408;
+const BUSY = 503;
+
+/** Whether a photo went out and nobody knows what became of it. */
+const isLost = (error: unknown) => error instanceof ApiError && (error.isUnreachable || error.status === TOO_SLOW);
+
+const canGoOnLater = (error: unknown) =>
+  isLost(error) || (error instanceof ApiError && (error.isLocked || error.status === BUSY));
 
 const toKey = (albumId: string, { name, size, lastModified }: File) =>
   [albumId, size, lastModified, name].join("/");
 
 /**
  * Sends photos to the display one at a time, in the order they were chosen. It belongs to no page, so that the
- * owner can look around meanwhile. A refused photo is kept with the reason; a display that does not answer, or
- * a phone that fell asleep, only holds the queue up.
+ * owner can look around meanwhile. A refused photo is kept with the reason; a display that does not answer or
+ * is busy, or a phone that fell asleep, only holds the queue up.
  */
 export const createUploadQueue = (steps: UploadSteps) => {
   let uploads: readonly Upload[] = [];
@@ -81,20 +91,24 @@ export const createUploadQueue = (steps: UploadSteps) => {
   };
 
   const deliver = async ({ id, albumId }: Upload, jpeg: Blob, signal: AbortSignal): Promise<Photo> => {
-    let mayHaveArrived = false;
+    let lostSends = 0;
     for (let attempts = 1; ; attempts++) {
+      let isSent = false;
       try {
         if (!knownPhotos.has(albumId)) {
           const photos = await steps.readPhotos(albumId, signal);
           knownPhotos.set(albumId, new Set(photos.map((photo) => photo.id)));
         }
-        const arrived = mayHaveArrived ? await findArrived(albumId, signal) : null;
+        const arrived = lostSends > 0 ? await findArrived(albumId, signal) : null;
         if (arrived) return arrived;
+        // The display has just answered, so it is there
+        if (lostSends === MOST_LOST_SENDS) throw new ApiError("Sent three times, and never arrived.", -1);
         update(id, { state: "sending" });
-        mayHaveArrived = true;
+        isSent = true;
         return await steps.send(albumId, jpeg, signal);
       } catch (error) {
         if (signal.aborted || !canGoOnLater(error)) throw error;
+        if (isSent && isLost(error)) lostSends++;
         update(id, { state: "held" });
         await steps.waitToRetry(attempts, signal);
         signal.throwIfAborted();

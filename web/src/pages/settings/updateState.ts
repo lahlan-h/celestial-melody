@@ -68,7 +68,8 @@ export const describeResult = (last: NonNullable<UpdaterStatus["last_result"]>):
 export const findWayBack = (updater: UpdaterStatus): string | null => {
   const { running, pending, previous, last_result: last, data_usable: isDataUsable } = updater;
   if (!isDataUsable || running === null || running.slot === "factory" || pending !== "") return null;
-  if (previous === "") return "the version it was made with";
+  // Once the display has fallen back to the previous version, that is the one it would leave
+  if (previous === "" || running.slot === "previous") return "the version it was made with";
   const isKnown = last?.result === "installed" && last.to_version === updater.version && last.from_version !== "";
   return isKnown ? `version ${last.from_version}` : "the version before";
 };

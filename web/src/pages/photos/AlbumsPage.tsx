@@ -59,7 +59,8 @@ const AlbumsPage = () => {
           <Sentence>
             {trouble ? TROUBLE_SENTENCES[trouble] : describeAlbums(all, status.data?.display.showing === "photos")}
           </Sentence>
-          {trouble && <Note>The photos already on it keep playing.</Note>}
+          {trouble && all.some((album) => album.photo_count > 0) && <Note>The photos already on it keep playing.</Note>}
+          {trouble === "read-only" && <TextButton text="Mend the memory card" action={() => openSheet("mend-card")} />}
           <Actions>
             <AddPhotos onChosen={chooseAlbum} disabled={trouble !== null} />
             <TextButton text="New album" action={() => openSheet("new-album")} disabled={trouble === "read-only"} />

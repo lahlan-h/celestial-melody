@@ -1,4 +1,5 @@
 import { useSettings } from "../../api/settings";
+import { useStatus } from "../../api/status";
 import type { Weather as WeatherReport } from "../../api/types";
 import { useResource } from "../../api/useResource";
 import Actions from "../../components/Actions";
@@ -23,6 +24,8 @@ const openPlace = () => openSheet("place");
 const Weather = () => {
   const weather = useResource<WeatherReport>(WEATHER_PATH, { pollMs: WEATHER_POLL_MS });
   const { data: settings } = useSettings();
+  // Without the internet since it was plugged in, the display does not know the time
+  const isClockSet = useStatus().data?.time?.synced ?? true;
   const isTwentyFourHour = settings?.clock.twenty_four_hour ?? false;
 
   return (
@@ -52,7 +55,10 @@ const Weather = () => {
             <>
               <Sentence>There is no newer weather for {name}</Sentence>
               <Note>
-                The last forecast has run out. {error && `${error} `}The display keeps trying by itself.
+                {isClockSet
+                  ? "The last forecast has run out."
+                  : "The display's clock isn't set yet, so it can't tell which hours of its last forecast are over."}{" "}
+                {error && `${error} `}The display keeps trying by itself.
               </Note>
               <Credit report={report} isTwentyFourHour={isTwentyFourHour} now={Date.now()} />
             </>

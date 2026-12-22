@@ -13,6 +13,7 @@ import SelectField from "../../../components/SelectField";
 import Sheet, { useLeaveSheet } from "../../../components/Sheet";
 import TextButton from "../../../components/TextButton";
 import { SHOW_CHOICES } from "../../../display/options";
+import { notifyError } from "../../../messages";
 import type { SheetProps } from "../../../sheets";
 import { findEntryProblem } from "../schedule";
 import WithSettings from "../WithSettings";
@@ -30,11 +31,12 @@ interface EntryFormProps {
   index: number;
 }
 
-const EntryForm = ({ entries, index }: EntryFormProps) => {
-  const { save } = useSettings();
+const EntryForm = ({ entries: latest, index }: EntryFormProps) => {
+  const { save, refresh } = useSettings();
   const leave = useLeaveSheet();
-  // As it was when the form was opened: after a removal another entry is in its place while the sheet slides away
-  const [isNew] = useState(entries[index] === undefined);
+  // As the list was when the form was opened. The index counts in it, and another phone may have changed it since.
+  const [entries] = useState(latest);
+  const isNew = entries[index] === undefined;
   const [draft, setDraft] = useState(entries[index] ?? suggestEntry(entries));
   const [underWay, setUnderWay] = useState<"save" | "remove" | null>(null);
   const [problem, setProblem] = useState("");
@@ -49,10 +51,18 @@ const EntryForm = ({ entries, index }: EntryFormProps) => {
     setUnderWay(action);
     setProblem("");
     try {
-      await save({ schedule: { entries: next } });
+      await save({ schedule: { was: entries, entries: next } });
       leave();
     } catch (error) {
-      setProblem(toApiError(error).message);
+      const refusal = toApiError(error);
+      if (refusal.status === 409) {
+        // The form is about a list that is gone, and the sheet below shows the one there is
+        await refresh();
+        leave();
+        notifyError(refusal);
+        return;
+      }
+      setProblem(refusal.message);
       setUnderWay(null);
     }
   };

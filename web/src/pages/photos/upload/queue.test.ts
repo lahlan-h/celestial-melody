@@ -109,11 +109,19 @@ test.each([
   ["out of reach", OUT_OF_REACH()],
   ["locked", new ApiError("Locked.", 401, { isLocked: true })],
 ])("a display that is %s holds the queue up, and the photo goes when it is back", async (_, error) => {
-  let refusals = 3;
+  let refusals = 0;
+  const answer = () => {
+    if (refusals-- > 0) throw error;
+  };
   const states: string[] = [];
   const { queue, albums, waits, store, finish } = setUp({
+    readPhotos: async () => {
+      answer();
+      return [];
+    },
     send: async (albumId, photo) => {
-      if (refusals-- > 0) throw error;
+      if (waits.length === 0) refusals = 5;
+      answer();
       return store(albumId, photo);
     },
   });
@@ -121,9 +129,43 @@ test.each([
   queue.add("a", files("1"));
   await finish();
   expect(albums.a).toEqual(["old", "1"]);
-  expect(waits).toEqual([1, 2, 3]);
+  expect(waits).toEqual([1, 2, 3, 4, 5]);
   expect(states).toContain("held");
   expect(states).not.toContain("failed");
+});
+
+test("a display that is busy with other photos holds the queue up for as long as it takes", async () => {
+  let refusals = 10;
+  const { queue, albums, store, results, finish } = setUp({
+    send: async (albumId, photo) => {
+      if (refusals-- > 0) throw new ApiError("Busy.", 503);
+      return store(albumId, photo);
+    },
+  });
+  queue.add("a", files("1"));
+  await finish();
+  expect(albums.a).toEqual(["old", "1"]);
+  expect(results).toEqual([{ added: 1, failed: 0 }]);
+});
+
+test.each([
+  ["silences a display that answers otherwise", OUT_OF_REACH()],
+  ["never gets there in time", new ApiError("Too slow.", 408)],
+])("a photo that %s is sent three times and no more, and the others go on", async (_, error) => {
+  let sent = 0;
+  const { queue, albums, store, results, finish } = setUp({
+    send: async (albumId, photo) => {
+      if ((await photo.text()) !== "1") return store(albumId, photo);
+      sent++;
+      throw error;
+    },
+  });
+  queue.add("a", files("1", "2"));
+  await finish();
+  expect(sent).toBe(3);
+  expect(albums.a).toEqual(["old", "2"]);
+  expect(results).toEqual([{ added: 1, failed: 1 }]);
+  expect(queue.read()).toMatchObject([{ state: "failed", reason: "Sent three times, and never arrived.", canRetry: true }]);
 });
 
 test("a photo that arrived although its answer was lost is not sent twice", async () => {

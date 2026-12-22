@@ -32,9 +32,10 @@ const FORECAST: WeatherReport = {
 const read = () => document.body.textContent;
 const readSentence = () => document.querySelector("h1")!.textContent;
 
-const open = async (report: WeatherReport) => {
+const open = async (report: WeatherReport, isClockSet = true) => {
   fakeDisplay(({ path }) => {
     if (path === "/api/weather") return { body: report };
+    if (path === "/api/status") return { body: { time: { synced: isClockSet } } };
     return { body: path === "/api/settings" ? { clock: { twenty_four_hour: true } } : {} };
   });
   await render(
@@ -78,7 +79,15 @@ test("a place whose weather could not be fetched says why", async () => {
 test("a forecast that has run out says so", async () => {
   await open({ ...EMPTY, fetched_at: "2026-12-14T09:05:00+09:00", stale: true });
   expect(readSentence()).toBe("There is no newer weather for Tokyo.");
-  expect(read()).toContain("Last updated on Monday at 09:05.");
+  expect(read()).toContain("Last updated 8 days ago.");
+});
+
+test("a forecast that the display cannot date, because its clock is not set, is not said to have run out", async () => {
+  await open({ ...EMPTY, fetched_at: "2026-12-20T09:05:00+09:00", stale: true }, false);
+  expect(readSentence()).toBe("There is no newer weather for Tokyo.");
+  expect(read()).toContain("The display's clock isn't set yet");
+  expect(read()).not.toContain("has run out");
+  expect(read()).toContain("Last updated 2 days ago.");
 });
 
 test("the slider looks ahead hour by hour, and the page says what it finds", async () => {

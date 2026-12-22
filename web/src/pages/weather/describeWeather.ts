@@ -138,7 +138,9 @@ export const describeOld = (report: Weather, isTwentyFourHour: boolean, now: num
 export const describeAge = (report: Weather, isTwentyFourHour: boolean, now: number): string => {
   const fetchedAt = report.fetched_at!;
   if (!report.stale) return `Updated ${formatAgo(fetchedAt, new Date(now))}.`;
+  // With no hours left it can be weeks old, for which the name of a day says too little
+  if (report.hourly[0] === undefined) return `Last updated ${formatAgo(fetchedAt, new Date(now))}.`;
   const time = formatTime(readTime(fetchedAt), isTwentyFourHour);
-  const isToday = report.hourly[0] !== undefined && countDays(fetchedAt, report.hourly[0].time) === 0;
+  const isToday = countDays(fetchedAt, report.hourly[0].time) === 0;
   return `Last updated ${isToday ? "" : `on ${nameDay(readDate(fetchedAt))} `}at ${time}.`;
 };

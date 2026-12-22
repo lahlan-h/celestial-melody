@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { DisplayStatus, Settings, Status } from "../src/api/types.ts";
+import { accessRoutes, isLocked } from "./access.ts";
 import { artRoutes } from "./frames.ts";
 import { matchPath, type MockRequest } from "./http.ts";
 import type { Scenario } from "./scenarios.ts";
@@ -14,7 +15,7 @@ let world: World;
 
 /** Asks the simulated display. A refusal is thrown. */
 const ask = <T>(method: string, path: string, body: Record<string, unknown> = {}): T => {
-  for (const route of [...statusRoutes, ...settingsRoutes, ...artRoutes]) {
+  for (const route of [...accessRoutes, ...statusRoutes, ...settingsRoutes, ...artRoutes]) {
     const params = route.method === method ? matchPath(route.path, path) : null;
     if (params) return route.answer({ world, params, body } as unknown as MockRequest).body as T;
   }
@@ -33,6 +34,20 @@ test("what is chosen by hand gives way when the same entry has its turn again th
   ask("PATCH", "/api/settings", { layout: "planets", schedule: { entries: [{ from: "22:30", to: "07:00", show: "photos" }] } });
   const display = ask<DisplayStatus>("POST", "/api/display", { layout: "planets" });
   expect(display).toMatchObject({ showing: "planets", by_hand: true, until: "2026-06-11T22:30:00+10:00", then: "photos" });
+});
+
+test("a schedule made from a list that is not the display's any more is refused, and what it was made from is not kept", () => {
+  const night = { from: "22:30", to: "07:00", show: "off" } as const;
+  const noon = { from: "12:00", to: "13:00", show: "photos" } as const;
+  const settings = ask<Settings>("PATCH", "/api/settings", { schedule: { was: [night], entries: [night, noon] } });
+  expect(settings.schedule).toEqual({ enabled: false, entries: [night, noon] });
+  expect(() => ask("PATCH", "/api/settings", { schedule: { was: [night], entries: [] } })).toThrow("changed on another phone");
+});
+
+test("a display without its memory card takes a change, and says that it keeps none", () => {
+  open({ isForgetful: true });
+  expect(ask<Settings>("PATCH", "/api/settings", { brightness: 20 }).brightness).toBe(20);
+  expect(ask<Status>("GET", "/api/status").storage.read_only).toBe(true);
 });
 
 test("a brightness that no display has is refused, wherever it is asked for", () => {
@@ -74,4 +89,26 @@ test("the status has the fields the app sends, and every test pattern", () => {
   const { panel, display } = ask<Status>("GET", "/api/status");
   expect(panel).toMatchObject({ hello: null, stats: null });
   expect(display.scenes).toEqual(["grey", "white", "gradient", "checker", "bars", "sweep", "scroll", "startup"]);
+});
+
+test("a PIN chosen during setup counts once the Wi-Fi details have worked, and nothing is open before", () => {
+  open({ setup: "needed" });
+  const submit = (password: string) => {
+    ask("POST", "/api/setup/wifi", { ssid: "Home", password, pin: "5678" });
+    vi.advanceTimersByTime(5_000);
+  };
+  submit("wrong");
+  expect(isLocked(world, "")).toBe(true);
+  expect(world.access.pin).toBeNull();
+  submit("long enough");
+  expect(isLocked(world, "")).toBe(false);
+  expect(world.access.pin).toBe("5678");
+});
+
+test("a reset forgets the two dates and keeps the other settings", () => {
+  ask("PATCH", "/api/settings", { brightness: 35, special_days: { birthday: "2024-03-09", anniversary: "2024-03-10" } });
+  ask("POST", "/api/device/reset");
+  const { brightness, special_days: days } = ask<Settings>("GET", "/api/settings");
+  expect(brightness).toBe(35);
+  expect(days).toMatchObject({ birthday: null, anniversary: null, valentines: true });
 });

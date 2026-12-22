@@ -58,7 +58,7 @@ const open = async ({ display: first = {}, settings: kept = {}, isStorageBroken 
           storage: { read_only: false },
           thermal: { stage: "normal" },
           device: { under_voltage: { value: false } },
-          network: { online: true },
+          network: { online: true, internet: true },
           panel: { connected: true },
           updater: { status: null },
         },

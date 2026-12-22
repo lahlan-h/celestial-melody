@@ -26,7 +26,7 @@ export const listFacts = ({ network, storage, thermal, device, time, version }: 
       name: "Wi-Fi",
       value: wifi ? `${wifi.ssid}, ${describeSignal(wifi.signal_dbm).toLowerCase()}` : "Not connected",
     },
-    ...(network.online ? [] : [{ name: "Internet", value: "Not reachable", isWarning: true }]),
+    ...(network.internet ? [] : [{ name: "Internet", value: "Not reachable", isWarning: true }]),
     { name: "Address", value: network.address || "Not available" },
     { name: "Time zone", value: time.zone.replaceAll("_", " ") },
     { name: "Running for", value: formatReading(device.uptime_seconds, formatDuration) },

@@ -35,7 +35,7 @@ const FULL = "The display's memory card is full.";
 const STATUS = {
   version: "0.4.0",
   time: { now: "2026-12-22T15:20:00+11:00", zone: "Australia/Hobart", synced: true },
-  network: { online: true, address: "192.168.1.20", wifi: { ssid: "The Observatory", signal_dbm: -58 } },
+  network: { online: true, internet: true, address: "192.168.1.20", wifi: { ssid: "The Observatory", signal_dbm: -58 } },
   storage: { read_only: false, total_bytes: 32e9, free_bytes: 25e9, photo_count: 12 },
   display: { showing: "photos", because: "chosen", scene: "", scenes: ["grey", "bars"] },
   thermal: { stage: "normal", panel_off: false },
@@ -119,6 +119,16 @@ afterEach(async () => {
   await settle();
 });
 
+test("a memory card that keeps nothing leads to what mends it", async () => {
+  answers["GET /api/status"] = { body: { ...STATUS, storage: { ...STATUS.storage, read_only: true } } };
+  await openPage();
+  expect(pageText()).toContain("The display can't use its memory card.");
+  await act(async () => document.querySelector<HTMLElement>("[data-word]")!.click());
+  await settle();
+  expect(sheetTitle()).toBe("The memory card");
+  expect(document.querySelector<HTMLAnchorElement>('a[target="_blank"]')!.href).toBe("http://celestial.local:8081/");
+});
+
 test("a refused change goes back to what it was and says why", async () => {
   isFull = true;
   await open("special-days");
@@ -151,6 +161,24 @@ test("a schedule entry that is refused stays open with what was typed, and is sa
     { from: "06:15", to: "09:00", show: "weather" },
   ]);
   expect(pageText()).toContain("Not used from 06:15 to 07:00");
+});
+
+test("a change to a schedule that another phone has changed meanwhile gives way to the schedule as it is now", async () => {
+  const said = "The schedule was just changed on another phone. Here it is as it is now.";
+  const requests = await open("schedule");
+  await click("Add a time");
+  await settle();
+  kept = { ...SETTINGS, schedule: { enabled: true, entries: [{ from: "12:00", to: "13:00", show: "photos" }] } };
+  answers["PATCH /api/settings"] = { status: 409, body: { error: said } };
+  await submit();
+  await settle();
+  expect(requests.find(({ method }) => method === "PATCH")!.body).toEqual({
+    schedule: { was: SETTINGS.schedule.entries, entries: [...SETTINGS.schedule.entries, { from: "07:00", to: "09:00", show: "weather" }] },
+  });
+  expect(sheetTitle()).toBe("Schedule");
+  expect(pageText()).toContain(said);
+  expect(pageText()).toContain("12:00 to 13:00");
+  expect(pageText()).not.toContain("22:30");
 });
 
 test("a time that ends when it starts is not sent", async () => {
@@ -325,7 +353,7 @@ test("a reset is asked about first, and the gates are told once it was accepted"
   await open("device");
   await click("Reset this display");
   await settle();
-  expect(pageText()).toContain("so are the dates of the special days");
+  expect(pageText()).toContain("forgets the Wi-Fi, Spotify, the PIN, the birthday and the anniversary");
   expect(gate.deviceWasReset).not.toHaveBeenCalled();
   await click("Reset");
   await settle();

@@ -158,7 +158,8 @@ export const updaterStatus = (world: World): UpdaterStatus => {
     current: isNew ? NEXT_ID : CURRENT_ID,
     previous: isNew ? CURRENT_ID : PREVIOUS_ID,
     pending: phase === "confirming" ? NEXT_ID : "",
-    data_usable: !world.scenario.isReadOnly,
+    data_usable: !world.scenario.isReadOnly && !world.scenario.isForgetful,
+    data_mounted: !world.scenario.isForgetful,
     phase,
     available: !isNew && dev.update !== "none" ? { id: NEXT_ID, version: NEXT_VERSION } : null,
     checked_at: update.checkedAt,
@@ -219,6 +220,14 @@ export const patchSettings = (world: World, patch: Record<string, unknown>): Set
   const patched = structuredClone(world.settings.settings) as unknown as Record<string, unknown>;
   for (const [name, value] of Object.entries(patch)) {
     if (!(name in patched)) throw new Refusal(400, `There is no setting named ${name}.`);
+    if (name === "schedule") {
+      const { was, ...schedule } = value as { was?: ScheduleEntry[] };
+      if (was && JSON.stringify(was) !== JSON.stringify(world.settings.settings.schedule.entries)) {
+        throw new Refusal(409, "The schedule was just changed on another phone. Here it is as it is now.");
+      }
+      patched.schedule = { ...world.settings.settings.schedule, ...schedule };
+      continue;
+    }
     const isGroup = typeof value === "object" && value !== null && !Array.isArray(value);
     patched[name] = isGroup ? { ...(patched[name] as object), ...value } : value;
   }
@@ -308,6 +317,7 @@ export const settingsRoutes: Route[] = [
     world.access.pin = null;
     world.access.setup = "needed";
     world.settings.spotify.linked = false;
+    Object.assign(world.settings.settings.special_days, { birthday: null, anniversary: null });
     return {};
   }, 202),
 

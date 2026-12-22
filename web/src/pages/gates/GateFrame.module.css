@@ -29,3 +29,15 @@
 .steps li::marker {
   color: var(--text-muted);
 }
+
+.help {
+  margin-top: 12px;
+}
+
+/* A phone's finger needs the whole line */
+.help summary {
+  padding: 12px 0;
+  color: var(--link);
+  font-weight: 600;
+  cursor: pointer;
+}

@@ -135,7 +135,10 @@ const Software = ({ status }: { status: Status }) => {
     <>
       <Standing status={status} updater={updater} />
       {!updater.data_usable && (
-        <Note isWarning>The display can't use its memory card, so it has nowhere to put a new version.</Note>
+        <Note isWarning>
+          The display can't write to its memory card, so it has nowhere to put a new version. Unplug it, wait ten
+          seconds and plug it in again: it repairs the card as it starts.
+        </Note>
       )}
       <Problem text={refusal} />
       <Actions>

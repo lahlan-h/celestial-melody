@@ -10,7 +10,7 @@ const ResetDisplay = () => {
   return (
     <ConfirmSheet
       title="Reset this display?"
-      text="It forgets the Wi-Fi, Spotify and the PIN, and starts its set-up again. Your photos, albums and settings are kept, and so are the dates of the special days."
+      text="It forgets the Wi-Fi, Spotify, the PIN, the birthday and the anniversary, and starts its set-up again. Your photos, albums and other settings are kept."
       confirmText="Reset"
       busyText="Resetting…"
       onConfirm={() => send("POST", "/api/device/reset", {}, { quiet: true })}

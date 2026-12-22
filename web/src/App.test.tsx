@@ -102,6 +102,31 @@ test("too many wrong PINs lock the page for as long as the display says", async 
   expect(button.disabled).toBe(true);
 });
 
+test("a long wait is told in minutes", async () => {
+  fakeDisplay(({ path }) =>
+    path === "/api/session"
+      ? { body: { ...SESSION, locked: true } }
+      : {
+          status: 429,
+          body: { error: "Too many wrong PINs. Wait 60 minutes, then try again.", retry_after_seconds: 3_541 },
+        },
+  );
+  await renderApp();
+  await type("PIN", "0000");
+  await submit();
+  await settle();
+  expect(document.querySelector('button[type="submit"]')!.textContent).toBe("Try again in 60 min");
+});
+
+test("the PIN page says what to do about a forgotten PIN", async () => {
+  fakeDisplay(() => ({ body: { ...SESSION, locked: true } }));
+  await renderApp();
+  const help = document.querySelector("details")!;
+  expect(help.open).toBe(false);
+  expect(help.querySelector("summary")!.textContent).toBe("Forgot your PIN?");
+  expect(help.querySelectorAll("li")).toHaveLength(4);
+});
+
 test("a display out of reach covers the pages, and what was typed is there when it is back", async () => {
   let isReachable = true;
   fakeDisplay(() => (isReachable ? { body: SESSION } : "unreachable"));

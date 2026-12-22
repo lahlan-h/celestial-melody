@@ -73,6 +73,12 @@ const forecast = (world: World): Weather => {
     return { ...base, fetched_at: null, stale: false, error: "", current: null, hourly: [], daily: [] };
   }
 
+  if (!world.settings.dev.clock_synced) {
+    // It started without the internet, and cannot tell how old the forecast on its card is
+    const error = "Couldn't reach the weather service.";
+    return { ...base, fetched_at: at(Date.now() - 2 * DAY_MS), stale: true, error, current: null, hourly: [], daily: [] };
+  }
+
   const now = Date.now();
   const thisHour = Math.floor(now / HOUR_MS) * HOUR_MS;
   const today = Math.floor((now + 11 * HOUR_MS) / DAY_MS) * DAY_MS - 11 * HOUR_MS;

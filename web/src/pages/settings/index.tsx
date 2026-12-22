@@ -13,6 +13,7 @@ import ThemedIcon from "../../components/ThemedIcon";
 import WhenLoaded from "../../components/WhenLoaded";
 import Word from "../../components/Word";
 import { useGate } from "../../gateActions";
+import { findTrouble } from "../../display/trouble";
 import { navigate } from "../../router/router";
 import { openSheet } from "../../router/sheets";
 import type { PageProps } from "../../Shell";
@@ -41,6 +42,7 @@ const Health = ({ status }: { status: Status }) => {
   const { data: weather } = useResource<Weather>("/api/weather");
   const { sentence, advice } = describeHealth(status, weather);
   const news = readUpdateNews(status.updater);
+  const isCardToMend = !status.thermal.panel_off && findTrouble(status) === "read-only";
   const update = <Word action={() => openSheet("software")}>update</Word>;
 
   return (
@@ -51,7 +53,19 @@ const Health = ({ status }: { status: Status }) => {
         {news === "installing" && <> An {update} is being installed.</>}
         {news === "failed" && <> But the last {update} didn't install.</>}
       </Sentence>
-      {advice && <Note>{advice}</Note>}
+      {advice && (
+        <Note>
+          {advice}
+          {isCardToMend && (
+            <>
+              {" "}
+              <Word action={() => openSheet("mend-card")} stop=".">
+                {"Mend\u00a0it"}
+              </Word>
+            </>
+          )}
+        </Note>
+      )}
     </>
   );
 };

@@ -7,7 +7,7 @@ const MB = 1024 ** 2;
 const STATUS = {
   version: "0.4.0",
   time: { zone: "America/New_York" },
-  network: { online: true, address: "192.168.1.20", wifi: { ssid: "The Observatory", signal_dbm: -50 } },
+  network: { online: true, internet: true, address: "192.168.1.20", wifi: { ssid: "The Observatory", signal_dbm: -50 } },
   storage: { total_bytes: 32_000 * MB, free_bytes: 25_000 * MB, photo_count: 1 },
   thermal: { stage: "normal" },
   device: { temperature_celsius: { value: 48.4 }, uptime_seconds: { value: 90_000 }, memory: { unavailable: "no" } },
@@ -25,7 +25,7 @@ test("a healthy display warns of nothing and has no line about the internet", ()
 });
 
 test.each([
-  ["Internet", { network: { ...STATUS.network, online: false } }, "Not reachable"],
+  ["Internet", { network: { ...STATUS.network, internet: false } }, "Not reachable"],
   ["Processor", { thermal: { stage: "off" } }, "48°C, too warm"],
   ["Processor", { thermal: { stage: "dimming" } }, "48°C, warm, so it is dimmed"],
 ])("%s is a warning when something is wrong with it", (name, change, value) => {

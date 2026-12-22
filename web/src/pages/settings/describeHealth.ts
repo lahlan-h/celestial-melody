@@ -13,8 +13,8 @@ const TROUBLES: Record<Trouble, Health> = {
     advice: "Unplug the display, wait ten seconds and plug it in again.",
   },
   "read-only": {
-    sentence: "The display can't save anything.",
-    advice: "It can't write to its memory card, so its settings can't be changed.",
+    sentence: "The display can't use its memory card.",
+    advice: "It forgets what you change, at the latest when it is unplugged.",
   },
   "weak-power": {
     sentence: "The display's power supply is too weak.",
@@ -22,7 +22,7 @@ const TROUBLES: Record<Trouble, Health> = {
   },
   offline: {
     sentence: "Everything works, but the display has no internet.",
-    advice: "Weather and music wait until it is back.",
+    advice: "It is on your Wi-Fi, but nothing answers beyond it. Weather and music wait until something does.",
   },
 };
 

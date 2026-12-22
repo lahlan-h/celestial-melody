@@ -28,8 +28,8 @@ API_URL=http://localhost:8080 npm run dev      # the real app, under `make dev`
 `mock/` answers every route of the API from memory. The address of the page picks what kind of display it is:
 `http://localhost:5180/?scenario=locked#/`. `mock/scenarios.ts` lists them, and so does
 <http://localhost:5190/mock>: `everything` (the default), `fresh`, `setup`, `locked` (the PIN is 1234),
-`unreachable`, `slow`, `failing`, `empty`, `full`, `readonly`, `offline`, `music`, `no-spotify`, `off`, `hot`, `pattern`,
-`update`, `installing` and `update-failed`.
+`unreachable`, `slow`, `failing`, `empty`, `full`, `readonly`, `forgetful`, `offline`, `music`, `no-spotify`, `off`,
+`hot`, `pattern`, `update`, `installing` and `update-failed`.
 
 Each scenario is a display of its own that keeps what is changed on it. `curl -X POST localhost:5190/mock/reset`
 starts them all again. For a request made by hand, add `?scenario=` to it.

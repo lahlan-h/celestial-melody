@@ -8,19 +8,20 @@ const WELL = {
   panel: { connected: true, simulated: false },
   thermal: { stage: "normal", brightness_cap_percent: 100 },
   device: { under_voltage: { value: false } },
-  network: { online: true },
+  network: { online: true, internet: true },
   updater: { status: { phase: "checking" } },
 } as unknown as Status;
 
-const OFFLINE = { network: { online: false } };
+// On the home Wi-Fi, which goes on when the connection behind it fails
+const OFFLINE = { network: { online: true, internet: false } };
 
 test.each([
   [{}, null],
   [{ ...OFFLINE, updater: { status: { phase: "downloading" } } }, "Installing an update"],
   [{ ...OFFLINE, panel: { connected: false, simulated: false } }, "The panel isn't answering"],
-  [{ ...OFFLINE, storage: { read_only: true } }, "can't save anything, so its settings can't be changed"],
+  [{ ...OFFLINE, storage: { read_only: true } }, "can't use its memory card, so it forgets what you change"],
   [{ ...OFFLINE, device: { under_voltage: { value: true } } }, "power supply is too weak"],
-  [OFFLINE, "is offline"],
+  [OFFLINE, "can't reach the internet"],
   [{ thermal: { stage: "dimming", brightness_cap_percent: 40 } }, "stays at 40% or less"],
   [{ panel: { connected: false, simulated: true }, device: { under_voltage: { unavailable: "no" } } }, null],
 ])("%j", (change, words) => {

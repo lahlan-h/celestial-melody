@@ -32,11 +32,11 @@ const Page = () => {
 };
 
 /** Shows the album, or all of them, against a display that refuses the methods named. */
-const open = async (address: string, refused: string[] = [], albums = [ALBUM]) => {
+const open = async (address: string, refused: string[] = [], albums = [ALBUM], status = STATUS) => {
   window.history.replaceState(null, "", address);
   const requests = fakeDisplay(({ method, path }) => {
     if (refused.includes(method)) return { status: 500, body: { error: "Couldn't save." } };
-    if (path === "/api/status") return { body: STATUS };
+    if (path === "/api/status") return { body: status };
     if (method === "DELETE") return { status: 204 };
     if (method === "POST" && path === "/api/albums") {
       return { status: 201, body: { ...summary(ALBUM), id: "a2", name: "Garden", photo_count: 0, cover_photo_id: null } };
@@ -190,4 +190,18 @@ test("photos chosen outside an album go only once it is confirmed which", async 
   await settle();
   expect(document.querySelector("[role=dialog]")!.textContent).toContain("Summer has these photos already.");
   expect(document.querySelector("[role=dialog]")!.textContent).not.toContain("1 photo added");
+});
+
+test("a card that keeps nothing leads to what mends it, and photos are spoken of only where there are any", async () => {
+  const broken = { ...STATUS, storage: { ...STATUS.storage, read_only: true } };
+  await open("/#/photos", [], [], broken);
+  expect(document.body.textContent).not.toContain("keep playing");
+  await click("Mend the memory card");
+  await settle();
+  expect(sheetTitle()).toBe("The memory card");
+});
+
+test("a card that takes no more photos goes on showing the ones it has", async () => {
+  await open("/#/photos", [], [ALBUM], { ...STATUS, storage: { ...STATUS.storage, read_only: true } });
+  expect(document.body.textContent).toContain("keep playing");
 });

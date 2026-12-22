@@ -89,7 +89,8 @@ const fullStatus = (world: World): Status => {
     uptime_seconds: seconds + 3_700,
     ready: true,
     network: {
-      online: !settings.dev.offline,
+      online: true,
+      internet: !settings.dev.offline,
       address: "192.168.1.20",
       wifi: { ssid: "The Observatory", signal_dbm: -58 },
     },
@@ -99,8 +100,8 @@ const fullStatus = (world: World): Status => {
       synced: settings.dev.clock_synced,
     },
     storage: {
-      directory: "/data/app",
-      read_only: scenario.isReadOnly ?? false,
+      directory: scenario.isForgetful ? "/run/celestial/volatile" : "/data/app",
+      read_only: (scenario.isReadOnly || scenario.isForgetful) ?? false,
       total_bytes: 28.4 * GIGABYTE,
       free_bytes: isFull ? 140 * MEGABYTE : 24.1 * GIGABYTE,
       photos_bytes: photoCount * 74_000,
