@@ -7,6 +7,7 @@
 package library
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -52,7 +53,7 @@ var (
 
 	ErrNotAPhoto     = errors.New("Only JPEG and PNG photos can be added.")
 	ErrDamagedPhoto  = errors.New("This photo is damaged, or saved in a way the display can't read.")
-	ErrTooManyPixels = errors.New("This photo is too large: the most is 4096 pixels on a side.")
+	ErrTooManyPixels = errors.New("This photo is too large: the most is 1024 pixels on a side.")
 	ErrTooManyBytes  = errors.New("This photo is too large: the most is 4 MB.")
 
 	ErrStorageFull = errors.New("The display's storage is almost full. Remove some photos to make room.")
@@ -264,6 +265,12 @@ func (library *Library) DeleteAlbum(albumID string) error {
 // AddPhoto puts a JPEG or PNG at the end of an album. It takes as long as decoding does, and photos sent
 // at the same time wait for each other.
 func (library *Library) AddPhoto(albumID string, content []byte) (Photo, error) {
+	return library.AddPhotoContext(context.Background(), albumID, content)
+}
+
+// AddPhotoContext is AddPhoto for a photo whose sender may leave. If the context ends before the photo is
+// decoded, nothing is added and the error is the context's.
+func (library *Library) AddPhotoContext(ctx context.Context, albumID string, content []byte) (Photo, error) {
 	// Asked again once the photo is ready, because by then the album may have been deleted or filled
 	if err := library.current.Load().roomIn(albumID); err != nil {
 		return Photo{}, err
@@ -278,7 +285,7 @@ func (library *Library) AddPhoto(albumID string, content []byte) (Photo, error) 
 	if free < reservedBytes {
 		return Photo{}, ErrStorageFull
 	}
-	pictures, err := library.decode(content)
+	pictures, err := library.decode(ctx, content)
 	if err != nil {
 		return Photo{}, err
 	}
@@ -416,10 +423,18 @@ func (library *Library) openPhotoFile(photoID, suffix string) (*os.File, error) 
 	return file, err
 }
 
-func (library *Library) decode(content []byte) (pictures, error) {
+func (library *Library) decode(ctx context.Context, content []byte) (pictures, error) {
 	library.decoding.Lock()
 	defer library.decoding.Unlock()
-	return makePictures(content)
+
+	limited, cancel := context.WithTimeout(ctx, decodingLimit)
+	defer cancel()
+	made, err := makePictures(limited, content)
+	// Of a photo that was given up on, nobody knows whether it is damaged
+	if err != nil && ctx.Err() != nil {
+		return pictures{}, ctx.Err()
+	}
+	return made, err
 }
 
 // save writes the index and makes it current. The caller holds changing.

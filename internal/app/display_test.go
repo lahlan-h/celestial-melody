@@ -14,6 +14,7 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
 	"github.com/lahlan-h/celestial-melody/internal/thermal"
+	"github.com/lahlan-h/celestial-melody/internal/updater"
 )
 
 // newTestDisplay returns a render loop connected to a 30 frames a second panel, showing the test pattern at
@@ -34,6 +35,7 @@ func newTestDisplay(t *testing.T, pattern string, brightness int) *display {
 	}
 	plays.SetPlan(director.Plan{TestPattern: pattern, Layout: director.Planets, PhotoTransition: "cut"})
 	d := newDisplay(store, plays, preview.NewHub(0))
+	d.isTrialJudged.Store(true)
 	d.panelEvent(panelclient.Event{Kind: panelclient.Connected, Hello: panelHello})
 	return d
 }
@@ -177,4 +179,51 @@ func TestThePanelIsGivenBlackFramesUntilItIsSwitchedOffForGood(t *testing.T) {
 			t.Error("the panel is lit when the heat is over, although the schedule has it off")
 		}
 	})
+}
+
+// The app alone is started again after a crash, while the panel goes on as it was.
+func TestAnAppThatRestartsWhileThePanelIsOffDoesNotLightIt(t *testing.T) {
+	a := idleApp(t, t.TempDir(), `{"power":"off"}`)
+	a.onTrial = true
+	a.applySettings()
+	a.display.panelEvent(panelclient.Event{Kind: panelclient.Connected, Hello: panelHello})
+	a.display.panelEvent(panelclient.Event{Kind: panelclient.StatsReceived,
+		Stats: panelclient.Stats{State: panelclient.StateOffByRequest}})
+	var picture frame.Frame
+	isLit := func() bool {
+		_, off := a.display.render(&picture)
+		return !off
+	}
+	if isLit() {
+		t.Error("the panel is lit before anybody knows whether the release is on trial")
+	}
+	a.judgeTrial(&updater.Status{Phase: updater.PhaseIdle})
+	if isLit() {
+		t.Error("the panel is lit although no release is on trial")
+	}
+	a.judgeTrial(&updater.Status{Phase: updater.PhaseConfirming})
+	if !isLit() {
+		t.Error("the panel stays off although the release has to prove itself")
+	}
+	a.judgeTrial(&updater.Status{Phase: updater.PhaseIdle})
+	a.choose(t, `{"power":"on"}`)
+	if !isLit() {
+		t.Error("the switch does not light the panel")
+	}
+}
+
+func TestAnAppWhoseUpdaterIsSilentLightsAPanelThatWasOffOnlyAfterItsPatience(t *testing.T) {
+	a := idleApp(t, t.TempDir())
+	a.display.panelEvent(panelclient.Event{Kind: panelclient.StatsReceived,
+		Stats: panelclient.Stats{State: panelclient.StateOffByRequest}})
+	var picture frame.Frame
+	a.judgeTrial(nil)
+	if _, off := a.display.render(&picture); !off {
+		t.Error("the panel is lit at once")
+	}
+	a.started = time.Now().Add(-updaterPatience)
+	a.judgeTrial(nil)
+	if _, off := a.display.render(&picture); off {
+		t.Error("the panel stays off")
+	}
 }

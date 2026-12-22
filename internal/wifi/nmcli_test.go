@@ -64,7 +64,7 @@ func (script *script) run(_ context.Context, arguments ...string) (string, error
 
 func scripted(rules ...rule) (*NMCLI, *script) {
 	script := &script{rules: rules}
-	nmcli := NewNMCLI(Credentials{}, log.New(&bytes.Buffer{}, "", 0))
+	nmcli := NewNMCLI("", log.New(&bytes.Buffer{}, "", 0))
 	nmcli.run = script.run
 	return nmcli, script
 }
@@ -214,28 +214,44 @@ func TestStoppingAHotspotThatIsNotOnSucceeds(t *testing.T) {
 	}
 }
 
-func TestTheHotspotHasTheConfiguredDetailsOrTheDefaults(t *testing.T) {
+func TestTheHotspotHasTheConfiguredNameOrTheDefault(t *testing.T) {
 	const command = "--wait 30 device wifi hotspot ifname wlan0 con-name Hotspot ssid "
 	for _, test := range []struct {
-		configured Credentials
-		want       string
-		logs       bool
+		configured, want string
+		logs             bool
 	}{
-		{Credentials{}, "celestial-melody-setup password password", false},
-		{Credentials{SSID: "Ada's display"}, "Ada's display password password", false},
-		{Credentials{SSID: "Ada's display", Password: "moonlight"}, "Ada's display password moonlight", false},
-		{Credentials{SSID: "Ada's display", Password: "short"}, "celestial-melody-setup password password", true},
+		{"", "celestial-melody-setup", false},
+		{"Ada's display", "Ada's display", false},
+		{strings.Repeat("x", 23), strings.Repeat("x", 23), false},
+		{strings.Repeat("x", 24), "celestial-melody-setup", true}, // too long for the QR code
+		{strings.Repeat(";", 12), "celestial-melody-setup", true}, // each is two characters there
+		{"two\nlines", "celestial-melody-setup", true},
 	} {
 		logged := &bytes.Buffer{}
 		nmcli := NewNMCLI(test.configured, log.New(logged, "", 0))
 		script := &script{}
 		nmcli.run = script.run
-		if err := nmcli.StartHotspot(t.Context()); err != nil {
+		if err := nmcli.StartHotspot(t.Context(), "k7m2x9qphd4t"); err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(script.calls, []string{command + test.want}) || (logged.Len() > 0) != test.logs {
-			t.Errorf("%+v: %q, logged %q", test.configured, script.calls, logged)
+		if !slices.Equal(script.calls, []string{command + test.want + " password k7m2x9qphd4t"}) ||
+			nmcli.HotspotName() != test.want || (logged.Len() > 0) != test.logs {
+			t.Errorf("%q: %q, logged %q", test.configured, script.calls, logged)
 		}
+	}
+}
+
+func TestThePhonesOnTheHotspotAreThoseTheKernelHasAnswered(t *testing.T) {
+	const neighbours = `IP address       HW type     Flags       HW address            Mask     Device
+10.42.0.57       0x1         0x2         02:00:00:00:01:00     *        wlan0
+10.42.0.58       0x1         0x0         00:00:00:00:00:00     *        wlan0
+192.168.1.1      0x1         0x2         02:00:00:00:02:00     *        eth0
+`
+	if got := countNeighbours(neighbours); got != 1 {
+		t.Errorf("%d phones, want 1", got)
+	}
+	if got := countNeighbours(""); got != 0 {
+		t.Errorf("%d phones without a list", got)
 	}
 }
 

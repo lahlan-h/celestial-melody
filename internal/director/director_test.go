@@ -635,3 +635,33 @@ func TestAPictureOfAnyLayoutIsDrawnApartFromTheDisplay(t *testing.T) {
 		}
 	})
 }
+
+func TestANoticeThatComesNowAndThenDoesNotHoldASlowSlideshowUp(t *testing.T) {
+	plan := photoPlan()
+	plan.PhotoInterval, plan.InfoEvery = 10*time.Minute, 2
+	inBubble(t, plan, []string{"a", "b"}, func(t *testing.T, r *rig) {
+		r.SetWeather(&scene.Weather{})
+		var shown []string
+		// An hour and a half in which a notice comes for 20 seconds every three minutes
+		for range 30 {
+			for range 16 {
+				r.after(10 * time.Second)
+				if name := r.drawn + r.Status().PhotoID; len(shown) == 0 || shown[len(shown)-1] != name {
+					shown = append(shown, name)
+				}
+			}
+			r.SetNotice(photoOf("qr"))
+			r.frame()
+			r.wantDrawn("while there is a notice", noticeScene)
+			r.after(20 * time.Second)
+			r.SetNotice(nil)
+			r.frame()
+		}
+		// The status names the photo that is still to come back while another scene is between two
+		want := []string{"photoa", "photob", "planetsb", "earthb", "photoa", "photob", "planetsb", "earthb",
+			"photoa"}
+		if !slices.Equal(shown, want) {
+			t.Errorf("shown %v, want %v", shown, want)
+		}
+	})
+}

@@ -17,6 +17,8 @@ const (
 	// MaximumScheduleEntries is how many entries the schedule holds.
 	MaximumScheduleEntries = 12
 
+	scheduleEntriesPath = "schedule.entries"
+
 	maximumPlaceText = 200
 
 	earliestYear = 1900
@@ -287,7 +289,7 @@ func scheduleEntries() field {
 		}
 		return all, nil
 	}
-	setting := whole("schedule.entries", at, func(raw json.RawMessage) ([]ScheduleEntry, error) {
+	setting := whole(scheduleEntriesPath, at, func(raw json.RawMessage) ([]ScheduleEntry, error) {
 		all, err := readAll(raw)
 		if err != nil {
 			return nil, err

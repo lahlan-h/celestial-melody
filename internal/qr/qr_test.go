@@ -62,6 +62,18 @@ func TestEveryCodeIsModuleForModuleTheOneV023Drew(t *testing.T) {
 	}
 }
 
+// The picture in the file was read back by the two QR code readers of macOS, which know nothing of this package.
+func TestTheCodeForJoiningTheHotspotIsTheOneThatWasReadBack(t *testing.T) {
+	content, err := os.ReadFile("testdata/hotspot.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, want, _ := strings.Cut(strings.TrimSpace(string(content)), "\n")
+	if got := strings.Join(rows(encode(text)), "\n"); got != want {
+		t.Errorf("%s =\n%s\nwant\n%s", text, got, want)
+	}
+}
+
 func TestThePictureIsInvertedAndCentredAtTwoPixelsAModule(t *testing.T) {
 	want := references(t)[0]
 	picture, err := Frame(want.Text)
@@ -91,6 +103,6 @@ func TestTheLongestAddressFitsAndALongerTextIsRefused(t *testing.T) {
 		}
 	}
 	if picture, err := Frame(strings.Repeat("x", MaxBytes+1)); err == nil || picture != nil {
-		t.Error("33 bytes were accepted")
+		t.Error("a text that is too long was accepted")
 	}
 }

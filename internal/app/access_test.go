@@ -3,11 +3,16 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/lahlan-h/celestial-melody/internal/pin"
+	"github.com/lahlan-h/celestial-melody/internal/settings"
 	"github.com/lahlan-h/celestial-melody/internal/wifi"
 )
 
@@ -56,7 +61,7 @@ var lockedRoutes = []string{
 	"GET /api/art/weather/clear-day.png", "GET /api/art/screens/planets", "GET /api/art/widgets/moon",
 	"POST /api/display/special", "DELETE /api/display/special", "GET /api/spotify", "POST /api/spotify/login",
 	"POST /api/spotify/unlink", "GET /api/spotify/cover", "POST /api/update/check", "POST /api/update/install",
-	"POST /api/update/revert", "GET /api/dev", "PATCH /api/dev", "GET /api/anything-else",
+	"POST /api/update/revert", "GET /api/anything-else",
 }
 
 func TestEveryRouteIsBehindThePINExceptThoseThatLeadToIt(t *testing.T) {
@@ -75,6 +80,16 @@ func TestEveryRouteIsBehindThePINExceptThoseThatLeadToIt(t *testing.T) {
 	forged := &http.Cookie{Name: sessionCookie, Value: "forged"}
 	r.want(r.jsonFrom(http.MethodGet, "/api/settings", "", forged), http.StatusUnauthorized, `{"error":"locked"}`)
 
+	// The updater asks about a phone's session from the device itself, and must hear about the session
+	asked := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/session", nil)
+	asked.RemoteAddr = "127.0.0.1:40000"
+	asked.AddCookie(forged)
+	answer := httptest.NewRecorder()
+	r.app.Handler().ServeHTTP(answer, asked)
+	if !strings.Contains(answer.Body.String(), `"locked":true`) {
+		t.Errorf("the device itself was told of a forged session: %s", answer.Body)
+	}
+
 	// The updater and the acceptance scripts ask from the device itself
 	if code, _ := r.get("/api/status"); code != http.StatusOK {
 		t.Errorf("the status answered the device itself %d", code)
@@ -83,7 +98,7 @@ func TestEveryRouteIsBehindThePINExceptThoseThatLeadToIt(t *testing.T) {
 
 func TestEveryChangingRouteIsGuarded(t *testing.T) {
 	r := startApp(t, true, nil)
-	routes := append(slices.Clone(lockedRoutes), "POST /api/setup/wifi", "POST /api/unlock")
+	routes := append(slices.Clone(lockedRoutes), "POST /api/setup/wifi", "POST /api/unlock", "PATCH /api/dev")
 	for _, route := range routes {
 		method, path, _ := strings.Cut(route, " ")
 		if method == http.MethodGet {
@@ -197,9 +212,8 @@ func TestSetupShowsItsCodeTakesTheDetailsAndEnds(t *testing.T) {
 	answer := r.jsonFrom(http.MethodPost, "/api/setup/wifi",
 		`{"ssid":"Home","password":"long enough","pin":"1234"}`, nil)
 	r.want(answer, http.StatusAccepted, "{}")
-	cookie := sessionOf(t, answer)
 	r.want(r.jsonFrom(http.MethodPost, "/api/setup/wifi", `{"ssid":"Home","password":"long enough","pin":"1234"}`,
-		cookie), http.StatusConflict, `{"error":"The display isn't waiting for Wi-Fi details."}`)
+		nil), http.StatusConflict, `{"error":"The display isn't waiting for Wi-Fi details."}`)
 
 	r.statusBecomes("the home network", "network", func(network map[string]any) bool {
 		return network["online"] == true && network["address"] == "192.168.1.20"
@@ -208,24 +222,230 @@ func TestSetupShowsItsCodeTakesTheDetailsAndEnds(t *testing.T) {
 	r.statusBecomes("the code of the new address", "display", func(display map[string]any) bool {
 		return display["showing"] == "setup"
 	})
-	r.jsonFrom(http.MethodGet, "/api/session", "", cookie)
+	if !r.app.guard.IsSet() {
+		t.Error("the chosen PIN is not set")
+	}
+	r.jsonFrom(http.MethodGet, "/api/session", "", nil)
 	r.statusBecomes("the chosen layout", "display", func(display map[string]any) bool {
 		return display["showing"] == "planets"
 	})
 }
 
-func TestAResetForgetsTheLoginsAndStartsSetupAgain(t *testing.T) {
+func TestNothingButSetupIsOpenWhileTheDisplayIsBeingSetUp(t *testing.T) {
+	// A display without a PIN, as a reset leaves it
+	r := startApp(t, false, func(a *App) {
+		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, a.config.Log)
+	})
+	r.waitForSetup()
+	for _, route := range lockedRoutes {
+		method, path, _ := strings.Cut(route, " ")
+		r.want(r.jsonFrom(method, path, `{}`, nil), http.StatusUnauthorized, `{"error":"locked"}`)
+	}
+	if code, _ := r.get("/api/status"); code != http.StatusOK {
+		t.Errorf("the status answered the device itself %d", code)
+	}
+}
+
+func TestAPINIsReplacedOverTheHotspotOnlyOnceTheNewNetworkIsJoined(t *testing.T) {
+	r := startApp(t, false, func(a *App) {
+		if err := a.guard.Set("1234"); err != nil {
+			t.Fatal(err)
+		}
+		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, a.config.Log)
+	})
+	submit := func(password string) {
+		t.Helper()
+		answer := r.jsonFrom(http.MethodPost, "/api/setup/wifi",
+			`{"ssid":"Home","password":"`+password+`","pin":"5678"}`, nil)
+		r.want(answer, http.StatusAccepted, "{}")
+		if cookies := answer.Result().Cookies(); len(cookies) != 0 {
+			t.Errorf("a phone was let in with %v before the network was joined", cookies)
+		}
+	}
+	isPIN := func(entered string) bool {
+		_, err := r.app.guard.Unlock(netip.MustParseAddr("192.168.1.50"), entered)
+		return err == nil
+	}
+
+	r.waitForSetup()
+	submit("wrong")
+	r.waitForSetup()
+	if !isPIN("1234") {
+		t.Error("details that did not work replaced the PIN")
+	}
+	submit("long enough")
+	for deadline := time.Now().Add(patience); r.app.setup.IsUnderWay(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("setup never ended")
+		}
+	}
+	if !isPIN("5678") {
+		t.Error("the new PIN does not work")
+	}
+}
+
+func TestAPhoneInUseIsGivenItsSessionAnew(t *testing.T) {
+	r := startApp(t, false, nil)
+	cookie := r.lock()
+	if renewed := sessionOf(t, r.jsonFrom(http.MethodGet, "/api/session", "", cookie)); renewed.Value != cookie.Value {
+		t.Error("the session is another one")
+	}
+	forged := &http.Cookie{Name: sessionCookie, Value: "forged"}
+	for _, stranger := range []*http.Cookie{nil, forged} {
+		if cookies := r.jsonFrom(http.MethodGet, "/api/session", "", stranger).Result().Cookies(); len(cookies) != 0 {
+			t.Errorf("a stranger was given %v", cookies)
+		}
+	}
+}
+
+func TestAChangedPINEndsThePreviewsThatAreOpen(t *testing.T) {
+	r := startApp(t, false, nil)
+	cookie := r.lock()
+	request := httptest.NewRequest(http.MethodGet, "http://192.168.1.20/api/preview", nil)
+	request.RemoteAddr = "192.168.1.50:40000"
+	request.AddCookie(cookie)
+	ended := make(chan struct{})
+	go func() {
+		r.app.Handler().ServeHTTP(&streamRecorder{httptest.NewRecorder()}, request)
+		close(ended)
+	}()
+	select {
+	case <-ended:
+		t.Fatal("the preview ended by itself")
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	r.want(r.jsonFrom(http.MethodPut, "/api/pin", `{"current":"1234","new":"5678"}`, cookie), http.StatusOK, "{}")
+	select {
+	case <-ended:
+	case <-time.After(patience):
+		t.Error("the preview goes on after the PIN has changed")
+	}
+}
+
+// streamRecorder is a recorder that takes the deadlines a stream sets.
+type streamRecorder struct{ *httptest.ResponseRecorder }
+
+func (*streamRecorder) SetWriteDeadline(time.Time) error { return nil }
+
+func TestAWebsitePointedAtTheDisplayCanReadNothing(t *testing.T) {
+	r := startApp(t, false, nil) // without a PIN
+	for host, want := range map[string]int{
+		"evil.test": http.StatusForbidden, "192.168.1.20": http.StatusOK, "celestial.local": http.StatusOK,
+	} {
+		for _, path := range []string{"/api/settings", "/api/albums", "/api/status"} {
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			request.Host = host
+			if answer := r.ask(request); answer.Code != want {
+				t.Errorf("%s answered %s %d, want %d", path, host, answer.Code, want)
+			}
+		}
+	}
+}
+
+func (r *running) waitForSetup() {
+	r.t.Helper()
+	for deadline := time.Now().Add(patience); r.app.setup.Status().Setup != wifi.SetupNeeded; {
+		if time.Now().After(deadline) {
+			r.t.Fatal("setup never began")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestAResetForgetsWhatIsPersonalAndStartsSetupAgain(t *testing.T) {
 	r := startApp(t, true, nil)
+	r.set(`{"brightness":35,"test_pattern":"grey",
+		"special_days":{"birthday":"2024-03-09","anniversary":"2024-03-10","new_year":false}}`)
 	cookie := r.lock()
 	r.want(r.jsonFrom(http.MethodPost, "/api/device/reset", `{}`, cookie), http.StatusAccepted, "{}")
 	if r.app.guard.IsSet() {
 		t.Error("the PIN is still set")
 	}
-	deadline := time.Now().Add(patience)
-	for r.app.setup.Status().Setup != wifi.SetupNeeded {
-		if time.Now().After(deadline) {
-			t.Fatal("setup never started again")
+	// From the card, as after the next power cut
+	kept := settings.Load(r.app.config.DataDirectory).Current()
+	if days := kept.SpecialDays; days.Birthday != nil || days.Anniversary != nil {
+		t.Error("the dates are still on the card")
+	}
+	if kept.TestPattern != "" {
+		t.Error("a test pattern is left on")
+	}
+	if kept.Brightness != 35 || kept.SpecialDays.NewYear {
+		t.Errorf("the reset changed other settings too: %+v", kept)
+	}
+	// Between the answer and the hotspot the display is still on the home Wi-Fi, without a PIN
+	r.want(r.jsonFrom(http.MethodGet, "/api/settings", "", nil), http.StatusUnauthorized, `{"error":"locked"}`)
+	r.waitForSetup()
+}
+
+func TestATestPatternDoesNotHideTheSetupsCode(t *testing.T) {
+	r := startApp(t, true, nil)
+	r.set(`{"test_pattern":"grey"}`)
+	r.shows("test", "test")
+	r.app.setup.Reset()
+	r.waitForSetup()
+	r.shows("setup", "setup")
+	r.app.preview.network.Connect(previewNetwork)
+	r.shows("test", "test")
+}
+
+func TestThePreviewsSwitchEndsTheSetupItBegan(t *testing.T) {
+	r := startApp(t, true, nil)
+	for _, state := range []string{"needed", "done"} {
+		answer := r.jsonFrom(http.MethodPatch, "/api/dev", `{"setup":"`+state+`"}`, nil)
+		if answer.Code != http.StatusOK || !strings.Contains(answer.Body.String(), `"setup":"`+state+`"`) {
+			t.Errorf("switching setup to %s answered %d %s", state, answer.Code, answer.Body)
 		}
-		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestSetupIsRefusedWhileThePINCouldNotBeSaved(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(directory, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	r := startAppIn(t, directory, false, func(a *App) {
+		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, a.config.Log)
+	})
+	r.waitForSetup()
+	if err := os.RemoveAll(directory); err != nil {
+		t.Fatal(err)
+	}
+	r.want(r.jsonFrom(http.MethodPost, "/api/setup/wifi", `{"ssid":"Home","password":"long enough","pin":"1234"}`,
+		nil), http.StatusInsufficientStorage, `{"error":"`+cannotSetUp+`"}`)
+	if state := r.app.setup.Status().Setup; state != wifi.SetupNeeded {
+		t.Errorf("setup is %q, want it to go on waiting", state)
+	}
+}
+
+func TestAPINThatCouldNotBeSavedAfterAllIsNotPassedOver(t *testing.T) {
+	r := startApp(t, false, func(a *App) {
+		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, a.config.Log)
+	})
+	r.waitForSetup()
+	// Nothing can be renamed onto a directory that holds something, whoever tries
+	if err := os.MkdirAll(filepath.Join(r.app.config.DataDirectory, pin.FileName, "in-the-way"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	r.want(r.jsonFrom(http.MethodPost, "/api/setup/wifi", `{"ssid":"Home","password":"long enough","pin":"1234"}`,
+		nil), http.StatusAccepted, "{}")
+	r.statusBecomes("a card that is said to keep nothing", "storage", func(storage map[string]any) bool {
+		return storage["read_only"] == true
+	})
+}
+
+func TestAResetDoesNotKeepTheSetupsCodeWaitingForAPiece(t *testing.T) {
+	r := startApp(t, true, nil)
+	r.jsonFrom(http.MethodGet, "/api/session", "", nil)
+	r.shows("planets", "chosen")
+	if code, body := r.post("/api/display/special", `{"piece":"new-year"}`); code != http.StatusOK {
+		t.Fatalf("the piece was refused: %d %v", code, body)
+	}
+	r.shows("special", "special")
+	r.want(r.jsonFrom(http.MethodPost, "/api/device/reset", `{}`, nil), http.StatusAccepted, "{}")
+	began := time.Now()
+	r.shows("setup", "setup")
+	if waited := time.Since(began); waited > 5*time.Second {
+		t.Errorf("the code came after %v", waited)
 	}
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -50,7 +51,7 @@ func (a *App) Handler() http.Handler {
 	changing("POST /api/device/reset", a.resetDevice)
 
 	locked("GET /api/status", a.serveStatus)
-	locked("GET /api/preview", a.hub.ServeHTTP)
+	locked("GET /api/preview", a.servePreview)
 	changing("POST /api/display", a.saving(a.changeDisplay))
 	changing("POST /api/display/slideshow", a.controlSlideshow)
 	changing("POST /api/display/special", a.playSpecial)
@@ -85,8 +86,9 @@ func (a *App) Handler() http.Handler {
 		changing("POST /api/update/"+action, a.forwardToUpdater(action))
 	}
 	if a.preview != nil {
-		locked("GET /api/dev", a.serveSwitches)
-		changing("PATCH /api/dev", a.changeSwitches)
+		// Open, or the switch that starts setup, which locks everything, could not end it again
+		mux.HandleFunc("GET /api/dev", a.serveSwitches)
+		openChanging("PATCH /api/dev", a.changeSwitches)
 	}
 	locked("/api/", func(response http.ResponseWriter, _ *http.Request) {
 		writeError(response, http.StatusNotFound, "The display has nothing at this address.")
@@ -104,8 +106,16 @@ func serveConsole(response http.ResponseWriter, _ *http.Request) {
 // behindPIN lets a request through from a phone that has entered the PIN, or from anywhere while none is
 // set. The device's own programs have no PIN to enter: the updater and the acceptance scripts read the
 // status from here.
+//
+// Nor does it answer under a name that is not the device's. While no PIN is set, a website whose name has been
+// pointed at the device could otherwise read everything through a browser at home.
 func (a *App) behindPIN(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if !httpguard.IsLocalHost(request.Host) {
+			writeError(response, http.StatusForbidden,
+				"Open this page as http://celestial.local or by the display's IP address.")
+			return
+		}
 		if a.isLockedFor(request) {
 			// One word, by which the dashboard tells this from a PIN that is wrong
 			writeError(response, http.StatusUnauthorized, "locked")
@@ -115,17 +125,52 @@ func (a *App) behindPIN(next http.Handler) http.Handler {
 	})
 }
 
+// isLockedFor reports whether a request is to be refused. While the display is being set up everything is locked, PIN
+// or no PIN: a phone on the setup hotspot has no business with the photos and settings that a reset leaves.
 func (a *App) isLockedFor(request *http.Request) bool {
-	session := ""
-	if cookie, err := request.Cookie(sessionCookie); err == nil {
-		session = cookie.Value
-	}
-	return !isFromThisDevice(request) && !a.guard.IsUnlocked(session)
+	return !isFromThisDevice(request) && a.isLocked(sessionOfRequest(request))
 }
 
-func isFromThisDevice(request *http.Request) bool {
-	address, err := netip.ParseAddrPort(request.RemoteAddr)
-	return err == nil && address.Addr().Unmap().IsLoopback()
+func (a *App) isLocked(session string) bool {
+	return a.setup.IsUnderWay() || !a.guard.IsUnlocked(session)
+}
+
+// sessionOfRequest returns "" for a phone that has none.
+func sessionOfRequest(request *http.Request) string {
+	cookie, err := request.Cookie(sessionCookie)
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
+
+func isFromThisDevice(request *http.Request) bool { return addressOf(request).IsLoopback() }
+
+// addressOf returns the address a request came from, which is not valid when it cannot be told.
+func addressOf(request *http.Request) netip.Addr {
+	address, _ := netip.ParseAddrPort(request.RemoteAddr)
+	return address.Addr().Unmap()
+}
+
+// servePreview ends the stream when the PIN changes. The phone that changed it opens another with its new session.
+func (a *App) servePreview(response http.ResponseWriter, request *http.Request) {
+	replaced := a.guard.Replaced()
+	// Once more, for a PIN that changed after behindPIN had let the request through
+	if a.isLockedFor(request) {
+		writeError(response, http.StatusUnauthorized, "locked")
+		return
+	}
+
+	ctx, end := context.WithCancel(request.Context())
+	defer end()
+	go func() {
+		select {
+		case <-replaced:
+			end()
+		case <-ctx.Done():
+		}
+	}()
+	a.hub.ServeHTTP(response, request.WithContext(ctx))
 }
 
 // saving stands before a handler that writes to the card, for the preview's switch that makes that fail.

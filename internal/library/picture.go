@@ -2,6 +2,7 @@ package library
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/draw"
 	"image/jpeg"
@@ -9,12 +10,21 @@ import (
 	"io"
 	"math"
 	"sync"
+	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 )
 
 const (
-	maximumSide   = 4096
+	// maximumSide is twice what the dashboard sends. It is what bounds the memory a photo takes to unpack: a
+	// progressive JPEG or a 16-bit PNG needs many times that of an ordinary photo of its size.
+	maximumSide = 1024
+	// maximumScans is ten times what a progressive JPEG usually has. Each scan makes the decoder walk the whole
+	// photo again, and one of a few bytes is enough for that.
+	maximumScans = 100
+	// decodingLimit is many times what the device needs for the dashboard's photos.
+	decodingLimit = 10 * time.Second
+
 	thumbnailSide = 192
 	imageLongSide = 512
 
@@ -52,15 +62,24 @@ type format struct {
 	signature  string
 	readConfig func(io.Reader) (image.Config, error)
 	decode     func(io.Reader) (image.Image, error)
+	// countScans says how often the decoder has to walk the whole photo at most.
+	countScans func(content []byte) int
 }
 
 var formats = []format{
-	{"\xff\xd8\xff", jpeg.DecodeConfig, jpeg.Decode},
-	{"\x89PNG\r\n\x1a\n", png.DecodeConfig, png.Decode},
+	{"\xff\xd8\xff", jpeg.DecodeConfig, jpeg.Decode, countJPEGScans},
+	{"\x89PNG\r\n\x1a\n", png.DecodeConfig, png.Decode, func([]byte) int { return 1 }},
 }
 
-func makePictures(content []byte) (pictures, error) {
-	photo, err := decodePhoto(content)
+// countJPEGScans counts the marker that starts a scan. In the data of a scan those two bytes never follow each
+// other; in a comment or a colour profile they may, which makes the count a little too high and never too low.
+func countJPEGScans(content []byte) int {
+	return bytes.Count(content, []byte{0xff, 0xda})
+}
+
+// makePictures stops with an error once the context has ended.
+func makePictures(ctx context.Context, content []byte) (pictures, error) {
+	photo, err := decodePhoto(ctx, content)
 	if err != nil {
 		return pictures{}, err
 	}
@@ -89,7 +108,7 @@ func makePictures(content []byte) (pictures, error) {
 	return made, err
 }
 
-func decodePhoto(content []byte) (image.Image, error) {
+func decodePhoto(ctx context.Context, content []byte) (image.Image, error) {
 	for _, format := range formats {
 		if !bytes.HasPrefix(content, []byte(format.signature)) {
 			continue
@@ -102,13 +121,30 @@ func decodePhoto(content []byte) (image.Image, error) {
 		if config.Width > maximumSide || config.Height > maximumSide {
 			return nil, ErrTooManyPixels
 		}
-		photo, err := format.decode(bytes.NewReader(content))
+		if format.countScans(content) > maximumScans {
+			return nil, ErrDamagedPhoto
+		}
+		photo, err := format.decode(stoppableReader{ctx, bytes.NewReader(content)})
 		if err != nil {
 			return nil, ErrDamagedPhoto
 		}
 		return photo, nil
 	}
 	return nil, ErrNotAPhoto
+}
+
+// stoppableReader fails once its context has ended. A decoder cannot be stopped in any other way, and reads
+// its photo a few kilobytes at a time.
+type stoppableReader struct {
+	ctx    context.Context
+	source io.Reader
+}
+
+func (reader stoppableReader) Read(buffer []byte) (int, error) {
+	if err := reader.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return reader.source.Read(buffer)
 }
 
 func encode(picture image.Image) ([]byte, error) {

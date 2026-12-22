@@ -26,6 +26,9 @@ type Fake struct {
 	saved   []string
 	name    string
 	address netip.Addr
+	// password is the hotspot's, and phones how many have joined it
+	password string
+	phones   int
 
 	// The rest is for tests: what is out of order, and what has been asked for
 	notRunning bool
@@ -77,13 +80,16 @@ func (fake *Fake) SavedNetworks(context.Context) ([]string, error) {
 	return slices.Clone(fake.saved), nil
 }
 
+// HotspotName implements NetworkManager.
+func (fake *Fake) HotspotName() string { return DefaultHotspotName }
+
 // StartHotspot implements NetworkManager.
-func (fake *Fake) StartHotspot(context.Context) error {
+func (fake *Fake) StartHotspot(_ context.Context, password string) error {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 	err := fake.begin("hotspot")
 	if err == nil {
-		fake.name, fake.address = "", hotspotAddress
+		fake.name, fake.address, fake.password, fake.phones = "", HotspotAddress, password, 0
 	}
 	return err
 }
@@ -156,6 +162,13 @@ func (fake *Fake) NetworkName(context.Context) (string, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 	return fake.name, fake.begin("name")
+}
+
+// PhonesOnHotspot implements NetworkManager.
+func (fake *Fake) PhonesOnHotspot() int {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	return fake.phones
 }
 
 // Link implements NetworkManager.

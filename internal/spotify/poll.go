@@ -277,7 +277,7 @@ func (s *Service) refresh(ctx context.Context, login *login) error {
 	// A 400 may also mean that the display's own credentials are wrong, which linking again would not mend
 	if errors.As(err, &refused) && refused.status == 400 && refused.reason != "invalid_client" {
 		s.log.Printf("Spotify ended the login, so it is forgotten: %v", err)
-		if err := s.file.remove(); err != nil {
+		if err := s.file.writeEnded(); err != nil {
 			s.log.Printf("the ended Spotify login is still on the card: %v", err)
 		}
 		s.login, s.notice = nil, loginEndedMessage

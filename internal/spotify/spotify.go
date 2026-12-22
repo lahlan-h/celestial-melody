@@ -136,13 +136,16 @@ func New(config Config) *Service {
 		wake:        make(chan struct{}, 1),
 	}
 
-	refreshToken, err := service.file.read()
+	refreshToken, hasEnded, err := service.file.read()
 	if err != nil {
 		service.log.Printf("the saved Spotify login is unusable, so Spotify needs linking again: %v", err)
 	}
 	if refreshToken != "" {
 		// Without an access token the first poll begins by fetching one
 		service.login = &login{refreshToken: refreshToken, saved: true}
+	}
+	if hasEnded {
+		service.notice = loginEndedMessage
 	}
 	service.publish()
 	return service

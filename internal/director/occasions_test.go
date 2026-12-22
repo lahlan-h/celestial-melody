@@ -244,14 +244,17 @@ func TestAPieceWaitsWhileTheDisplayShowsNoLayout(t *testing.T) {
 	for _, test := range []struct {
 		name        string
 		hide, clear func(r *rig)
+		// after is what an interruption of the piece leaves
+		after string
 	}{
-		{"switched off", func(r *rig) { r.SetPlan(switchedOff(basicPlan())) }, func(r *rig) { r.SetPlan(basicPlan()) }},
-		{"a notice", func(r *rig) { r.SetNotice(photoOf("qr")) }, func(r *rig) { r.SetNotice(nil) }},
+		{"switched off", func(r *rig) { r.SetPlan(switchedOff(basicPlan())) }, func(r *rig) { r.SetPlan(basicPlan()) },
+			planetsScene},
+		{"a notice", func(r *rig) { r.SetNotice(photoOf("qr")) }, func(r *rig) { r.SetNotice(nil) }, specialScene},
 		{"a test pattern", func(r *rig) {
 			plan := basicPlan()
 			plan.TestPattern = "bars"
 			r.SetPlan(plan)
-		}, func(r *rig) { r.SetPlan(basicPlan()) }},
+		}, func(r *rig) { r.SetPlan(basicPlan()) }, planetsScene},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
@@ -269,10 +272,32 @@ func TestAPieceWaitsWhileTheDisplayShowsNoLayout(t *testing.T) {
 				r.frame()
 				test.clear(r)
 				r.frame()
-				r.wantDrawn("after an interruption", planetsScene)
+				r.wantDrawn("after an interruption", test.after)
 			})
 		})
 	}
+}
+
+func TestANoticeWaitsForTheEndOfThePieceThatIsPlaying(t *testing.T) {
+	inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+		r.OfferSpecial(r.piece("birthday"))
+		r.frame()
+		r.SetNotice(photoOf("qr"))
+		r.frames(pieceFrames - 1)
+		r.wantView("on the piece's last frame", Special, Special)
+		r.frame()
+		r.wantView("when it is over", Setup, Setup)
+		r.SetNotice(nil)
+		r.frame()
+		r.wantDrawn("afterwards", planetsScene)
+
+		r.PlaySpecial(r.piece("valentines"))
+		r.frames(2)
+		r.SetNotice(photoOf("qr"))
+		r.StopSpecial()
+		r.frame()
+		r.wantView("when the piece is stopped", Setup, Setup)
+	})
 }
 
 func TestAPieceWaitsForTheStartUp(t *testing.T) {

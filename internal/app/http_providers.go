@@ -8,10 +8,16 @@ import (
 	"strings"
 
 	"github.com/lahlan-h/celestial-melody/internal/spotify"
+	"github.com/lahlan-h/celestial-melody/internal/weather"
 )
 
 func (a *App) serveWeather(response http.ResponseWriter, _ *http.Request) {
-	writeJSON(response, http.StatusOK, a.weather.View(a.settings.Current().Weather.Units == "fahrenheit"))
+	view := a.weather.View(a.settings.Current().Weather.Units == "fahrenheit")
+	if view.FetchedAt != nil && !a.isForecastDated() {
+		// Its hours cannot be told from the present one, so all there is to say is when it came
+		view.Stale, view.Current, view.Hourly, view.Daily = true, nil, []weather.HourView{}, []weather.DayView{}
+	}
+	writeJSON(response, http.StatusOK, view)
 }
 
 func (a *App) searchPlaces(response http.ResponseWriter, request *http.Request) {
@@ -82,6 +88,7 @@ func (a *App) finishSpotifyLogin(response http.ResponseWriter, request *http.Req
 
 func (a *App) unlinkSpotify(response http.ResponseWriter, _ *http.Request) {
 	if err := a.spotify.Unlink(); err != nil {
+		a.noteUnsaved(err)
 		writeError(response, http.StatusInsufficientStorage, err.Error())
 		return
 	}

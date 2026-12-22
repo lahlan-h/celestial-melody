@@ -23,12 +23,13 @@ A 64x64 LED display that runs by itself: a Raspberry Pi Zero 2 W driving an Adaf
   day of birth on a birthday, the sky of that night on an anniversary, a heart in the summer sky on 14 February,
   and an hourglass for the last ten seconds of the year. They play at 8:00 and 20:00 (the anniversary at midnight
   too); one that falls while the display is dark plays when it is next lit that day, except the end of the year.
-  The two dates are kept on the device and nowhere else. The two sky pieces need a place for the weather, in the
-  southern hemisphere.
+  The two dates are kept on the device and nowhere else, and "Reset this display" forgets them. The two sky pieces
+  need a place for the weather, in the southern hemisphere.
 
 Everything is chosen on a dashboard that the display serves itself, at `http://celestial.local`: from a phone on
-the same Wi-Fi, behind a 4-digit PIN. The first time, the display opens a hotspot and shows a QR code that leads to
-its setup page ([how that goes](device/README.md#wi-fi-setup)). Without the internet it carries on with what it has.
+the same Wi-Fi, behind a 4-digit PIN. The first time, the display opens a hotspot and shows a QR code to join it,
+then one for its setup page ([how that goes](device/README.md#wi-fi-setup)). Without the internet it carries on
+with what it has.
 
 ### Spotify
 
@@ -49,7 +50,7 @@ Four programs, started by systemd. No container runs on the Pi.
 | --- | --- |
 | [`panel`](panel/README.md) (C++) | Owns the LED matrix. After every fifth refresh it asks the app for the next frame. |
 | `app` (Go) | Draws the frames, gets the weather and the music, and serves the dashboard on port 80. |
-| `updater` (Go) | Installs a new release when asked to, and keeps it only if it proves healthy. Serves a recovery page on port 8081 that works when the app does not. |
+| `updater` (Go) | Installs a new release when asked to, and keeps it only if it proves healthy. Serves a recovery page on port 8081 that works when the app does not; while the app runs, its buttons need the PIN too, except over the setup hotspot. |
 | `selector` (Go) | Decides at every start which release runs, and goes back to the last good one. Installed once and never updated. |
 
 `app`, `panel` and `updater` are always released together as one directory.
@@ -60,19 +61,22 @@ stall is a short pause and never a jump. The thread that refreshes the panel sle
 memory cannot be swapped out. [panel/PROTOCOL.md](panel/PROTOCOL.md) has the details.
 
 **How an update works.** Nothing updates by itself. The dashboard asks the registry what the `stable` tag
-names, and installs exactly that when told to:
+names, and installs exactly that when told to. If `stable` has moved since, it says so instead, and shows what is on
+offer now:
 
 1. The updater downloads the release by its SHA-256 digest into a staging directory, checks every file,
    starts each new program once, and has the new updater prove that it can reach the registry itself.
 2. The selector records the release as pending, and everything restarts from it.
-3. The new updater watches the app for a minute: the page answers, the panel is being fed, something is lit.
-   Then the release is kept. If not, or if it says nothing for three minutes, or if it crashes over and over,
-   the previous release comes back and the page says why.
+3. The new updater watches the app for a minute: the page answers, something is lit, and at least 95% of that
+   minute's frames came in time. Then the release is kept. If not, or if it says nothing for three minutes, or if
+   it crashes over and over, the previous release comes back and the page says why. It does the same for a release
+   that starts to crash long after it was kept.
 
 A display that is switched off, by hand or by the schedule, still proves itself: it stays lit during step 3 and
 goes dark when the release has been kept.
 
-"Go back" on the page does the same by hand: to the release before, or to the factory copy when there is none.
+"Go back" on the page does the same by hand: to the release before, or to the factory copy when there is none or
+the display has already gone back to it by itself.
 
 Up to step 2 the running release is untouched, so a power cut or a lost connection costs nothing. After it, a
 pending release has two starts to prove itself. Below the two installed releases there is always the factory
@@ -117,7 +121,12 @@ schedule and the status.
   chooses it, for when the schedule asks for nothing else.
 - `GET /api/status` says under `display` what is `showing` and `because` of what; `until` when the schedule next
   changes what is seen, and what it shows `then` (both null when nothing is coming); and `by_hand` while something
-  chosen by hand is seen instead of what the schedule asks for.
+  chosen by hand is seen instead of what the schedule asks for. `network.online` is the home Wi-Fi.
+  `network.internet` turns false once two requests in a row to the weather service or Spotify got no answer; a display
+  that uses neither asks nothing, so there it says no more than `online`. `storage.read_only` means that nothing is
+  kept: a change is refused, or gone when the display is next unplugged.
+- A new list of `schedule.entries` can name the list it was made from as `schedule.was`. If another phone has changed
+  the schedule meanwhile, the answer is 409 and nothing is replaced.
 - `PUT /api/pin` sets or changes the PIN, and `DELETE /api/pin {"current": "1234"}` takes it away.
 - `GET /api/weather` has the present hour and the 24 after it, and seven days.
 - `GET /api/art/screens/{layout}` is a picture of a screen as the panel would draw it now, `/api/art/widgets/{widget}`
@@ -179,9 +188,11 @@ git push --follow-tags
 
 GitHub Actions runs every test, publishes `ghcr.io/lahlan-h/celestial-melody:v<version>`, starts the image it
 just published, checks that a device would accept it, and only then moves the `stable` tag that devices
-follow. The package has to be public: a device downloads it without an account.
+follow. The package has to be public: a device downloads it without an account. A tag with anything after the
+number, such as `v0.5.0-rc1`, is published under its own name and never becomes `stable`.
 
-To withdraw a release, move `stable` back to an earlier version. Devices then offer that one:
+To withdraw a release, move `stable` back to an earlier version. Devices then offer that one, and refuse to install
+the withdrawn one even if they had already found it:
 
 ```bash
 docker buildx imagetools create --prefer-index=false --tag ghcr.io/lahlan-h/celestial-melody:stable ghcr.io/lahlan-h/celestial-melody:v0.3.0

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -11,8 +12,18 @@ import (
 )
 
 const (
-	// A phone at the edge of the Wi-Fi needs a while for a photo
-	uploadLimit = 60 * time.Second
+	// A phone at the edge of the Wi-Fi needs a while for the dashboard's 60 kB. One that has left holds a
+	// place for as long.
+	uploadLimit = 20 * time.Second
+	// How long an upload waits for a place. It holds one of the few connections meanwhile, and nothing tells
+	// the display that its phone has gone.
+	placeLimit = 5 * time.Second
+	// The dashboard itself gives up on an answer after a minute
+	answerLimit = time.Minute
+
+	// The dashboard sends the photo again by itself after this
+	busySentence = "The display is busy with other photos. Try again in a moment."
+
 	// A photo never changes under its id
 	photoCaching = "private, max-age=31536000, immutable"
 )
@@ -41,6 +52,9 @@ func (a *App) refuse(response http.ResponseWriter, err error) {
 		if errors.Is(err, known.err) {
 			if err != known.err {
 				a.config.Log.Printf("library: %v", err)
+			}
+			if known.err == library.ErrCannotSave {
+				a.noteUnsaved(err)
 			}
 			writeError(response, known.code, known.err.Error())
 			return
@@ -120,16 +134,19 @@ func (a *App) reorderAlbum(response http.ResponseWriter, request *http.Request) 
 
 func (a *App) addPhoto(response http.ResponseWriter, request *http.Request) {
 	// The device has no memory for a whole household's uploads at once, so the others wait before they are read
+	waiting, stopWaiting := context.WithTimeout(request.Context(), placeLimit)
+	defer stopWaiting()
 	select {
 	case a.uploads <- struct{}{}:
 		defer func() { <-a.uploads }()
-	case <-request.Context().Done():
+	case <-waiting.Done():
+		writeError(response, http.StatusServiceUnavailable, busySentence)
 		return
 	}
 	// The server's own limits are for requests of a few kilobytes
 	controller := http.NewResponseController(response)
 	controller.SetReadDeadline(time.Now().Add(uploadLimit))
-	controller.SetWriteDeadline(time.Now().Add(2 * uploadLimit))
+	controller.SetWriteDeadline(time.Now().Add(answerLimit))
 
 	content, err := io.ReadAll(http.MaxBytesReader(response, request.Body, library.MaximumUploadBytes))
 	var tooLarge *http.MaxBytesError
@@ -138,10 +155,15 @@ func (a *App) addPhoto(response http.ResponseWriter, request *http.Request) {
 		a.refuse(response, library.ErrTooManyBytes)
 		return
 	case err != nil:
-		writeError(response, http.StatusBadRequest, "The photo was cut short on its way. Try again.")
+		writeError(response, http.StatusRequestTimeout, "The photo took too long on its way. Try again closer to the display.")
 		return
 	}
-	photo, err := a.library.AddPhoto(request.PathValue("album"), content)
+	photo, err := a.library.AddPhotoContext(request.Context(), request.PathValue("album"), content)
+	if errors.Is(err, context.Canceled) {
+		// The phone has left or the app is stopping, and only in the second case does this reach anybody
+		writeError(response, http.StatusServiceUnavailable, busySentence)
+		return
+	}
 	a.answer(response, http.StatusCreated, photo, err)
 }
 

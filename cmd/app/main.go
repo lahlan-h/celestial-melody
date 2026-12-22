@@ -34,8 +34,8 @@ const (
 	deviceListenAddress = ":80"
 	devListenAddress    = ":8080"
 
-	// The Pi has 415 MB for everything. Unpacking a photo needs up to 64 MB for a moment, which without a limit
-	// would stay with this process long after.
+	// The Pi has 415 MB for everything. Two of the worst photos the library accepts, sent at once, bring this
+	// process to 56 MB. The limit is twice that: it only keeps garbage from piling up beyond it.
 	memoryLimitBytes = 120 << 20
 )
 

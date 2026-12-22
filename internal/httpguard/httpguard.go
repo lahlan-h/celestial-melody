@@ -45,16 +45,16 @@ func refusal(request *http.Request, contentTypes []string) string {
 	if err != nil || !slices.Contains(contentTypes, mediaType) {
 		return "Content-Type must be " + strings.Join(contentTypes, " or ")
 	}
-	if !isLocalHost(request.Host) {
+	if !IsLocalHost(request.Host) {
 		return "open this page as http://celestial.local or by the device's IP address to change anything"
 	}
 	return ""
 }
 
-// isLocalHost reports whether the Host header names the device the way someone on its network would:
+// IsLocalHost reports whether the Host header names the device the way someone on its network would:
 // by IP address, as localhost, or by an mDNS name. Anything else is a public name pointed at the
 // device's address (DNS rebinding).
-func isLocalHost(hostHeader string) bool {
+func IsLocalHost(hostHeader string) bool {
 	host := hostHeader
 	if withoutPort, _, err := net.SplitHostPort(hostHeader); err == nil {
 		host = withoutPort

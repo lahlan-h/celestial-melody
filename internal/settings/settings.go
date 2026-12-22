@@ -151,6 +151,13 @@ func Defaults() Settings {
 	}
 }
 
+// ErrScheduleChanged refuses a change of the schedule that was made from entries which are no longer the current ones.
+var ErrScheduleChanged = errors.New("the schedule has changed since")
+
+// scheduleWas is a member that a change may have and that is no setting: the schedule's entries as they were when the
+// change was made. The entries are replaced whole, so one phone would otherwise undo what another has just added.
+const scheduleWas = "schedule.was"
+
 // InvalidError refuses a change. Its text names the setting that is wrong, as a sentence for the owner.
 type InvalidError struct{ reason string }
 
@@ -185,8 +192,10 @@ type Store struct {
 	// the render loop. What it points at is never modified.
 	current atomic.Pointer[Settings]
 
-	// updating serialises Patch and guards stored.
+	// updating serialises Patch and guards unsaved and stored.
 	updating sync.Mutex
+	// unsaved is true while the panel is on although the disk still says that it is off.
+	unsaved bool
 	// stored is the file as it was read, with the fields this version does not know. A newer version wrote
 	// those, and they are written back so that rolling back and updating again loses nothing.
 	stored document
@@ -201,7 +210,7 @@ func Load(directory string) *Store {
 	settings := store.read()
 	store.current.Store(&settings)
 
-	if err := probeWritable(directory); err != nil {
+	if err := ProbeWritable(directory); err != nil {
 		store.readOnly = true
 		store.warn("settings cannot be saved: %v", err)
 	}
@@ -226,9 +235,10 @@ func (store *Store) Warnings() []string {
 
 // Patch changes the settings that the JSON object names and saves the result. Groups are merged; the place
 // and the schedule's entries are replaced whole. A change becomes current only once it is safely on the
-// disk: an *InvalidError says which setting is wrong, any other error that the change could not be saved, and
-// either way the settings stay as they were. Only switching the panel on needs no disk: it is current even
-// when it could not be saved, or a card that fails while the panel is off would keep it dark for good.
+// disk: an *InvalidError says which setting is wrong, ErrScheduleChanged that "schedule.was" is not what the entries
+// are, any other error that the change could not be saved, and in every case the settings stay as they were. Only
+// switching the panel on needs no disk: it is current even when it could not be saved, or a card that fails while the
+// panel is off would keep it dark for good.
 func (store *Store) Patch(patch []byte) error {
 	changes, err := parseDocument(patch)
 	if err != nil {
@@ -261,14 +271,20 @@ func (store *Store) Patch(patch []byte) error {
 			return invalid("%s must be a group of settings.", name)
 		}
 		for _, member := range slices.Sorted(maps.Keys(group)) {
-			if err := change(&next, name+"."+member, group[member]); err != nil {
+			path := name + "." + member
+			if path == scheduleWas {
+				err = checkSchedule(previous, group[member])
+			} else {
+				err = change(&next, path, group[member])
+			}
+			if err != nil {
 				return err
 			}
 		}
 	}
 
 	// Saving what is already saved would only wear the SD card
-	if reflect.DeepEqual(next, previous) {
+	if !store.unsaved && reflect.DeepEqual(next, previous) {
 		return nil
 	}
 	if err := store.save(next); err != nil {
@@ -276,10 +292,23 @@ func (store *Store) Patch(patch []byte) error {
 			lit := previous
 			lit.Power = "on"
 			store.current.Store(&lit)
+			store.unsaved = true
 		}
 		return fmt.Errorf("settings not saved: %w", err)
 	}
 	store.current.Store(&next)
+	store.unsaved = false
+	return nil
+}
+
+func checkSchedule(current Settings, was json.RawMessage) error {
+	var before Settings
+	if err := change(&before, scheduleEntriesPath, was); err != nil {
+		return err
+	}
+	if !slices.Equal(before.Schedule.Entries, current.Schedule.Entries) {
+		return ErrScheduleChanged
+	}
 	return nil
 }
 
@@ -472,9 +501,9 @@ func (store *Store) moveAside() {
 	}
 }
 
-// probeWritable proves the directory takes a new file as large as the settings may be. A full disk still takes
+// ProbeWritable proves the directory takes a new file as large as the settings may be. A full disk still takes
 // an empty one.
-func probeWritable(directory string) error {
+func ProbeWritable(directory string) error {
 	probe, err := os.CreateTemp(directory, ".write-probe-*")
 	if err != nil {
 		return err

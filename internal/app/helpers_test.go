@@ -42,7 +42,7 @@ type fakeUpdater struct {
 }
 
 func newFakeUpdater(t *testing.T) *fakeUpdater {
-	fake := &fakeUpdater{code: http.StatusOK, body: `{"version":"9.8.7","phase":"idle"}`}
+	fake := &fakeUpdater{code: http.StatusOK, body: `{"version":"9.8.7","phase":"idle","data_usable":true}`}
 	answer := func(response http.ResponseWriter, request *http.Request) {
 		fake.mutex.Lock()
 		defer fake.mutex.Unlock()

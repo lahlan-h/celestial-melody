@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 )
+
+var phone = netip.MustParseAddr("192.168.1.50")
 
 // load returns a guard over the directory and what it logged while loading.
 func load(directory string) (*Guard, string) {
@@ -23,7 +27,7 @@ func load(directory string) (*Guard, string) {
 func loadWithPIN(t *testing.T, directory, saved string) (*Guard, string) {
 	t.Helper()
 	guard, _ := load(directory)
-	session, err := guard.Set(saved)
+	session, err := guard.Change(phone, "", saved)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +49,7 @@ func TestWithNoPINEverythingIsOpen(t *testing.T) {
 	if guard.IsSet() || !guard.IsUnlocked("") || !guard.IsUnlocked("anything") {
 		t.Error("a device without a PIN is locked")
 	}
-	if _, err := guard.Unlock("1234"); !errors.Is(err, ErrNotSet) {
+	if _, err := guard.Unlock(phone, "1234"); !errors.Is(err, ErrNotSet) {
 		t.Errorf("Unlock = %v, want ErrNotSet", err)
 	}
 	if logged != "" {
@@ -57,11 +61,11 @@ func TestOnlyTheRightPINUnlocks(t *testing.T) {
 	guard, _ := loadWithPIN(t, t.TempDir(), "0420")
 
 	for _, wrong := range []string{"0421", "", "420", "04200"} {
-		if session, err := guard.Unlock(wrong); !errors.Is(err, ErrWrongPIN) || session != "" {
+		if session, err := guard.Unlock(phone, wrong); !errors.Is(err, ErrWrongPIN) || session != "" {
 			t.Errorf("Unlock(%q) = %q, %v, want ErrWrongPIN", wrong, session, err)
 		}
 	}
-	session, err := guard.Unlock("0420")
+	session, err := guard.Unlock(phone, "0420")
 	if err != nil || !guard.IsUnlocked(session) {
 		t.Errorf("the right PIN gave the session %q and the error %v", session, err)
 	}
@@ -72,10 +76,10 @@ func TestAPINIsFourDigits(t *testing.T) {
 	guard, _ := load(directory)
 
 	for _, refused := range []string{"", "123", "12345", "12a4", "１２３４", "1234\n", " 123"} {
-		if _, err := guard.Set(refused); !errors.Is(err, ErrNotFourDigits) {
+		if err := guard.Set(refused); !errors.Is(err, ErrNotFourDigits) {
 			t.Errorf("Set(%q) = %v, want ErrNotFourDigits", refused, err)
 		}
-		if _, err := guard.Change("", refused); !errors.Is(err, ErrNotFourDigits) {
+		if _, err := guard.Change(phone, "", refused); !errors.Is(err, ErrNotFourDigits) {
 			t.Errorf("Change to %q = %v, want ErrNotFourDigits", refused, err)
 		}
 	}
@@ -97,21 +101,21 @@ func TestTheFileIsPrivateAndHoldsNoPIN(t *testing.T) {
 	}
 }
 
-func TestTheFifthWrongPINLocksEveryTryOutForAMinute(t *testing.T) {
+func TestTheFifthWrongPINLocksItsAddressOutForAMinute(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		guard, session := loadWithPIN(t, t.TempDir(), "1234")
 
 		for range 5 {
-			if _, err := guard.Unlock("0000"); !errors.Is(err, ErrWrongPIN) {
+			if _, err := guard.Unlock(phone, "0000"); !errors.Is(err, ErrWrongPIN) {
 				t.Fatalf("a try before the lockout = %v, want ErrWrongPIN", err)
 			}
 		}
 
 		var locked *LockedOutError
-		if _, err := guard.Unlock("1234"); !errors.As(err, &locked) || locked.RetryAfterSeconds() != 60 {
+		if _, err := guard.Unlock(phone, "1234"); !errors.As(err, &locked) || locked.RetryAfterSeconds() != 60 {
 			t.Fatalf("the right PIN after five wrong ones = %v, want to be locked out for 60 s", err)
 		}
-		if _, err := guard.Change("1234", "5678"); !errors.As(err, &locked) {
+		if _, err := guard.Change(phone, "1234", "5678"); !errors.As(err, &locked) {
 			t.Errorf("Change while locked out = %v", err)
 		}
 		if !guard.IsUnlocked(session) {
@@ -119,11 +123,11 @@ func TestTheFifthWrongPINLocksEveryTryOutForAMinute(t *testing.T) {
 		}
 
 		time.Sleep(59*time.Second + 500*time.Millisecond)
-		if _, err := guard.Unlock("1234"); !errors.As(err, &locked) || locked.RetryAfterSeconds() != 1 {
+		if _, err := guard.Unlock(phone, "1234"); !errors.As(err, &locked) || locked.RetryAfterSeconds() != 1 {
 			t.Fatalf("half a second early = %v, want to be told to wait 1 s", err)
 		}
 		time.Sleep(time.Second)
-		if _, err := guard.Unlock("1234"); err != nil {
+		if _, err := guard.Unlock(phone, "1234"); err != nil {
 			t.Fatalf("after the minute = %v", err)
 		}
 	})
@@ -136,11 +140,11 @@ func TestTheRightPINStartsTheCountAgain(t *testing.T) {
 		// The right one as the fifth try is let in, and lifts the lockout it would have started
 		for range 3 {
 			for range 4 {
-				if _, err := guard.Unlock("0000"); !errors.Is(err, ErrWrongPIN) {
+				if _, err := guard.Unlock(phone, "0000"); !errors.Is(err, ErrWrongPIN) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := guard.Unlock("1234"); err != nil {
+			if _, err := guard.Unlock(phone, "1234"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -155,7 +159,7 @@ func TestGuessesSentTogetherAreAllCounted(t *testing.T) {
 		outcomes := make(chan error, 40)
 		for range cap(outcomes) {
 			guesses.Go(func() {
-				_, err := guard.Unlock("0000")
+				_, err := guard.Unlock(phone, "0000")
 				outcomes <- err
 			})
 		}
@@ -177,7 +181,7 @@ func TestGuessesSentTogetherAreAllCounted(t *testing.T) {
 func TestASessionSurvivesARestart(t *testing.T) {
 	directory := t.TempDir()
 	before, chosen := loadWithPIN(t, directory, "1234")
-	entered, err := before.Unlock("1234")
+	entered, err := before.Unlock(phone, "1234")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +190,7 @@ func TestASessionSurvivesARestart(t *testing.T) {
 	if !after.IsUnlocked(chosen) || !after.IsUnlocked(entered) {
 		t.Error("a restart logged a phone out")
 	}
-	if _, err := after.Unlock("1234"); err != nil {
+	if _, err := after.Unlock(phone, "1234"); err != nil {
 		t.Errorf("the PIN no longer works after a restart: %v", err)
 	}
 }
@@ -195,14 +199,14 @@ func TestChangingThePINEndsTheOldSessions(t *testing.T) {
 	directory := t.TempDir()
 	guard, old := loadWithPIN(t, directory, "1234")
 
-	if _, err := guard.Change("9999", "5678"); !errors.Is(err, ErrWrongPIN) {
+	if _, err := guard.Change(phone, "9999", "5678"); !errors.Is(err, ErrWrongPIN) {
 		t.Fatalf("Change with a wrong PIN = %v", err)
 	}
 	if !guard.IsUnlocked(old) {
 		t.Fatal("a refused change ended a session")
 	}
 
-	current, err := guard.Change("1234", "5678")
+	current, err := guard.Change(phone, "1234", "5678")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,10 +216,10 @@ func TestChangingThePINEndsTheOldSessions(t *testing.T) {
 			t.Error("want the old session ended and the phone that changed the PIN still in")
 		}
 	}
-	if _, err := guard.Unlock("1234"); !errors.Is(err, ErrWrongPIN) {
+	if _, err := guard.Unlock(phone, "1234"); !errors.Is(err, ErrWrongPIN) {
 		t.Errorf("the old PIN = %v", err)
 	}
-	if _, err := guard.Unlock("5678"); err != nil {
+	if _, err := guard.Unlock(phone, "5678"); err != nil {
 		t.Errorf("the new PIN = %v", err)
 	}
 }
@@ -223,7 +227,7 @@ func TestChangingThePINEndsTheOldSessions(t *testing.T) {
 func TestAFirstPINNeedsNoCurrentOne(t *testing.T) {
 	guard, _ := load(t.TempDir())
 
-	session, err := guard.Change("", "1234")
+	session, err := guard.Change(phone, "", "1234")
 	if err != nil || !guard.IsSet() || !guard.IsUnlocked(session) || guard.IsUnlocked("") {
 		t.Errorf("Change on a device without a PIN: %v", err)
 	}
@@ -236,7 +240,7 @@ func TestOnlyOneOfTwoFirstPINsWins(t *testing.T) {
 	outcomes := make(chan error, 2)
 	for _, chosen := range []string{"1111", "2222"} {
 		phones.Go(func() {
-			_, err := guard.Change("", chosen)
+			_, err := guard.Change(phone, "", chosen)
 			outcomes <- err
 		})
 	}
@@ -316,7 +320,7 @@ func TestADamagedFileOpensTheDeviceLoudlyAndIsKeptAside(t *testing.T) {
 			if aside, err := os.ReadFile(path + ".corrupt-1"); err != nil || string(aside) != content {
 				t.Errorf("the damaged file was not kept: %v", err)
 			}
-			if _, err := guard.Change("", "5678"); err != nil {
+			if _, err := guard.Change(phone, "", "5678"); err != nil {
 				t.Errorf("a new PIN cannot be set: %v", err)
 			}
 		})
@@ -327,21 +331,21 @@ func TestRemovingThePINNeedsTheCurrentOne(t *testing.T) {
 	directory := t.TempDir()
 	guard, session := loadWithPIN(t, directory, "1234")
 
-	if err := guard.Remove("9999"); !errors.Is(err, ErrWrongPIN) {
+	if err := guard.Remove(phone, "9999"); !errors.Is(err, ErrWrongPIN) {
 		t.Fatalf("Remove with a wrong PIN = %v", err)
 	}
 	if !guard.IsSet() || !guard.IsUnlocked(session) || guard.IsUnlocked("") {
 		t.Fatal("a refused removal opened the dashboard or ended a session")
 	}
 
-	if err := guard.Remove("1234"); err != nil {
+	if err := guard.Remove(phone, "1234"); err != nil {
 		t.Fatal(err)
 	}
 	restarted, _ := load(directory)
 	if guard.IsSet() || restarted.IsSet() || !guard.IsUnlocked("") {
 		t.Error("the PIN is still asked for after it was removed")
 	}
-	if err := guard.Remove("1234"); !errors.Is(err, ErrNotSet) {
+	if err := guard.Remove(phone, "1234"); !errors.Is(err, ErrNotSet) {
 		t.Errorf("Remove without a PIN = %v, want ErrNotSet", err)
 	}
 }
@@ -350,10 +354,10 @@ func TestWrongPINsForARemovalLockItOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		guard, _ := loadWithPIN(t, t.TempDir(), "1234")
 		for range 5 {
-			guard.Remove("0000")
+			guard.Remove(phone, "0000")
 		}
 		var locked *LockedOutError
-		if err := guard.Remove("1234"); !errors.As(err, &locked) || !guard.IsSet() {
+		if err := guard.Remove(phone, "1234"); !errors.As(err, &locked) || !guard.IsSet() {
 			t.Errorf("the right PIN after five wrong ones = %v, want to be locked out", err)
 		}
 	})
@@ -379,13 +383,13 @@ func TestSetupReplacesAForgottenPINAndLiftsItsLockout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		guard, _ := loadWithPIN(t, t.TempDir(), "1234")
 		for range 5 {
-			guard.Unlock("0000")
+			guard.Unlock(phone, "0000")
 		}
 
-		if _, err := guard.Set("5678"); err != nil {
+		if err := guard.Set("5678"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := guard.Unlock("5678"); err != nil {
+		if _, err := guard.Unlock(phone, "5678"); err != nil {
 			t.Errorf("the new PIN = %v", err)
 		}
 	})
@@ -398,10 +402,10 @@ func TestAPINThatCannotBeSavedChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := guard.Change("1234", "5678"); err == nil {
+	if _, err := guard.Change(phone, "1234", "5678"); err == nil {
 		t.Fatal("a PIN that was not saved was reported as saved")
 	}
-	if _, err := guard.Unlock("1234"); err != nil || !guard.IsUnlocked(session) {
+	if _, err := guard.Unlock(phone, "1234"); err != nil || !guard.IsUnlocked(session) {
 		t.Errorf("the old PIN no longer works: %v", err)
 	}
 }
@@ -415,10 +419,134 @@ func TestFieldsOfANewerVersionAreWrittenBack(t *testing.T) {
 	}
 
 	guard, _ := load(directory)
-	if _, err := guard.Change("1234", "5678"); err != nil {
+	if _, err := guard.Change(phone, "1234", "5678"); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(stored(t, directory), "Ada") {
 		t.Error("a field this version does not know was lost")
+	}
+}
+
+func TestAnAddressThatGoesOnGuessingWaitsLongerAndLocksNobodyElseOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		guard, _ := loadWithPIN(t, t.TempDir(), "1234")
+		gadget := netip.MustParseAddr("192.168.1.66")
+
+		var waits []time.Duration
+		checked := 0
+		for began := time.Now(); time.Since(began) < 24*time.Hour; {
+			_, err := guard.Unlock(gadget, "0000")
+			var locked *LockedOutError
+			if !errors.As(err, &locked) {
+				checked++
+				continue
+			}
+			waits = append(waits, locked.RetryAfter)
+			if _, err := guard.Unlock(phone, "1234"); err != nil {
+				t.Fatalf("the owner's phone = %v", err)
+			}
+			time.Sleep(locked.RetryAfter)
+		}
+		if !slices.Equal(waits[:4], []time.Duration{time.Minute, 10 * time.Minute, time.Hour, time.Hour}) {
+			t.Errorf("the waits are %v", waits[:4])
+		}
+		// 10,000 PINs take more than two months
+		if checked > 10_000/60 {
+			t.Errorf("%d guesses in a day", checked)
+		}
+	})
+}
+
+func TestADeviceWithManyAddressesIsSlowedToo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		guard, _ := loadWithPIN(t, t.TempDir(), "1234")
+		address, checked := netip.MustParseAddr("fd00::1"), 0
+		for range 24 * 60 {
+			for range 10 {
+				if _, err := guard.Unlock(address, "0000"); errors.Is(err, ErrWrongPIN) {
+					checked++
+				}
+				address = address.Next()
+			}
+			time.Sleep(time.Minute)
+		}
+		// The last minute of the day falls between two tries
+		aDay := triesTogether - 1 + int(24*time.Hour/anotherTry)
+		if checked != aDay {
+			t.Errorf("%d guesses in a day, want %d", checked, aDay)
+		}
+		if remembered := len(guard.tries.byAddr); remembered > aDay {
+			t.Errorf("%d addresses are remembered", remembered)
+		}
+	})
+}
+
+func TestADeviceWithManyAddressesLocksTheOthersOutOnlyForAMoment(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		guard, _ := loadWithPIN(t, t.TempDir(), "1234")
+		address := netip.MustParseAddr("192.168.1.101")
+		for range 6 {
+			for range 5 {
+				guard.Unlock(address, "0000")
+			}
+			address = address.Next()
+		}
+
+		var locked *LockedOutError
+		if _, err := guard.Unlock(phone, "1234"); !errors.As(err, &locked) || locked.RetryAfter > 2*time.Minute {
+			t.Fatalf("the owner's phone = %v, want a wait of two minutes at the most", err)
+		}
+		time.Sleep(locked.RetryAfter)
+		if _, err := guard.Unlock(phone, "1234"); err != nil {
+			t.Errorf("after the wait = %v", err)
+		}
+	})
+}
+
+func TestTheRightPINCountsAgainstNobody(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		guard, _ := loadWithPIN(t, t.TempDir(), "1234")
+		for range 4 * triesTogether {
+			if _, err := guard.Unlock(phone, "1234"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}
+
+func TestWrongPINsAreLoggedWithTheirAddressAndWithoutThePIN(t *testing.T) {
+	var logged bytes.Buffer
+	guard := Load(t.TempDir(), log.New(&logged, "", 0))
+	if err := guard.Set("1234"); err != nil {
+		t.Fatal(err)
+	}
+	guard.Unlock(phone, "9876")
+	if got := logged.String(); !strings.Contains(got, "192.168.1.50") || strings.Contains(got, "9876") {
+		t.Errorf("logged %q", got)
+	}
+}
+
+func TestWhoeverWaitsForTheEndOfTheSessionsIsTold(t *testing.T) {
+	guard, _ := loadWithPIN(t, t.TempDir(), "1234")
+	for name, end := range map[string]func() error{
+		"a change":  func() error { _, err := guard.Change(phone, "1234", "1234"); return err },
+		"setup":     func() error { return guard.Set("1234") },
+		"a removal": func() error { defer guard.Set("1234"); return guard.Remove(phone, "1234") },
+	} {
+		replaced := guard.Replaced()
+		guard.Unlock(phone, "1234")
+		select {
+		case <-replaced:
+			t.Fatalf("before %s the sessions had ended", name)
+		default:
+		}
+		if err := end(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-replaced:
+		default:
+			t.Errorf("%s was not told", name)
+		}
 	}
 }

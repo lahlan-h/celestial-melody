@@ -22,13 +22,13 @@ import (
 	"io/fs"
 	"log"
 	"maps"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/atomicfile"
 )
@@ -48,10 +48,6 @@ const (
 	secretBytes  = 32
 	sessionBytes = 16
 
-	// A 4 digit PIN only has 10,000 guesses in it, so guessing is slowed to 5 a minute
-	triesBeforeLockout = 5
-	lockout            = time.Minute
-
 	// The file is a few hundred bytes. The limit keeps one that damage has made enormous out of memory.
 	maximumFileBytes = 1 << 16
 
@@ -68,18 +64,6 @@ var (
 	// ErrAlreadySet refuses to replace a PIN whose holder was not asked for it.
 	ErrAlreadySet = errors.New("a PIN is already set")
 )
-
-// LockedOutError refuses a try because there were too many wrong ones.
-type LockedOutError struct{ RetryAfter time.Duration }
-
-func (err *LockedOutError) Error() string {
-	return fmt.Sprintf("too many wrong PINs; the next try is in %d seconds", err.RetryAfterSeconds())
-}
-
-// RetryAfterSeconds rounds up, so that a try after that many seconds is let in.
-func (err *LockedOutError) RetryAfterSeconds() int {
-	return int((err.RetryAfter + time.Second - 1) / time.Second)
-}
 
 var fourDigits = regexp.MustCompile(`^[0-9]{4}$`)
 
@@ -116,12 +100,15 @@ func (saved *credentials) validate() error {
 // Guard holds the saved PIN, counts the wrong ones and recognises the phones that entered the right one.
 type Guard struct {
 	path string
+	log  *log.Logger
 
 	// current is nil while no PIN is set. Checking a session loads it without taking a lock.
 	current atomic.Pointer[credentials]
 
-	// saving serialises changes of the file and guards newerFields.
+	// saving serialises changes of the file and guards newerFields and replaced.
 	saving sync.Mutex
+	// replaced is closed when the sessions of now end, and another takes its place.
+	replaced chan struct{}
 	// newerFields are the fields of the file this version does not know, written back with every change so
 	// that rolling back and updating again loses nothing.
 	newerFields map[string]json.RawMessage
@@ -129,15 +116,12 @@ type Guard struct {
 	// hashing keeps guesses sent together from taking more than one of the Pi's processor cores.
 	hashing sync.Mutex
 
-	// counting guards the two fields below it.
-	counting            sync.Mutex
-	triesSinceLastRight int
-	lockedOutUntil      time.Time
+	tries tries
 }
 
 // Load reads the saved PIN from the directory. It always succeeds: without a usable file there is no PIN.
 func Load(directory string, logger *log.Logger) *Guard {
-	guard := &Guard{path: filepath.Join(directory, FileName)}
+	guard := &Guard{path: filepath.Join(directory, FileName), log: logger, replaced: make(chan struct{})}
 
 	saved, err := guard.read()
 	if err != nil {
@@ -156,22 +140,39 @@ func (guard *Guard) IsSet() bool {
 	return guard.current.Load() != nil
 }
 
+// Replaced returns a channel that is closed when every session of now has ended: the PIN has been changed, set or
+// removed.
+func (guard *Guard) Replaced() <-chan struct{} {
+	guard.saving.Lock()
+	defer guard.saving.Unlock()
+	return guard.replaced
+}
+
+// Check says whether Set would take the PIN. The error is ErrNotFourDigits.
+func Check(newPIN string) error {
+	if !fourDigits.MatchString(newPIN) {
+		return ErrNotFourDigits
+	}
+	return nil
+}
+
 // Set saves a PIN whatever was saved before, which is for setup only: there the person has the display in
-// front of them and may have forgotten the old one. It returns a session for the phone that chose the PIN,
-// and ends all others. Slow.
-func (guard *Guard) Set(newPIN string) (session string, err error) {
-	return guard.replace(newPIN, func(*credentials) error { return nil })
+// front of them and may have forgotten the old one. It ends every session. Slow.
+func (guard *Guard) Set(newPIN string) error {
+	_, err := guard.replace(newPIN, func(*credentials) error { return nil })
+	return err
 }
 
 // Change replaces the PIN, given the current one ("" when none is set). A wrong current PIN counts towards
-// the lockout. It returns a session for the phone that changed it, and ends all others. Slow.
-func (guard *Guard) Change(currentPIN, newPIN string) (session string, err error) {
-	if !fourDigits.MatchString(newPIN) {
-		return "", ErrNotFourDigits
+// the lockout of the phone's address. It returns a session for the phone that changed it, and ends all others.
+// Slow.
+func (guard *Guard) Change(from netip.Addr, currentPIN, newPIN string) (session string, err error) {
+	if err := Check(newPIN); err != nil {
+		return "", err
 	}
 	checked := guard.current.Load()
 	if checked != nil {
-		if err := guard.check(checked, currentPIN); err != nil {
+		if err := guard.check(from, checked, currentPIN); err != nil {
 			return "", err
 		}
 	}
@@ -184,14 +185,14 @@ func (guard *Guard) Change(currentPIN, newPIN string) (session string, err error
 	})
 }
 
-// Remove opens the dashboard to everybody, given the current PIN. A wrong one counts towards the lockout. The
-// errors are ErrWrongPIN, *LockedOutError, ErrAlreadySet and ErrNotSet. Slow.
-func (guard *Guard) Remove(currentPIN string) error {
+// Remove opens the dashboard to everybody, given the current PIN. A wrong one counts towards the lockout of the
+// phone's address. The errors are ErrWrongPIN, *LockedOutError, ErrAlreadySet and ErrNotSet. Slow.
+func (guard *Guard) Remove(from netip.Addr, currentPIN string) error {
 	checked := guard.current.Load()
 	if checked == nil {
 		return ErrNotSet
 	}
-	if err := guard.check(checked, currentPIN); err != nil {
+	if err := guard.check(from, checked, currentPIN); err != nil {
 		return err
 	}
 
@@ -206,12 +207,12 @@ func (guard *Guard) Remove(currentPIN string) error {
 
 // Unlock checks a PIN and returns a session for the phone that got it right. The errors are ErrWrongPIN,
 // *LockedOutError and ErrNotSet. Slow.
-func (guard *Guard) Unlock(enteredPIN string) (session string, err error) {
+func (guard *Guard) Unlock(from netip.Addr, enteredPIN string) (session string, err error) {
 	saved := guard.current.Load()
 	if saved == nil {
 		return "", ErrNotSet
 	}
-	if err := guard.check(saved, enteredPIN); err != nil {
+	if err := guard.check(from, saved, enteredPIN); err != nil {
 		return "", err
 	}
 	return saved.newSession(), nil
@@ -235,9 +236,8 @@ func (guard *Guard) forget() error {
 	if err := os.Remove(guard.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("forget the PIN: %w", err)
 	}
-	guard.current.Store(nil)
 	guard.newerFields = nil
-	guard.forgetTries()
+	guard.use(nil)
 
 	if err := atomicfile.SyncDirectory(filepath.Dir(guard.path)); err != nil {
 		return fmt.Errorf("forget the PIN: %w", err)
@@ -245,9 +245,18 @@ func (guard *Guard) forget() error {
 	return nil
 }
 
+// use makes these the credentials, which ends every session and starts the count of wrong PINs again. It is called
+// with saving held.
+func (guard *Guard) use(next *credentials) {
+	guard.current.Store(next)
+	guard.tries.forgetAll()
+	close(guard.replaced)
+	guard.replaced = make(chan struct{})
+}
+
 func (guard *Guard) replace(newPIN string, allow func(saved *credentials) error) (session string, err error) {
-	if !fourDigits.MatchString(newPIN) {
-		return "", ErrNotFourDigits
+	if err := Check(newPIN); err != nil {
+		return "", err
 	}
 
 	next := &credentials{Salt: random(saltBytes), Iterations: iterations, SessionSecret: random(secretBytes)}
@@ -263,14 +272,13 @@ func (guard *Guard) replace(newPIN string, allow func(saved *credentials) error)
 	if err := guard.save(next); err != nil {
 		return "", fmt.Errorf("the PIN was not saved: %w", err)
 	}
-	guard.current.Store(next)
-	guard.forgetTries()
+	guard.use(next)
 	return next.newSession(), nil
 }
 
-// check compares a PIN with the saved one, unless too many have been wrong.
-func (guard *Guard) check(saved *credentials, enteredPIN string) error {
-	if err := guard.countTry(); err != nil {
+// check compares a PIN with the saved one, unless too many from this address have been wrong.
+func (guard *Guard) check(from netip.Addr, saved *credentials, enteredPIN string) error {
+	if err := guard.tries.count(from); err != nil {
 		return err
 	}
 
@@ -279,34 +287,11 @@ func (guard *Guard) check(saved *credentials, enteredPIN string) error {
 		return err
 	}
 	if !hmac.Equal(hash, saved.Hash) {
+		guard.log.Printf("a wrong PIN from %s", from)
 		return ErrWrongPIN
 	}
-	guard.forgetTries()
+	guard.tries.forgive(from)
 	return nil
-}
-
-// countTry counts a try before the PIN is checked rather than after. The check takes a moment, and guesses
-// sent together would otherwise all be let in before any of them had been counted.
-func (guard *Guard) countTry() error {
-	guard.counting.Lock()
-	defer guard.counting.Unlock()
-
-	if wait := time.Until(guard.lockedOutUntil); wait > 0 {
-		return &LockedOutError{RetryAfter: wait}
-	}
-	guard.triesSinceLastRight++
-	if guard.triesSinceLastRight == triesBeforeLockout {
-		guard.triesSinceLastRight = 0
-		guard.lockedOutUntil = time.Now().Add(lockout)
-	}
-	return nil
-}
-
-func (guard *Guard) forgetTries() {
-	guard.counting.Lock()
-	defer guard.counting.Unlock()
-	guard.triesSinceLastRight = 0
-	guard.lockedOutUntil = time.Time{}
 }
 
 func (guard *Guard) hash(enteredPIN string, with *credentials) ([]byte, error) {

@@ -340,6 +340,13 @@ func TestALoginSpotifyHasEndedIsForgotten(t *testing.T) {
 			t.Errorf("the card holds %q after %v", h.savedToken(t), h.fake.requests)
 		}
 
+		// The display may be unplugged before anyone has looked at the dashboard
+		started := &harness{fake: h.fake, directory: h.directory, credentials: h.credentials}
+		started.restart()
+		if started.View() != h.View() {
+			t.Errorf("after a restart the view is %+v", started.View())
+		}
+
 		h.fake.token = answerJSON(200, `{"access_token":"a","refresh_token":"refresh-2","expires_in":3600}`)
 		if err := h.Complete(t.Context(), "code", startLogin(t, h)); err != nil {
 			t.Fatal(err)

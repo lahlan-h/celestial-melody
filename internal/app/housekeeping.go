@@ -49,7 +49,11 @@ func (a *App) tidy() {
 
 	network := a.setup.Status()
 	a.director.HoldStartup(network.Starting)
-	a.showQRCode(network.QRURL)
+	a.showQRCode(network.QRText)
+	if underWay := a.setup.IsUnderWay(); underWay != a.wasUnderWay {
+		a.wasUnderWay = underWay
+		a.applySettings()
+	}
 
 	report := a.updaterSeen.Load()
 	a.judgeTrial(report)
@@ -82,26 +86,29 @@ func (a *App) observeTemperature() {
 	}
 }
 
-// showQRCode puts the address on the display, or takes the last one off when it is empty.
-func (a *App) showQRCode(address string) {
-	if address == a.shownQRURL {
+// showQRCode puts the text on the display as a QR code, or takes the last one off when it is empty.
+func (a *App) showQRCode(text string) {
+	if text == a.shownQRText {
 		return
 	}
-	a.shownQRURL = address
-	if address == "" {
+	a.shownQRText = text
+	if text == "" {
 		a.director.SetNotice(nil)
 		return
 	}
-	picture, err := qr.Frame(address)
+	picture, err := qr.Frame(text)
 	if err != nil {
-		a.config.Log.Printf("the address %s cannot be shown as a QR code: %v", address, err)
+		// Without the text, which can hold the hotspot's password
+		a.config.Log.Printf("a QR code cannot be shown: %v", err)
 	}
 	a.director.SetNotice(picture)
 }
 
-// panelWeather leaves out a forecast whose age nobody can tell: one from the card, before the clock is set.
+// isForecastDated is false while nobody can tell the age of the forecast: it is from the card, and the clock is not set.
+func (a *App) isForecastDated() bool { return a.display.clockSynced.Load() || a.weather.HasFetched() }
+
 func (a *App) panelWeather() *scene.Weather {
-	if !a.display.clockSynced.Load() && !a.weather.HasFetched() {
+	if !a.isForecastDated() {
 		return nil
 	}
 	return a.weather.Panel()
@@ -120,6 +127,9 @@ func (a *App) judgeTrial(report *updater.Status) {
 	a.planning.Unlock()
 	if hasChanged {
 		a.applySettings()
+	}
+	if report != nil || !onTrial {
+		a.display.isTrialJudged.Store(true)
 	}
 }
 
@@ -142,7 +152,12 @@ func (a *App) applySettings() {
 		a.weather.SetPlace(nil)
 	}
 	a.display.zone.Store(zone)
-	a.director.SetPlan(a.planOf(chosen))
+	plan := a.planOf(chosen)
+	if a.setup.IsUnderWay() {
+		// It would hide the code without which no phone gets in to end it
+		plan.TestPattern = ""
+	}
+	a.director.SetPlan(plan)
 }
 
 // planOf puts the settings in the director's terms.

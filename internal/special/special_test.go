@@ -12,7 +12,7 @@ import (
 
 // theDays are made up, like every date here.
 var theDays = Days{
-	Birthday:    time.Date(1990, time.September, 14, 0, 0, 0, 0, time.UTC),
+	Birthday:    time.Date(2001, time.January, 2, 0, 0, 0, 0, time.UTC),
 	Anniversary: time.Date(2024, time.March, 9, 0, 0, 0, 0, time.UTC),
 	Valentines:  true, NewYear: true,
 }
@@ -61,14 +61,14 @@ func TestEachPiecePlaysAtItsTimes(t *testing.T) {
 		from, until string
 		want        []string
 	}{
-		{"the birthday", theDays, true, "2026-09-13 12:00:00", "2026-09-15 12:00:00",
-			[]string{"birthday 2026-09-14 08:00:00", "birthday 2026-09-14 20:00:00"}},
-		{"the birthday needs no place", theDays, false, "2026-09-13 12:00:00", "2026-09-15 12:00:00",
-			[]string{"birthday 2026-09-14 08:00:00", "birthday 2026-09-14 20:00:00"}},
-		{"the day of birth itself", theDays, true, "1990-09-14 12:00:00", "1990-09-15 00:00:00",
-			[]string{"birthday 1990-09-14 20:00:00"}},
+		{"the birthday", theDays, true, "2026-01-01 12:00:00", "2026-01-03 12:00:00",
+			[]string{"birthday 2026-01-02 08:00:00", "birthday 2026-01-02 20:00:00"}},
+		{"the birthday needs no place", theDays, false, "2026-01-01 12:00:00", "2026-01-03 12:00:00",
+			[]string{"birthday 2026-01-02 08:00:00", "birthday 2026-01-02 20:00:00"}},
+		{"the day of birth itself", theDays, true, "2001-01-02 12:00:00", "2001-01-03 00:00:00",
+			[]string{"birthday 2001-01-02 20:00:00"}},
 		{"no birthday", without(func(days *Days) { days.Birthday = time.Time{} }), true,
-			"2026-09-13 12:00:00", "2026-09-15 12:00:00", nil},
+			"2026-01-01 12:00:00", "2026-01-03 12:00:00", nil},
 
 		{"the anniversary, from the first minute of the day", theDays, true,
 			"2026-03-08 12:00:00", "2026-03-10 12:00:00",
@@ -99,9 +99,9 @@ func TestEachPiecePlaysAtItsTimes(t *testing.T) {
 				"birthday 2027-02-28 08:00:01", "anniversary 2027-02-28 20:00:00", "birthday 2027-02-28 20:00:01"}},
 		{"an ordinary day", theDays, true, "2026-06-01 00:00:00", "2026-06-02 00:00:00", nil},
 
-		{"started a while after its time, it is past", theDays, true, "2026-09-14 08:01:00", "2026-09-14 12:00:00", nil},
-		{"started within its minute, it still plays", theDays, true, "2026-09-14 08:00:40", "2026-09-14 12:00:00",
-			[]string{"birthday 2026-09-14 08:00:40"}},
+		{"started a while after its time, it is past", theDays, true, "2026-01-02 08:01:00", "2026-01-02 12:00:00", nil},
+		{"started within its minute, it still plays", theDays, true, "2026-01-02 08:00:40", "2026-01-02 12:00:00",
+			[]string{"birthday 2026-01-02 08:00:40"}},
 	} {
 		if got := follow(test.days, test.hasPlace, test.from, test.until, alwaysLit); !slices.Equal(got, test.want) {
 			t.Errorf("%s: played %v, want %v", test.name, got, test.want)
@@ -118,15 +118,15 @@ func TestWhatWasMissedInTheDarkPlaysOnceWhenTheDisplayIsLitAgainTheSameDay(t *te
 		isLit             func(time.Time) bool
 		want              []string
 	}{
-		{"one time missed", "2026-09-14 07:00:00", "2026-09-15 12:00:00", litFrom("2026-09-14 11:30:00"),
-			[]string{"birthday 2026-09-14 11:30:00", "birthday 2026-09-14 20:00:00"}},
-		{"both missed, played once", "2026-09-14 07:00:00", "2026-09-15 12:00:00", litFrom("2026-09-14 21:15:00"),
-			[]string{"birthday 2026-09-14 21:15:00"}},
+		{"one time missed", "2026-01-02 07:00:00", "2026-01-03 12:00:00", litFrom("2026-01-02 11:30:00"),
+			[]string{"birthday 2026-01-02 11:30:00", "birthday 2026-01-02 20:00:00"}},
+		{"both missed, played once", "2026-01-02 07:00:00", "2026-01-03 12:00:00", litFrom("2026-01-02 21:15:00"),
+			[]string{"birthday 2026-01-02 21:15:00"}},
 		{"midnight in a scheduled night", "2026-03-08 20:00:00", "2026-03-10 00:00:00", litFrom("2026-03-09 07:00:00"),
 			[]string{"anniversary 2026-03-09 07:00:00", "anniversary 2026-03-09 08:00:00", "anniversary 2026-03-09 20:00:00"}},
-		{"to the last second of the day", "2026-09-14 07:00:00", "2026-09-15 12:00:00", litFrom("2026-09-14 23:59:57"),
-			[]string{"birthday 2026-09-14 23:59:57"}},
-		{"not on the next day", "2026-09-14 07:00:00", "2026-09-15 12:00:00", litFrom("2026-09-15 00:00:00"), nil},
+		{"to the last second of the day", "2026-01-02 07:00:00", "2026-01-03 12:00:00", litFrom("2026-01-02 23:59:57"),
+			[]string{"birthday 2026-01-02 23:59:57"}},
+		{"not on the next day", "2026-01-02 07:00:00", "2026-01-03 12:00:00", litFrom("2026-01-03 00:00:00"), nil},
 		{"the end of the year is simply missed", "2026-12-31 20:00:00", "2027-01-01 12:00:00",
 			litFrom("2026-12-31 23:59:51"), nil},
 	} {
@@ -137,19 +137,19 @@ func TestWhatWasMissedInTheDarkPlaysOnceWhenTheDisplayIsLitAgainTheSameDay(t *te
 }
 
 func TestADateSetInTheMiddleOfItsDayWaitsForItsNextTime(t *testing.T) {
-	agenda := Agenda{}.At(moment("2026-09-14 15:00:00"), Days{}, true)
-	agenda = agenda.At(moment("2026-09-14 15:00:01"), theDays, true)
+	agenda := Agenda{}.At(moment("2026-01-02 15:00:00"), Days{}, true)
+	agenda = agenda.At(moment("2026-01-02 15:00:01"), theDays, true)
 	if due, isDue := agenda.Next(); isDue {
 		t.Errorf("%s is due", due.Piece)
 	}
 }
 
 func TestADateTakenAwayWhileItsPieceWaitsIsForgotten(t *testing.T) {
-	agenda := Agenda{}.At(moment("2026-09-14 08:00:00"), theDays, true)
+	agenda := Agenda{}.At(moment("2026-01-02 08:00:00"), theDays, true)
 	if _, isDue := agenda.Next(); !isDue {
 		t.Fatal("the birthday is not due")
 	}
-	if due, isDue := agenda.At(moment("2026-09-14 08:00:01"), Days{}, true).Next(); isDue {
+	if due, isDue := agenda.At(moment("2026-01-02 08:00:01"), Days{}, true).Next(); isDue {
 		t.Errorf("%s is still due", due.Piece)
 	}
 }
@@ -223,7 +223,7 @@ func TestWhereSummerTimeBeginsAtMidnightTheDayBeginsAtOne(t *testing.T) {
 	}
 
 	// A piece of the evening before may wait to the very end of its day
-	eve := Days{Birthday: time.Date(1990, time.September, 5, 0, 0, 0, 0, time.UTC)}
+	eve := Days{Birthday: time.Date(2001, time.September, 5, 0, 0, 0, 0, time.UTC)}
 	evening := Agenda{}.At(time.Date(2026, time.September, 5, 20, 0, 0, 0, santiago), eve, true)
 	due, _ := evening.Next()
 	if want := time.Date(2026, time.September, 6, 1, 0, 0, 0, santiago); !due.Until.Equal(want) {
@@ -232,7 +232,7 @@ func TestWhereSummerTimeBeginsAtMidnightTheDayBeginsAtOne(t *testing.T) {
 }
 
 func TestTheEndOfTheYearComesBeforeAPieceThatStillWaits(t *testing.T) {
-	days := Days{Birthday: time.Date(1990, time.December, 31, 0, 0, 0, 0, time.UTC), NewYear: true}
+	days := Days{Birthday: time.Date(2001, time.December, 31, 0, 0, 0, 0, time.UTC), NewYear: true}
 	agenda := Agenda{}.At(moment("2026-12-31 20:00:00"), days, false).At(moment("2026-12-31 23:59:48"), days, false)
 	if due, _ := agenda.Next(); due.Piece != NewYear {
 		t.Errorf("%q is next", due.Piece)

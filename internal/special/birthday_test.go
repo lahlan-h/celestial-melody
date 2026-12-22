@@ -15,7 +15,7 @@ import (
 const birthdayTicksPerSecond = 30
 
 // thirtieth is a made-up birthday morning. The others are the same morning in a shorter and a longer life.
-var thirtieth = time.Date(2026, time.September, 14, 8, 0, 0, 0, time.FixedZone("ten hours east", 10*3600))
+var thirtieth = time.Date(2026, time.March, 9, 8, 0, 0, 0, time.FixedZone("ten hours east", 10*3600))
 
 // bornYearsBefore is the date of birth, as the settings hold it, of someone who turns an age on a day.
 func bornYearsBefore(birthday time.Time, age int) time.Time {

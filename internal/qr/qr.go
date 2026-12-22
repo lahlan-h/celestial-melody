@@ -1,8 +1,8 @@
-// Package qr draws the QR codes that take a phone to the display's own page.
+// Package qr draws the QR codes that take a phone to the setup hotspot and to the display's own page.
 //
-// It makes one kind of code only: version 3 (29 modules a side), error correction level Q. At two pixels a
-// module that is the largest code the panel holds, and level Q lets a phone read it although the panel's dark
-// frame is most of its quiet zone.
+// It makes version 3 only (29 modules a side): at two pixels a module that is the largest code the panel holds.
+// An address gets error correction level Q, which lets a phone read it although the panel's dark frame is most of
+// its quiet zone. What a phone needs to join the hotspot fits only at level L.
 package qr
 
 import (
@@ -13,21 +13,14 @@ import (
 )
 
 const (
-	// MaxBytes is the longest text of any kind that a code of this size and error correction holds.
-	MaxBytes = 32
+	// MaxBytes is the longest text of any kind that a code of this size holds.
+	MaxBytes = 53
 
 	size = 17 + 4*3
 
 	pixelsPerModule = 2
 	margin          = (frame.Width - size*pixelsPerModule) / 2
 
-	// Version 3-Q spreads its 34 data bytes over two blocks, each with 18 bytes of error correction
-	dataBytes       = 34
-	blocks          = 2
-	blockDataBytes  = dataBytes / blocks
-	blockCheckBytes = 18
-
-	levelQ     = 0b11
 	maskCount  = 8
 	alignment  = 22
 	timingLine = 6
@@ -42,6 +35,21 @@ const (
 	alphanumerics = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
 )
 
+// level is how much of a code goes to error correction. Its data is spread over blocks, each with check bytes of
+// its own.
+type level struct {
+	format          int
+	maxBytes        int
+	blocks          int
+	blockDataBytes  int
+	blockCheckBytes int
+}
+
+var (
+	levelQ = level{format: 0b11, maxBytes: 32, blocks: 2, blockDataBytes: 17, blockCheckBytes: 18}
+	levelL = level{format: 0b01, maxBytes: MaxBytes, blocks: 1, blockDataBytes: 55, blockCheckBytes: 15}
+)
+
 // A code lights nearly half the panel, and at full white that is where the panel's refresh is easiest to
 // see. Half as bright still scans.
 var lit = frame.Color{R: 0x80, G: 0x80, B: 0x80}
@@ -50,7 +58,8 @@ var lit = frame.Color{R: 0x80, G: 0x80, B: 0x80}
 // background was too bright for phones to scan.
 func Frame(text string) (*frame.Frame, error) {
 	if len(text) > MaxBytes {
-		return nil, fmt.Errorf("%q is %d bytes long, and the QR code holds %d", text, len(text), MaxBytes)
+		// Without the text, which may hold a password
+		return nil, fmt.Errorf("a text of %d bytes is too long for a QR code, which holds %d", len(text), MaxBytes)
 	}
 
 	code := encode(text)
@@ -93,17 +102,21 @@ func encode(text string) *modules {
 }
 
 func encodeMasked(text string, mask int) *modules {
+	correction := levelQ
+	if len(text) > levelQ.maxBytes {
+		correction = levelL
+	}
 	code := &modules{}
 	code.drawPatterns()
-	code.drawFormat(mask)
-	code.drawData(interleave(dataFor(text)), mask)
+	code.drawFormat(correction, mask)
+	code.drawData(correction.interleave(dataFor(text, correction.blocks*correction.blockDataBytes)), mask)
 	return code
 }
 
 // dataFor packs the text into the code's data bytes. An address is stored in two stretches, "http" as bytes
 // and the rest as alphanumerics, because that is what v0.2.3's library did and the picture is to be the same.
-func dataFor(text string) [dataBytes]byte {
-	var data [dataBytes]byte
+func dataFor(text string, dataBytes int) []byte {
+	data := make([]byte, dataBytes)
 	position := 0
 	appendBits := func(value, count int) {
 		for bit := count - 1; bit >= 0; bit-- {
@@ -166,47 +179,47 @@ func alphanumeric(character byte) int {
 
 // interleave adds each block's error correction and mixes the blocks, so that damage in one place of the
 // code is shared between them.
-func interleave(data [dataBytes]byte) []byte {
-	var checks [blocks][blockCheckBytes]byte
-	for block := range blocks {
-		checks[block] = errorCorrection(data[block*blockDataBytes : (block+1)*blockDataBytes])
+func (l level) interleave(data []byte) []byte {
+	checks := make([][]byte, l.blocks)
+	for block := range checks {
+		checks[block] = errorCorrection(data[block*l.blockDataBytes:(block+1)*l.blockDataBytes], l.blockCheckBytes)
 	}
 
-	mixed := make([]byte, 0, blocks*(blockDataBytes+blockCheckBytes))
-	for index := range blockDataBytes {
-		for block := range blocks {
-			mixed = append(mixed, data[block*blockDataBytes+index])
+	mixed := make([]byte, 0, l.blocks*(l.blockDataBytes+l.blockCheckBytes))
+	for index := range l.blockDataBytes {
+		for block := range l.blocks {
+			mixed = append(mixed, data[block*l.blockDataBytes+index])
 		}
 	}
-	for index := range blockCheckBytes {
-		for block := range blocks {
+	for index := range l.blockCheckBytes {
+		for block := range l.blocks {
 			mixed = append(mixed, checks[block][index])
 		}
 	}
 	return mixed
 }
 
-// errorCorrection is the Reed-Solomon remainder of a block of data.
-func errorCorrection(data []byte) [blockCheckBytes]byte {
+// errorCorrection is the Reed-Solomon remainder of a block of data, that many bytes long.
+func errorCorrection(data []byte, length int) []byte {
 	// The product of (x - 2^i), highest power first, without its leading 1
-	var generator [blockCheckBytes]byte
-	generator[blockCheckBytes-1] = 1
+	generator := make([]byte, length)
+	generator[length-1] = 1
 	root := byte(1)
-	for range blockCheckBytes {
+	for range length {
 		for index := range generator {
 			generator[index] = multiply(generator[index], root)
-			if index+1 < len(generator) {
+			if index+1 < length {
 				generator[index] ^= generator[index+1]
 			}
 		}
 		root = multiply(root, 2)
 	}
 
-	var remainder [blockCheckBytes]byte
+	remainder := make([]byte, length)
 	for _, value := range data {
 		factor := value ^ remainder[0]
-		copy(remainder[:], remainder[1:])
-		remainder[blockCheckBytes-1] = 0
+		copy(remainder, remainder[1:])
+		remainder[length-1] = 0
 		for index := range remainder {
 			remainder[index] ^= multiply(generator[index], factor)
 		}
@@ -260,8 +273,8 @@ func (code *modules) drawFinder(centreX, centreY int) {
 }
 
 // drawFormat writes, twice, which error correction level and mask the code uses.
-func (code *modules) drawFormat(mask int) {
-	format := levelQ<<3 | mask
+func (code *modules) drawFormat(correction level, mask int) {
+	format := correction.format<<3 | mask
 	remainder := format
 	for range 10 {
 		remainder = remainder<<1 ^ (remainder>>9)*0x537

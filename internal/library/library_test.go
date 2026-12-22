@@ -1,10 +1,12 @@
 package library
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,6 +15,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -246,7 +249,7 @@ func TestARefusedPhotoLeavesNothingBehind(t *testing.T) {
 		"over 4 MB":            {album.ID, make([]byte, MaximumUploadBytes+1), reservedBytes, nil, ErrTooManyBytes},
 		"a card nearly full":   {album.ID, valid, reservedBytes - 1, nil, ErrStorageFull},
 		"a card that is lost":  {album.ID, valid, 0, errors.New("I/O error"), ErrCannotSave},
-		"more than 4096 sides": {album.ID, asPNG(t, image.NewGray(image.Rect(0, 0, 4097, 1))), reservedBytes, nil, ErrTooManyPixels},
+		"more than 1024 sides": {album.ID, asPNG(t, image.NewGray(image.Rect(0, 0, 1025, 1))), reservedBytes, nil, ErrTooManyPixels},
 	} {
 		t.Run(name, func(t *testing.T) {
 			free, freeError = test.free, test.freeError
@@ -264,6 +267,61 @@ func TestARefusedPhotoLeavesNothingBehind(t *testing.T) {
 	if _, err := library.AddPhoto(album.ID, valid); err != nil {
 		t.Fatalf("with exactly the reserve free: %v", err)
 	}
+}
+
+// withFormat makes the library accept one more kind of photo until the test ends.
+func withFormat(t *testing.T, added format) {
+	known := formats
+	formats = append(slices.Clone(known), added)
+	t.Cleanup(func() { formats = known })
+}
+
+func TestAPhotoThatTakesTooLongToUnpackIsGivenUp(t *testing.T) {
+	const signature = "SLOW"
+	withFormat(t, format{
+		signature:  signature,
+		readConfig: func(io.Reader) (image.Config, error) { return image.Config{Width: 8, Height: 8}, nil },
+		decode: func(source io.Reader) (image.Image, error) {
+			for {
+				time.Sleep(time.Second)
+				if _, err := source.Read(make([]byte, 1)); err == io.EOF {
+					return halves(8, 8), nil
+				} else if err != nil {
+					return nil, err
+				}
+			}
+		},
+		countScans: func([]byte) int { return 1 },
+	})
+	slow := []byte(signature + strings.Repeat(".", 120))
+
+	synctest.Test(t, func(t *testing.T) {
+		library := openQuietly(t, t.TempDir())
+		album := mustCreate(t, library, "Summer")
+
+		started := time.Now()
+		if _, err := library.AddPhoto(album.ID, slow); !errors.Is(err, ErrDamagedPhoto) {
+			t.Errorf("error = %v, want %v", err, ErrDamagedPhoto)
+		}
+		if took := time.Since(started); took > decodingLimit+time.Second {
+			t.Errorf("the photo was given up after %v, want %v", took, decodingLimit)
+		}
+
+		// The sender leaves after three seconds
+		ctx, leave := context.WithTimeout(t.Context(), 3*time.Second)
+		defer leave()
+		started = time.Now()
+		if _, err := library.AddPhotoContext(ctx, album.ID, slow); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("error = %v, want the context's", err)
+		}
+		if took := time.Since(started); took > 4*time.Second {
+			t.Errorf("the photo of a sender that left was unpacked for %v", took)
+		}
+		if got := library.Usage().PhotoCount; got != 0 {
+			t.Errorf("%d photos were added", got)
+		}
+		mustAdd(t, library, album.ID)
+	})
 }
 
 func TestTheFilesystemSaysHowMuchIsFree(t *testing.T) {

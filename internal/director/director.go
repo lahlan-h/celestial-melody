@@ -94,6 +94,15 @@ type view struct{ showing, because string }
 // isLayout reports whether it is what the display ordinarily shows, and nothing that stands in front of it.
 func (v view) isLayout() bool { return isLayout(v.showing) }
 
+// interruption is a scene that a notice took the place of.
+type interruption struct {
+	view      view
+	sceneName string
+	content   any
+	// shownFor is how long it had been up.
+	shownFor time.Duration
+}
+
 // Director decides and draws.
 type Director struct {
 	config    Config
@@ -128,6 +137,9 @@ type Director struct {
 	content any
 	// since is when the scene or its content came up.
 	since time.Time
+	// interrupted is what a notice took the place of. The usual pictures go on from there, or a notice that comes
+	// every few minutes would keep a slow slideshow on one photo for good.
+	interrupted interruption
 
 	slide slide
 	// between are the scenes still to come before the next photo, the first of them on display; empty while a
@@ -305,14 +317,25 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 
 	notice := d.notice.Load()
 	next := d.decide(plan, notice, now, clockSynced)
-	if next.isLayout() && d.followSpecials(now) {
+	behind := next
+	if next.showing == Setup && d.special != nil {
+		// A piece lasts less than a minute and does not come again, so a notice waits for its end
+		behind = d.decide(plan, nil, now, clockSynced)
+	}
+	if behind.isLayout() && d.followSpecials(now) {
 		next = view{Special, Special}
 	} else if !next.isLayout() {
 		d.special = nil
 	}
 	d.musicBegan = next.because == BecauseMusic &&
 		(d.musicBegan || d.view.isLayout() && d.view.showing != NowPlaying)
-	if next.showing != d.view.showing {
+	before := d.view
+	if before.showing == Setup {
+		before = d.interrupted.view
+	}
+	if next.showing == Setup && d.view.showing != Setup {
+		d.interrupted = interruption{d.view, d.sceneName, d.content, now.Sub(d.since)}
+	} else if next.showing != Setup && next.showing != before.showing {
 		d.between, d.photosInARow = nil, 1
 	}
 	d.view = next
@@ -563,6 +586,11 @@ func (d *Director) show(name string, plan *Plan, now time.Time) {
 		return
 	}
 
+	since := now
+	if d.sceneName == noticeScene && name == d.interrupted.sceneName && content == d.interrupted.content {
+		since = now.Add(-d.interrupted.shownFor)
+	}
+
 	transition := sceneTransition
 	if name == specialScene {
 		d.scene = d.special.Scene
@@ -576,7 +604,7 @@ func (d *Director) show(name string, plan *Plan, now time.Time) {
 	} else if name == photoScene {
 		transition = plan.PhotoTransition
 	}
-	d.sceneName, d.content, d.since = name, content, now
+	d.sceneName, d.content, d.since = name, content, since
 
 	d.step = 0
 	d.transition, d.steps = transitionNamed(transition, d.inputs.TicksPerSecond)

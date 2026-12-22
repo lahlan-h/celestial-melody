@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -72,7 +73,7 @@ func testdata(t testing.TB, name string) []byte {
 
 func mustMake(t testing.TB, content []byte) pictures {
 	t.Helper()
-	made, err := makePictures(content)
+	made, err := makePictures(t.Context(), content)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,13 +204,13 @@ func TestWhatIsNotAnAcceptablePhotoIsRefused(t *testing.T) {
 		"PNG of no width":               {withPNGSize(validPNG, 0, 64), ErrDamagedPhoto},
 		"JPEG of no width":              {withJPEGSize(t, validJPEG, 0, 64), ErrDamagedPhoto},
 		"JPEG of no height":             {withJPEGSize(t, validJPEG, 96, 0), ErrDamagedPhoto},
-		"PNG one pixel too wide":        {asPNG(t, image.NewGray(image.Rect(0, 0, 4097, 1))), ErrTooManyPixels},
-		"PNG one pixel too tall":        {asPNG(t, image.NewGray(image.Rect(0, 0, 1, 4097))), ErrTooManyPixels},
+		"PNG one pixel too wide":        {asPNG(t, image.NewGray(image.Rect(0, 0, 1025, 1))), ErrTooManyPixels},
+		"PNG one pixel too tall":        {asPNG(t, image.NewGray(image.Rect(0, 0, 1, 1025))), ErrTooManyPixels},
 		"PNG that declares 40 gigabyte": {withPNGSize(validPNG, 100_000, 100_000), ErrTooManyPixels},
 		"JPEG that declares 65535":      {withJPEGSize(t, validJPEG, 65535, 65535), ErrTooManyPixels},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := makePictures(test.content); !errors.Is(err, test.want) {
+			if _, err := makePictures(t.Context(), test.content); !errors.Is(err, test.want) {
 				t.Fatalf("error = %v, want %v", err, test.want)
 			}
 		})
@@ -217,8 +218,37 @@ func TestWhatIsNotAnAcceptablePhotoIsRefused(t *testing.T) {
 }
 
 func TestTheLargestSideIsAccepted(t *testing.T) {
-	made := mustMake(t, asPNG(t, painted(4096, 1, func(x, y int) color.Color { return red })))
+	made := mustMake(t, asPNG(t, painted(1024, 1, func(x, y int) color.Color { return red })))
 	expectPanel(t, made, 0, 0, red, 0)
+}
+
+// withScans repeats the last scan of a progressive JPEG until it has the wanted number of them.
+func withScans(t *testing.T, content []byte, wanted int) []byte {
+	t.Helper()
+	last, end := bytes.LastIndex(content, []byte{0xff, 0xda}), len(content)-2
+	if last < 0 || !bytes.Equal(content[end:], []byte{0xff, 0xd9}) {
+		t.Fatal("the JPEG does not end with a scan")
+	}
+	repeated := bytes.Repeat(content[last:end], wanted-countJPEGScans(content))
+	return slices.Concat(content[:end], repeated, content[end:])
+}
+
+func TestAJPEGOfEndlessScansIsRefused(t *testing.T) {
+	progressive := testdata(t, "progressive.jpg")
+	mustMake(t, withScans(t, progressive, maximumScans))
+	if _, err := makePictures(t.Context(), withScans(t, progressive, maximumScans+1)); !errors.Is(err, ErrDamagedPhoto) {
+		t.Errorf("error = %v, want %v", err, ErrDamagedPhoto)
+	}
+}
+
+func TestThePhotosOfTheDashboardAreAccepted(t *testing.T) {
+	// What fitWithin in web/src/pages/photos/upload/preparePhoto.ts makes of photos of every shape
+	for _, size := range []image.Point{{512, 384}, {384, 512}, {512, 512}, {512, 288}, {300, 200}, {512, 1}} {
+		made := mustMake(t, asJPEG(t, realistic(size.X, size.Y)))
+		if got := decodeJPEG(t, made.image).Bounds().Size(); got != size {
+			t.Errorf("a photo of %v is kept as %v", size, got)
+		}
+	}
 }
 
 func TestTheMiddleOfAPhotoIsShown(t *testing.T) {
@@ -250,9 +280,9 @@ func TestThePicturesHaveTheirSizes(t *testing.T) {
 		{512, 512, 512, 512},
 		{512, 341, 512, 341},
 		{1000, 500, 512, 256},
-		{600, 1200, 256, 512},
+		{500, 1000, 256, 512},
 		{40, 30, 40, 30},
-		{2000, 1, 512, 1},
+		{1024, 1, 512, 1},
 	} {
 		made := mustMake(t, asPNG(t, image.NewGray(image.Rect(0, 0, test.width, test.height))))
 		if len(made.panel) != 64*64*3 {

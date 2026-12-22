@@ -186,13 +186,14 @@ func (u *simulatedUpdater) phase() updater.Phase {
 
 func (u *simulatedUpdater) status() updater.Status {
 	status := updater.Status{
-		Version:    u.version,
-		Running:    &updater.RunningRelease{ID: "preview-" + u.version, Slot: "current"},
-		DataUsable: true,
-		Phase:      u.phase(),
-		CheckedAt:  u.checkedAt,
-		LastResult: u.last,
-		Error:      u.failure,
+		Version:     u.version,
+		Running:     &updater.RunningRelease{ID: "preview-" + u.version, Slot: "current"},
+		DataUsable:  true,
+		DataMounted: true,
+		Phase:       u.phase(),
+		CheckedAt:   u.checkedAt,
+		LastResult:  u.last,
+		Error:       u.failure,
 	}
 	if u.previous == "" {
 		status.Running.Slot = "factory"

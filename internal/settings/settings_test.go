@@ -833,6 +833,56 @@ func TestSwitchingOnTakesEffectOnACardThatHasStoppedTakingWrites(t *testing.T) {
 	expect(t, store.Current(), Defaults())
 }
 
+func TestSwitchingOnAgainSavesWhatCouldNotBeSavedTheFirstTime(t *testing.T) {
+	parent := t.TempDir()
+	directory, elsewhere := filepath.Join(parent, "data"), filepath.Join(parent, "elsewhere")
+	if err := os.Mkdir(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store := Load(directory)
+	patch(t, store, `{"power": "off"}`)
+
+	if err := os.Rename(directory, elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Patch([]byte(`{"power": "on"}`)); err == nil {
+		t.Fatal("Patch reported success although nothing could be written")
+	}
+	if err := os.Rename(elsewhere, directory); err != nil {
+		t.Fatal(err)
+	}
+	patch(t, store, `{"power": "on"}`)
+	expect(t, Load(directory).Current(), Defaults())
+}
+
+func TestAScheduleThatChangedMeanwhileIsNotReplaced(t *testing.T) {
+	const night = `{"from": "22:30", "to": "07:00", "show": "off"}`
+	const noon = `{"from": "12:00", "to": "13:00", "show": "photos"}`
+	directory := t.TempDir()
+	store := Load(directory)
+	patch(t, store, `{"schedule": {"was": [], "entries": [`+night+`]}}`)
+
+	err := store.Patch([]byte(`{"brightness": 20, "schedule": {"was": [], "entries": [` + noon + `]}}`))
+	if !errors.Is(err, ErrScheduleChanged) {
+		t.Errorf("a change made before another was seen gave %v", err)
+	}
+	kept := with(func(settings *Settings) {
+		settings.Schedule.Entries = []ScheduleEntry{{From: "22:30", To: "07:00", Show: "off"}}
+	})
+	expect(t, store.Current(), kept)
+
+	patch(t, store, `{"schedule": {"was": [`+night+`], "entries": [`+night+`,`+noon+`]}}`)
+	kept.Schedule.Entries = append(kept.Schedule.Entries, ScheduleEntry{From: "12:00", To: "13:00", Show: "photos"})
+	expect(t, Load(directory).Current(), kept)
+	if schedule := readFields(t, directory)["schedule"].(map[string]any); len(schedule) != 2 {
+		t.Errorf("the file holds the schedule as %v", schedule)
+	}
+	var refused *InvalidError
+	if err := store.Patch([]byte(`{"schedule": {"was": "nothing"}}`)); !errors.As(err, &refused) {
+		t.Errorf("a list that is none gave %v", err)
+	}
+}
+
 // A limit on the size of files stands in for a full disk: a new file can be made, and nothing written to it.
 func TestADirectoryThatOnlyTakesEmptyFilesIsReportedReadOnly(t *testing.T) {
 	directory := t.TempDir()

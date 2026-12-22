@@ -284,3 +284,17 @@ func BenchmarkPaintingTheGlobe(b *testing.B) {
 		paintGlobe()
 	}
 }
+
+func TestTheMapIsDrawnOnlyOnce(t *testing.T) {
+	first, err := New("earth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two pointers are equal only when they are one scene
+	if again, _ := New("earth"); again != first {
+		t.Error("asked for again, the earth is worked out anew, for which the picture would stop")
+	}
+}
+
+// WorkOutTheEarth is what the scene does before it is first drawn, for the test of the whole render loop.
+func WorkOutTheEarth() { paintGlobe(); newCloudMap() }

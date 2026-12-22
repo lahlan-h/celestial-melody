@@ -35,6 +35,8 @@ type display struct {
 	governed    atomic.Pointer[thermal.Output]
 	clockSynced atomic.Bool
 	zone        atomic.Pointer[time.Location]
+	// isTrialJudged is true once it is known, and no longer guessed, whether this release is on trial
+	isTrialJudged atomic.Bool
 
 	// Used by the render goroutine alone
 	ticksPerSecond int
@@ -43,7 +45,8 @@ type display struct {
 	dark           frame.Frame
 	// darkSince is when the panel last went dark, and zero while it is lit
 	darkSince time.Time
-	// isPanelOff is true once the panel has been told to switch off, until it is lit again
+	// isPanelOff is true once the panel has been told to switch off, also by an app before this one, until it is
+	// lit again
 	isPanelOff bool
 
 	// Read out by the HTTP handlers and the watchdog
@@ -85,7 +88,10 @@ func (d *display) render(f *frame.Frame) (brightness uint8, off bool) {
 	if governed.PanelOff {
 		d.director.GoDark()
 	}
-	if governed.PanelOff || d.director.Render(f, now, d.clockSynced.Load(), d.ticksPerSecond) {
+	isDark := governed.PanelOff || d.director.Render(f, now, d.clockSynced.Load(), d.ticksPerSecond)
+	// An app that starts beside a panel that is off has itself been restarted alone, which nobody is to notice. A new
+	// release starts its panel with it.
+	if isDark || d.isPanelOff && !d.isTrialJudged.Load() {
 		// The preview would otherwise go on showing the last picture the panel had
 		d.hub.Publish(&d.dark)
 		if d.darkSince.IsZero() {
@@ -149,6 +155,9 @@ func (d *display) panelEvent(event panelclient.Event) {
 	case panelclient.StatsReceived:
 		stats := event.Stats
 		d.stats.Store(&stats)
+		if stats.State == panelclient.StateOffByRequest {
+			d.isPanelOff = true
+		}
 		if d.statsToSkip > 0 {
 			d.statsToSkip--
 			return

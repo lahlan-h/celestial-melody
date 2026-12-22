@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/panelclient"
+	"github.com/lahlan-h/celestial-melody/internal/updater"
 )
 
 // systemd stands in for systemd's notification socket and hands on what the app sends it.
@@ -111,7 +112,8 @@ func TestInDevSystemdIsToldReadyOnceTheTickerRuns(t *testing.T) {
 func TestTheWatchdogIsFedWhileTheRenderLoopLivesAndNotWhenItStops(t *testing.T) {
 	const interval = 200 * time.Millisecond
 	fake := listenAsSystemd(t, interval)
-	r := startApp(t, false, nil)
+	// The reports below say that the panel is off, and the app leaves it so until it knows that no release is on trial
+	r := startApp(t, false, func(a *App) { a.updaterSeen.Store(&updater.Status{Phase: updater.PhaseIdle}) })
 
 	// No panel yet: there is nothing for the loop to do, and that must not get the app killed
 	if !fake.keepsSaying("WATCHDOG=1", 4*interval) {

@@ -8,6 +8,7 @@ package thermal
 import (
 	"errors"
 	"fmt"
+	"math"
 )
 
 // Stages name what the governor is doing, for the status page.
@@ -20,17 +21,20 @@ const (
 
 // Config holds the governor's thresholds. The defaults are estimates to be tuned in the closed housing.
 type Config struct {
-	// DimAtCelsius is the temperature from which the brightness cap falls.
+	// DimAtCelsius is the temperature up to which the brightness is not capped. From there the cap falls in a
+	// straight line to FloorPercent at OffAtCelsius.
 	DimAtCelsius float64
 	// OffAtCelsius is the temperature from which the panel is switched off.
 	OffAtCelsius float64
-	// RecoverCelsius is well under DimAtCelsius so that a temperature hovering at a threshold cannot make
-	// the picture pump: the cap rises again only below it, and a panel that was switched off returns only
-	// at or below it.
+	// RecoverCelsius is the temperature at which a panel that was switched off returns. It is well under
+	// DimAtCelsius so that the panel does not soon have to go off again.
 	RecoverCelsius float64
+	// SlackCelsius is how far it has to cool before the cap rises again. It is more than a reading wavers, or
+	// the picture would pump with every degree up and down.
+	SlackCelsius float64
 	// FloorPercent is the lowest the brightness cap goes.
 	FloorPercent int
-	// StepPercent is how far the cap moves per reading. It is small so that dimming is never seen as a jump.
+	// StepPercent is the most the cap moves per reading. It is small so that dimming is never seen as a jump.
 	StepPercent int
 }
 
@@ -40,6 +44,7 @@ func DefaultConfig() Config {
 		DimAtCelsius:   70,
 		OffAtCelsius:   78,
 		RecoverCelsius: 65,
+		SlackCelsius:   2,
 		FloorPercent:   20,
 		StepPercent:    1,
 	}
@@ -50,6 +55,9 @@ func (config Config) validate() error {
 		return fmt.Errorf("thermal thresholds must rise: recover %v, dim at %v, off at %v",
 			config.RecoverCelsius, config.DimAtCelsius, config.OffAtCelsius)
 	}
+	if config.SlackCelsius < 0 {
+		return errors.New("thermal slack must not be negative")
+	}
 	if config.FloorPercent < 1 || config.FloorPercent > 100 {
 		return fmt.Errorf("thermal brightness floor %d is outside 1..100", config.FloorPercent)
 	}
@@ -57,6 +65,12 @@ func (config Config) validate() error {
 		return errors.New("thermal brightness step must be at least 1")
 	}
 	return nil
+}
+
+// capAt is the point on the line at that temperature.
+func (config Config) capAt(celsius float64) int {
+	way := (celsius - config.DimAtCelsius) / (config.OffAtCelsius - config.DimAtCelsius)
+	return 100 - int(math.Round(min(max(way, 0), 1)*float64(100-config.FloorPercent)))
 }
 
 // Output is what the app must do after a reading.
@@ -94,18 +108,23 @@ func New(config Config) (*Governor, error) {
 func (governor *Governor) Observe(celsius float64) Output {
 	config := governor.config
 
-	switch {
-	case celsius >= config.OffAtCelsius:
+	if celsius >= config.OffAtCelsius {
 		governor.panelOff = true
+	} else if celsius <= config.RecoverCelsius {
+		governor.panelOff = false
+	}
+	if governor.panelOff {
 		// The panel comes back dim and climbs from there, instead of at the brightness that overheated it
 		governor.capPercent = config.FloorPercent
-	case celsius >= config.DimAtCelsius:
-		governor.capPercent = max(governor.capPercent-config.StepPercent, config.FloorPercent)
-	case celsius < config.RecoverCelsius:
-		governor.capPercent = min(governor.capPercent+config.StepPercent, 100)
+		return governor.output(governor.stage())
 	}
-	if celsius <= config.RecoverCelsius {
-		governor.panelOff = false
+
+	highest, lowest := config.capAt(celsius), config.capAt(celsius+config.SlackCelsius)
+	switch {
+	case governor.capPercent > highest:
+		governor.capPercent = max(governor.capPercent-config.StepPercent, highest)
+	case governor.capPercent < lowest:
+		governor.capPercent = min(governor.capPercent+config.StepPercent, lowest)
 	}
 
 	return governor.output(governor.stage())

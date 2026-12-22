@@ -12,13 +12,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lahlan-h/celestial-melody/internal/qr"
 )
 
 const (
-	// DefaultHotspotSSID names the setup hotspot unless HOTSPOT_SSID does.
-	DefaultHotspotSSID = "celestial-melody-setup"
-	// DefaultHotspotPassword is the setup hotspot's unless HOTSPOT_PASSWORD is set, as in v0.2.3's .env.example.
-	DefaultHotspotPassword = "password"
+	// DefaultHotspotName is the setup hotspot's unless HOTSPOT_SSID names another.
+	DefaultHotspotName = "celestial-melody-setup"
 
 	nmcliPath     = "/usr/bin/nmcli"
 	wifiInterface = "wlan0"
@@ -41,27 +41,26 @@ const (
 
 // NMCLI is the real NetworkManager, told what to do through nmcli.
 type NMCLI struct {
-	hotspot Credentials
-	log     *log.Logger
-	run     func(ctx context.Context, arguments ...string) (string, error)
+	hotspotName string
+	log         *log.Logger
+	run         func(ctx context.Context, arguments ...string) (string, error)
 }
 
-// NewNMCLI returns the device's NetworkManager. Parts of the hotspot's details that are empty have their
-// defaults, and details that no hotspot can have are replaced whole: a mistake in the device's settings must
-// not leave it without a way in.
-func NewNMCLI(hotspot Credentials, logger *log.Logger) *NMCLI {
-	defaults := Credentials{SSID: DefaultHotspotSSID, Password: DefaultHotspotPassword}
-	if hotspot.SSID == "" {
-		hotspot.SSID = defaults.SSID
+// NewNMCLI returns the device's NetworkManager. A hotspot name that is empty, that no network can have or that
+// is too long for the panel's QR code gives way to the default: a mistake in the device's settings must not
+// leave it without a way in.
+func NewNMCLI(hotspotName string, logger *log.Logger) *NMCLI {
+	name := hotspotName
+	if name == "" {
+		name = DefaultHotspotName
 	}
-	if hotspot.Password == "" {
-		hotspot.Password = defaults.Password
+	code := joinCode(name, makePassword())
+	if err := checkName(name); err != nil || len(code) > qr.MaxBytes {
+		logger.Printf("HOTSPOT_SSID is no network's name or does not fit in the QR code, so the hotspot is called %s",
+			DefaultHotspotName)
+		name = DefaultHotspotName
 	}
-	if err := hotspot.check(); err != nil {
-		logger.Printf("HOTSPOT_SSID or HOTSPOT_PASSWORD cannot be used, so the hotspot has its defaults: %v", err)
-		hotspot = defaults
-	}
-	return &NMCLI{hotspot: hotspot, log: logger, run: runNMCLI}
+	return &NMCLI{hotspotName: name, log: logger, run: runNMCLI}
 }
 
 func runNMCLI(ctx context.Context, arguments ...string) (string, error) {
@@ -118,11 +117,14 @@ func (nmcli *NMCLI) SavedNetworks(ctx context.Context) ([]string, error) {
 	return ids, nil
 }
 
+// HotspotName implements NetworkManager.
+func (nmcli *NMCLI) HotspotName() string { return nmcli.hotspotName }
+
 // StartHotspot implements NetworkManager. One that is already running is started afresh.
-func (nmcli *NMCLI) StartHotspot(ctx context.Context) error {
+func (nmcli *NMCLI) StartHotspot(ctx context.Context, password string) error {
 	err := nmcli.activate(ctx, "device", "wifi", "hotspot", "ifname", wifiInterface, "con-name", hotspotProfile,
-		"ssid", nmcli.hotspot.SSID, "password", nmcli.hotspot.Password)
-	return withoutPassword(err, nmcli.hotspot.Password)
+		"ssid", nmcli.hotspotName, "password", password)
+	return withoutPassword(err, password)
 }
 
 // StopHotspot implements NetworkManager.
@@ -278,6 +280,26 @@ func (nmcli *NMCLI) Link() Link {
 	}
 	wireless, _ := os.ReadFile("/proc/net/wireless")
 	return Link{Address: firstIPv4(addresses), SignalDBm: parseSignal(string(wireless))}
+}
+
+// PhonesOnHotspot implements NetworkManager. Every phone that joins asks this device for an address and for
+// names, and the kernel notes whom it answered. It forgets them when the hotspot stops, and not before.
+func (nmcli *NMCLI) PhonesOnHotspot() int {
+	neighbours, _ := os.ReadFile("/proc/net/arp")
+	return countNeighbours(string(neighbours))
+}
+
+// countNeighbours counts the devices on the interface in /proc/net/arp ("address type flags hardware-address
+// mask device"). One that never answered has the flags 0x0.
+func countNeighbours(neighbours string) int {
+	count := 0
+	for line := range strings.Lines(neighbours) {
+		fields := strings.Fields(line)
+		if len(fields) == 6 && fields[5] == wifiInterface && fields[2] != "0x0" {
+			count++
+		}
+	}
+	return count
 }
 
 func firstIPv4(addresses []net.Addr) netip.Addr {

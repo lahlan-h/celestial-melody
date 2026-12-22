@@ -70,8 +70,7 @@ type Config struct {
 	UpdaterURL string
 	// Port is the port the pages are served on, for the addresses the display tells people.
 	Port int
-	// Getenv reads the environment, which holds the Spotify app's credentials and the hotspot's name and
-	// password: os.Getenv.
+	// Getenv reads the environment, which holds the Spotify app's credentials and the hotspot's name: os.Getenv.
 	Getenv func(name string) string
 	// Transport carries the requests to the weather service and to Spotify: http.DefaultTransport.
 	Transport http.RoundTripper
@@ -95,6 +94,7 @@ type App struct {
 	guard    *pin.Guard
 	setup    *wifi.Setup
 	updater  updaterLink
+	internet *internet
 	// preview is what stands in for the device in --dev, nil on the device
 	preview *simulation
 	// isClockSet reports whether the wall clock has been set from the network
@@ -108,6 +108,9 @@ type App struct {
 
 	// updaterSeen is the updater's last answer, nil until it has given one
 	updaterSeen atomic.Pointer[updater.Status]
+
+	// hasRefusedSave is true once the card has turned down a change. The updater looks at the card only now and then.
+	hasRefusedSave atomic.Bool
 
 	// planning keeps two changes of the settings from being handed to the display in the wrong order. It
 	// guards onTrial, litByHand, layoutByHand and heldSince.
@@ -125,10 +128,11 @@ type App struct {
 	heldSince time.Time
 
 	// Used by the housekeeping goroutine alone
-	shownQRURL string
-	marks      marks
-	agenda     special.Agenda
-	offered    offer
+	shownQRText string
+	wasUnderWay bool
+	marks       marks
+	agenda      special.Agenda
+	offered     offer
 }
 
 // New loads what is stored and prepares everything, without drawing or serving anything yet.
@@ -168,21 +172,22 @@ func New(config Config) (*App, error) {
 		app.source = device.NewSystem("/proc", "/sys", config.DataDirectory)
 		app.hub = preview.NewHub(devicePreviewFramesPerSecond)
 		app.updater = newUpdaterClient(config.UpdaterURL)
-		hotspot := wifi.Credentials{SSID: config.Getenv("HOTSPOT_SSID"), Password: config.Getenv("HOTSPOT_PASSWORD")}
-		app.setup = wifi.New(wifi.NewNMCLI(hotspot, config.Log), config.Port, config.DataDirectory, config.Log)
+		manager := wifi.NewNMCLI(config.Getenv("HOTSPOT_SSID"), config.Log)
+		app.setup = wifi.New(manager, config.Port, config.DataDirectory, config.Log)
 		app.isClockSet = isClockSynced
 		app.library = library.Open(config.DataDirectory, nil)
 	}
 
+	app.internet = &internet{next: transport}
 	app.places = weather.NewClient(weather.ClientConfig{
-		ForecastURL: weather.DefaultForecastURL, PlacesURL: weather.DefaultPlacesURL, Transport: transport,
+		ForecastURL: weather.DefaultForecastURL, PlacesURL: weather.DefaultPlacesURL, Transport: app.internet,
 	})
 	app.weather = weather.NewService(weather.Config{
 		Directory: config.DataDirectory, Client: app.places, Now: time.Now, Log: config.Log,
 	})
 	app.spotify = spotify.New(spotify.Config{
 		Credentials:   spotify.CredentialsFromEnvironment(config.Getenv),
-		DataDirectory: config.DataDirectory, Transport: transport, Log: config.Log,
+		DataDirectory: config.DataDirectory, Transport: app.internet, Log: config.Log,
 	})
 	app.guard = pin.Load(config.DataDirectory, config.Log)
 	app.settings = settings.Load(config.DataDirectory)

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/device"
@@ -56,8 +57,11 @@ func (a *App) version() string {
 }
 
 type networkStatus struct {
-	Online  bool   `json:"online"`
-	Address string `json:"address"`
+	// Online is true while the device is on the home Wi-Fi. Internet is false when it is not, and once the last requests
+	// to the internet got no answer. A display that asks for nothing there does not notice.
+	Online   bool   `json:"online"`
+	Internet bool   `json:"internet"`
+	Address  string `json:"address"`
 	// WiFi is nil while the device is not on a Wi-Fi network.
 	WiFi *wifiStatus `json:"wifi"`
 }
@@ -75,7 +79,7 @@ type timeStatus struct {
 
 type storageStatus struct {
 	Directory string `json:"directory"`
-	// ReadOnly means changes cannot be kept.
+	// ReadOnly means changes cannot be kept: they are refused, or gone when the device is next unplugged.
 	ReadOnly bool `json:"read_only"`
 	// TotalBytes and FreeBytes are 0 when they are not known.
 	TotalBytes  uint64 `json:"total_bytes"`
@@ -172,7 +176,9 @@ func (a *App) serveStatus(response http.ResponseWriter, request *http.Request) {
 
 func (a *App) networkStatus() networkStatus {
 	network := a.setup.Status()
-	report := networkStatus{Online: network.Online, Address: network.Address}
+	report := networkStatus{
+		Online: network.Online, Internet: network.Online && a.internet.isReachable(), Address: network.Address,
+	}
 	if network.Online {
 		report.WiFi = &wifiStatus{SSID: network.Name, SignalDBm: network.SignalDBm}
 	}
@@ -203,10 +209,39 @@ func (a *App) storageStatus(disk device.Reading[device.Disk]) storageStatus {
 	photos := a.library.Usage()
 	// An unknown size has the zero value, which is what stands for unknown here
 	return storageStatus{
-		Directory: a.config.DataDirectory, ReadOnly: a.settings.ReadOnly(),
+		Directory: a.config.DataDirectory, ReadOnly: !a.keepsChanges(),
 		TotalBytes: disk.Value.TotalBytes, FreeBytes: disk.Value.FreeBytes,
 		PhotosBytes: photos.Bytes, PhotoCount: photos.PhotoCount,
 	}
+}
+
+// keepsChanges is false when what is changed is refused, or accepted and gone at the next start.
+func (a *App) keepsChanges() bool {
+	// Started without the card's data filesystem, the app has a directory in memory, which all of /run is
+	if a.settings.ReadOnly() || strings.HasPrefix(a.config.DataDirectory, "/run/") {
+		return false
+	}
+	// The filesystem can stop taking writes later on
+	if a.hasRefusedSave.Load() {
+		return false
+	}
+	report := a.updaterSeen.Load()
+	return report == nil || report.DataUsable
+}
+
+// noteUnsaved remembers why a change was not saved. A card that is full takes changes again once there is room, and one
+// that has failed only after the check at the next start.
+func (a *App) noteUnsaved(cause error) {
+	if !errors.Is(cause, syscall.ENOSPC) && !errors.Is(cause, syscall.EDQUOT) {
+		a.hasRefusedSave.Store(true)
+	}
+}
+
+// refuseUnsaved answers a request whose change could not be saved.
+func (a *App) refuseUnsaved(response http.ResponseWriter, cause error) {
+	a.config.Log.Print(cause)
+	a.noteUnsaved(cause)
+	writeError(response, http.StatusInsufficientStorage, cannotSave)
 }
 
 func (a *App) displayStatus() displayStatus {
@@ -315,12 +350,16 @@ func (a *App) patchSettings(response http.ResponseWriter, change []byte, isLayou
 		writeError(response, http.StatusBadRequest, refused.Error())
 		return false
 	}
+	if errors.Is(err, settings.ErrScheduleChanged) {
+		writeError(response, http.StatusConflict,
+			"The schedule was just changed on another phone. Here it is as it is now.")
+		return false
+	}
 	// Also after a failure to save, because the display is switched on all the same
 	a.noteByHand(change, isLayoutShown && err == nil)
 	a.applySettings()
 	if err != nil {
-		a.config.Log.Print(err)
-		writeError(response, http.StatusInsufficientStorage, cannotSave)
+		a.refuseUnsaved(response, err)
 	}
 	return err == nil
 }
