@@ -11,6 +11,7 @@ source code (listed at the end) and checked in a Debian trixie container with th
 | --- | --- |
 | `provision.sh` | Run once on the Pi: sets the system up and installs the factory copy of the release. |
 | `install-release.sh` | Run on the laptop: copies everything to the Pi over one SSH connection and runs `provision.sh`. |
+| `refuse-v0.2.3-card.sh` | Run by both of them first: stops the setup on a card that is set up for v0.2.3. |
 | `units/` | The systemd units. Their names are a contract with the selector and the updater. |
 | `helpers/` | Five small shell scripts the units run. Installed once beside the selector and never updated. |
 | `acceptance/` | The hardware acceptance procedure (`acceptance/README.md`) and its scripts. |
@@ -58,10 +59,11 @@ to `~/celestial-install` on the Pi, and runs `sudo celestial-install/device/prov
 asks for the password in the same terminal. The data filesystem is 4 GiB unless `--data-size=<GiB>` is
 given. At the end it offers to restart the Pi; the setup is not complete until it has restarted.
 
-`provision.sh` refuses to run on anything but a Raspberry Pi with Debian trixie arm64 (unless `--force`),
-checks the release against its MANIFEST and runs each program's `--version` before it changes anything, and
-says what it does at every step. It can be run again at any time: a step that is already done says so and
-changes nothing, and an existing data filesystem is never touched.
+Both scripts refuse a card that is [set up for v0.2.3](#going-back-to-v023), before anything is copied to it
+or changed on it. `provision.sh` also refuses to run on anything but a Raspberry Pi with Debian trixie arm64
+(unless `--force`), checks the release against its MANIFEST and runs each program's `--version` before it
+changes anything, and says what it does at every step. It can be run again at any time: a step that is
+already done says so and changes nothing, and an existing data filesystem is never touched.
 
 ### 4. After the restart
 
@@ -239,7 +241,7 @@ A display provisioned with the Imager's Wi-Fi skips the first step, and has no P
 | The saved network is missing at power on | Waits five minutes, then starts the hotspot. About every five minutes it tries the saved network again, unless a phone is in the middle of setup. |
 | The Wi-Fi drops while it is running | Nothing: the display carries on, and NetworkManager joins again by itself. |
 | The PIN is forgotten | Power it on out of reach of its Wi-Fi, wait five minutes, and set it up again with a new PIN. |
-| "Reset device" in Settings | Forgets the Wi-Fi, Spotify and the PIN, and starts setup again. Photos and settings stay. |
+| "Reset device" in Settings | Forgets the Wi-Fi, Spotify and the PIN, and starts setup again. Photos and settings stay, the two dates of the special days among them: take those out first for a display that goes to somebody else. |
 
 The hotspot's name and password are `HOTSPOT_SSID` and `HOTSPOT_PASSWORD` in `device.env`; without them they are
 `celestial-melody-setup` and `password`.
@@ -305,7 +307,10 @@ So the way back is the SD card, and there are two routes.
 ### Route 1: keep the v0.2.3 card (two minutes)
 
 Set this build up on a **second SD card**, and leave the card that runs v0.2.3 exactly as it is: do not
-run `install-release.sh` or `provision.sh` against the Pi while that card is in it. Label the two cards.
+run `install-release.sh` or `provision.sh` against the Pi while that card is in it. Label the two cards. If
+the wrong card is in, both scripts stop with "This card is set up for v0.2.3" and leave it as it was. They
+know it by the boot dot's unit (the boot light's, before v0.1.2) and by the Docker volume with the PIN and
+the Spotify login.
 
 To go back: unplug the display, swap the cards, plug it in. v0.2.3 starts as it was, with its Wi-Fi, PIN
 and Spotify login, because all of them are on that card. On the laptop, forget the other card's SSH
@@ -346,6 +351,20 @@ the hotspot's name and password), so keep that file.
 
 To be certain of getting v0.2.3 itself whatever `latest` names by then, change the image line of
 `compose.yaml` on the Pi to `ghcr.io/lahlan-h/celestial-melody:v0.2.3` before step 2's `setup.sh`.
+
+### Setting up over a v0.2.3 card
+
+Only when there is no second card, and going back by Route 2 is good enough. `--over-v0.2.3` makes both
+scripts go ahead; `--force` does not. The flag only lifts the refusal: it does not remove or stop v0.2.3,
+whose container would go on using the panel and port 80 beside this build. So stop it for good first:
+
+```
+ssh -t pi@celestial.local sudo systemctl disable --now docker.service docker.socket containerd.service celestial-melody-boot-dot.service
+device/install-release.sh provision build/release build/selector --over-v0.2.3
+```
+
+v0.2.3's files stay on the card, so every later `install-release.sh` or `provision.sh` on it needs the flag
+too. This way has never been tried on a Pi; a freshly flashed card is the one this folder is written for.
 
 ### What keeps the way back open
 
@@ -388,6 +407,8 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
 
 - Every script parses (`bash -n`, `sh -n`) and passes shellcheck 0.10.0; every unit passes
   `systemd-analyze verify`.
+- `provision.sh` and `install-release.sh` refusing a card with each trace of v0.2.3, and going past the
+  refusal with `--over-v0.2.3`. The traces are empty stand-ins, and `ssh` and `sudo` are too.
 - In a container whose first process is systemd, with stand-ins for the selector, the panel, the app and
   the updater: `provision.sh` on a copy of the stock `config.txt`, `cmdline.txt` and `fstab`, run twice,
   with the second run changing nothing; the boot; a restart of the app leaving the panel alone; a new

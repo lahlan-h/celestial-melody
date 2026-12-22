@@ -2,12 +2,13 @@
 # Turns a freshly flashed Raspberry Pi OS Lite (64-bit, Debian 13 "trixie") into the celestial-melody
 # device. Run it on the Pi, from a copy of this device/ folder (install-release.sh does both):
 #
-#   sudo ./provision.sh [--force] [--data-size=<GiB>] <release directory> <selector binary>
-#   sudo ./provision.sh --factory-only <release directory>
+#   sudo ./provision.sh [--force] [--over-v0.2.3] [--data-size=<GiB>] <release directory> <selector binary>
+#   sudo ./provision.sh --factory-only [--over-v0.2.3] <release directory>
 #
 # The first form sets up everything and is safe to run again: each step leaves alone what is already as
 # wanted, and nothing in /data is ever touched once it exists. The Pi must be restarted afterwards.
 # The second form only replaces the factory copy of the release and restarts the display from it.
+# Both refuse a card that is set up for v0.2.3, unless --over-v0.2.3 is given; --force does not cover that.
 #
 # device/README.md says why each step is there and where its facts come from.
 set -euo pipefail
@@ -37,6 +38,7 @@ MASKED_UNITS=(
 )
 
 force=no
+over_first_build=no
 factory_only=no
 data_size_gib=4
 boot_made_writable=no
@@ -57,7 +59,7 @@ fail() {
 }
 
 usage() {
-  sed -n '2,11s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
+  sed -n '2,12s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
   exit 2
 }
 
@@ -635,6 +637,7 @@ main() {
   for argument in "$@"; do
     case "$argument" in
       --force) force=yes ;;
+      --over-v0.2.3) over_first_build=yes ;;
       --factory-only) factory_only=yes ;;
       --data-size=*) data_size_gib="${argument#--data-size=}" ;;
       -*) usage ;;
@@ -643,6 +646,9 @@ main() {
   done
 
   [[ "$(id -u)" == 0 ]] || fail "run this with sudo"
+  if [[ "$over_first_build" == no ]]; then
+    "$DEVICE_DIRECTORY/refuse-v0.2.3-card.sh" || exit 1
+  fi
 
   if [[ "$factory_only" == yes ]]; then
     [[ ${#arguments[@]} == 1 ]] || usage

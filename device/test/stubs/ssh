@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Stand-in for ssh in install-release.sh's checks: runs the command here, in the home directory, as the Pi
+# would. Opening and closing the shared connection do nothing.
+set -euo pipefail
+
+while [[ "${1:-}" == -* ]]; do
+  case "$1" in
+    -N | -O) exit 0 ;;
+    -o) shift 2 ;;
+    *) shift ;;
+  esac
+done
+shift # the destination
+cd
+exec bash -c "$*"
