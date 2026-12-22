@@ -1,19 +1,19 @@
 #!/usr/bin/python3
 """Stand-in for the app in device/test/run.sh.
 
-Binds port 80 as an unprivileged user, tells systemd it is ready, feeds the watchdog, and answers every
-HTTP request with a fixed /api/status body, so the acceptance scripts have something to read.
+Binds port 80 as an unprivileged user, tells systemd it is ready, feeds the watchdog, and answers every GET with one
+JSON body that has what /api/status, /healthz and /api/settings would, so the acceptance scripts have something to
+read. It keeps what they change, and like the real one it stays dark over a restart (the panel stand-in follows).
 """
+import json
 import os
 import socket
 import sys
+import time
 
 CONTROL = "/etc/celestial-test"
-STATUS = (
-    b'{"version": "0.0.0-stub", "panel": {"connected": true, "stats": {"ticks": 30, "frames_shown": 29,'
-    b' "late_ticks": 2, "worst_overrun_us": 1250, "overrun_sum_us": 1900, "longest_repeat_run": 1,'
-    b' "major_faults": 7, "temperature_mc": 48312, "state": 0}}}'
-)
+# There while the display is switched off; the panel stand-in looks for it
+OFF_FILE = "/run/celestial/volatile/is-off"
 
 if sys.argv[1:] == ["--version"]:
     print("0.0.0-stub")
@@ -21,6 +21,57 @@ if sys.argv[1:] == ["--version"]:
 
 if os.path.exists(CONTROL + "/app-crashes"):
     sys.exit(1)
+
+settings = {"brightness": 60, "test_pattern": ""}
+if os.path.exists(CONTROL + "/app-lights-up") and os.path.exists(OFF_FILE):
+    os.remove(OFF_FILE)
+
+
+def is_controlled(name):
+    return os.path.exists(CONTROL + "/" + name)
+
+
+def answer():
+    return {
+        "version": "0.0.0-stub", "ready": True, "network": {"online": True}, **settings,
+        "power": "off" if os.path.exists(OFF_FILE) else "on",
+        "thermal": {"brightness_cap_percent": 100},
+        "panel": {
+            "connected": True, "answered_ratio": 0.9 if is_controlled("app-stutters") else 0.9666, "lit": True,
+            "stats": {
+                "ticks": 30, "frames_shown": 29, "late_ticks": 2, "worst_overrun_us": 1250, "overrun_sum_us": 1900,
+                "longest_repeat_run": 3 if is_controlled("app-stutters") else 1, "major_faults": 7,
+                "temperature_mc": 48312, "state": 0,
+            },
+        },
+    }
+
+
+def change(wanted):
+    settings["brightness"] = wanted.get("brightness", settings["brightness"])
+    settings["test_pattern"] = wanted.get("scene", settings["test_pattern"])
+    if wanted.get("power") == "off":
+        open(OFF_FILE, "w").close()
+    elif "power" in wanted and os.path.exists(OFF_FILE):
+        os.remove(OFF_FILE)
+    # The checks read here what was asked for
+    print("changed:", json.dumps(wanted), flush=True)
+
+
+def serve(connection):
+    request = connection.makefile("rb")
+    method = request.readline().split(b" ")[0]
+    length = 0
+    for line in iter(request.readline, b"\r\n"):
+        if not line:
+            return
+        name, _, value = line.partition(b":")
+        if name.lower() == b"content-length":
+            length = int(value)
+    if method != b"GET":
+        change(json.loads(request.read(length)))
+    connection.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n" + json.dumps(answer()).encode())
+
 
 server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -30,6 +81,9 @@ server.settimeout(2)
 
 notify = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 notify.connect(os.environ["NOTIFY_SOCKET"])
+if is_controlled("panel-is-dead"):
+    # As the real one does when no panel answers (absentPanelPatience in internal/app/app.go)
+    time.sleep(30)
 notify.send(b"READY=1")
 
 while True:
@@ -40,5 +94,4 @@ while True:
     except socket.timeout:
         continue
     with connection:
-        connection.recv(4096)
-        connection.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n" + STATUS)
+        serve(connection)

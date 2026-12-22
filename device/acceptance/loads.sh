@@ -6,8 +6,9 @@
 #   sudo ./loads.sh sd <seconds>              reads the SD card directly, past the page cache, in ONE process
 #
 # While a load runs, the app's /api/status is read once a second (without starting processes, see lib.sh)
-# and the panel's one-second reports are added up, so every load ends with one line of numbers to set
-# beside what you saw. The quiet run is sampled the same way, which keeps the comparison fair.
+# and the panel's one-second reports are added up, so every load ends with two lines of numbers to set
+# beside what you saw: "panel:" is how the picture did, "cost:" what it took. The quiet run is sampled the
+# same way, which keeps the comparison fair.
 set -uo pipefail
 
 # shellcheck source=device/acceptance/lib.sh
@@ -26,11 +27,31 @@ stamp() {
   printf '%(%H:%M:%S)T (uptime %s s)\n' -1 "$UPTIME"
 }
 
-# Adds up the panel's reports for the given number of seconds and prints one line.
+# The share of one core that this much processor time (hundredths of a second) was over a number of seconds, with one
+# decimal, into SHARE. A program that was started again meanwhile has no such number: its first process is gone.
+share_of_core() {
+  local tenths=$(($1 * 10 / $2))
+  if (($1 < 0)); then
+    SHARE=restarted
+    return
+  fi
+  SHARE="$((tenths / 10)).$((tenths % 10))%"
+}
+
+# Adds up the panel's reports for the given number of seconds and prints two lines.
 watch_panel() {
-  local seconds="$1" end samples=0 unanswered=0
-  local ticks=0 shown=0 late=0 worst=0 longest_repeat=0 faults_first="" faults_last="" temperature
+  local seconds="$1" start end samples=0 unanswered=0 below=0
+  local ticks=0 shown=0 late=0 worst=0 longest_repeat=0 faults_first="" faults_last="" first_temperature temperature hottest=0
+  local least_memory="" lowest_cap=100
+  local refresh_before panel_before app_before app_cpu refresh_cpu panel_cpu updater_before
+
+  read_processor_time "$PANEL_PROCESS"; panel_before="$MAIN_TIME" refresh_before="$OTHER_TIME"
+  read_processor_time "$APP_PROCESS"; app_before=$((MAIN_TIME + OTHER_TIME))
+  read_processor_time "$UPDATER_PROCESS"; updater_before=$((MAIN_TIME + OTHER_TIME))
+  read_line "$SOC_TEMPERATURE_FILE"; first_temperature="$LINE"
+
   read_uptime
+  start="$UPTIME"
   end=$((UPTIME + seconds))
   while ((UPTIME < end)); do
     if fetch_status; then
@@ -43,19 +64,37 @@ watch_panel() {
       read_number major_faults
       faults_last="$NUMBER"
       faults_first="${faults_first:-$faults_last}"
+      is_below_trial_mark && below=$((below + 1))
+      read_number brightness_cap_percent; ((${NUMBER:-100} < lowest_cap)) && lowest_cap="$NUMBER"
     else
       unanswered=$((unanswered + 1))
     fi
+    read_line "$SOC_TEMPERATURE_FILE"; ((${LINE:-0} > hottest)) && hottest="$LINE"
+    read_field /proc/meminfo MemAvailable
+    [[ -z "$least_memory" ]] || ((${NUMBER:-0} < least_memory)) && least_memory="$NUMBER"
     pause 1
     read_uptime
   done
+  seconds=$((UPTIME - start))
   read_line "$SOC_TEMPERATURE_FILE"
   temperature="$LINE"
   read_line "$UNDER_VOLTAGE_FILE"
   echo "panel: samples=$samples unanswered=$unanswered ticks=$ticks frames_shown=$shown late_ticks=$late" \
     "worst_overrun_us=$worst longest_repeat_run=$longest_repeat" \
     "major_faults=+$((${faults_last:-0} - ${faults_first:-0}))" \
-    "soc_temperature_mc=$temperature under_voltage=$LINE"
+    "soc_temperature_mc=$temperature under_voltage=$LINE seconds_under_95_percent=$below"
+
+  read_processor_time "$PANEL_PROCESS"
+  share_of_core $((OTHER_TIME - refresh_before)) "$seconds"; refresh_cpu="$SHARE"
+  share_of_core $((MAIN_TIME - panel_before)) "$seconds"; panel_cpu="$SHARE"
+  read_processor_time "$APP_PROCESS"
+  share_of_core $((MAIN_TIME + OTHER_TIME - app_before)) "$seconds"; app_cpu="$SHARE"
+  read_processor_time "$UPDATER_PROCESS"
+  share_of_core $((MAIN_TIME + OTHER_TIME - updater_before)) "$seconds"
+  read_field "/proc/$APP_PROCESS/status" VmHWM
+  echo "cost: refresh_thread=$refresh_cpu panel_other=$panel_cpu app=$app_cpu updater=$SHARE (of one core)" \
+    "app_peak_memory_kb=$NUMBER least_memory_available_kb=$least_memory" \
+    "temperature_from_mc=$first_temperature temperature_highest_mc=$hottest brightness_cap_lowest=$lowest_cap"
 }
 
 load_quiet() {
@@ -127,4 +166,5 @@ if [[ "$kind" == sd ]]; then
 fi
 
 open_pause_pipe
+find_programs
 run_load "$kind" "$seconds" "$url"

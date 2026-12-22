@@ -77,9 +77,13 @@ all_running() {
 }
 
 # As the selector does it, except that this waits for the select unit
-restart_generation() {
+restart_generation_without_waiting() {
   systemctl reset-failed 'celestial-*'
   systemctl restart celestial-select.service
+}
+
+restart_generation() {
+  restart_generation_without_waiting
   wait_until 30 "the panel, the app and the updater run after the generation restarted" all_running
 }
 
@@ -434,6 +438,20 @@ phase_units() {
   expect "a panel that hangs at every start stays clear of its start limit" \
     '(($(microseconds WatchdogUSec) * $(systemctl show -p StartLimitBurst --value celestial-panel.service) > $(microseconds StartLimitIntervalUSec) * 12 / 10))'
 
+  echo "-- a panel that is dead from the start costs neither the dashboard nor the release (takes 100 s)"
+  fallbacks="$(calls fallback)"
+  touch "$CONTROL/panel-is-dead"
+  restart_generation_without_waiting
+  wait_until 50 "the app runs without the panel" '[[ "$(systemctl is-active celestial-app.service)" == active ]]'
+  app="$(main_process app)"
+  # Past the unit's TimeoutStartSec=, at which systemd stops an app that is still starting
+  sleep 60
+  expect "it is still the same app, and the selector was not asked to fall back" \
+    '[[ "$(main_process app)" == "$app" && "$(systemctl is-active celestial-app.service)" == active && "$(calls fallback)" == "$fallbacks" ]]'
+  expect "the panel is still being tried" '(($(systemctl show --property=NRestarts --value celestial-panel.service) >= 3))'
+  rm "$CONTROL/panel-is-dead"
+  restart_generation
+
   echo "-- the deadline fires once per generation (timer shortened to 4 s for this check)"
   mkdir -p /run/systemd/system/celestial-deadline.timer.d
   printf '[Timer]\nOnActiveSec=\nOnActiveSec=4\n' > /run/systemd/system/celestial-deadline.timer.d/test.conf
@@ -465,25 +483,93 @@ phase_units() {
   finish units
 }
 
+# The last changes the scripts asked the stand-in app for
+changes() {
+  journalctl --unit=celestial-app.service --no-pager --output=cat | sed -n 's/^changed: //p' | tail -n "$1" | tr '\n' ';'
+}
+
 phase_acceptance() {
-  local fallbacks output
+  local fallbacks output samples disk soaks
 
   echo "-- the acceptance scripts against the stand-in app"
   output="$(bash /device/acceptance/loads.sh quiet 3 2>&1)"
-  expect "loads.sh quiet adds up the panel's reports" 'grep -E -q "^panel: samples=[2-4] unanswered=0 ticks=[0-9]+ frames_shown=[0-9]+ late_ticks=[4-8] worst_overrun_us=1250 longest_repeat_run=1 major_faults=\+0 " <<< "$output"'
+  expect "loads.sh quiet adds up the panel's reports" 'grep -E -q "^panel: samples=[2-4] unanswered=0 ticks=[0-9]+ frames_shown=[0-9]+ late_ticks=[4-8] worst_overrun_us=1250 longest_repeat_run=1 major_faults=\+0 .* seconds_under_95_percent=0$" <<< "$output"'
+  expect "and says what the panel's second thread and the app took of a core, and the memory" \
+    'grep -E -q "^cost: refresh_thread=([5-9]|[1-9][0-9])\.[0-9]% panel_other=[0-9.]+% app=[0-9.]+% updater=[0-9.]+% .* app_peak_memory_kb=[0-9]{4,} least_memory_available_kb=[0-9]{5,} " <<< "$output"'
+  touch "$CONTROL/app-stutters"
+  output="$(bash /device/acceptance/loads.sh quiet 3 2>&1)"
+  expect "it counts the seconds in which a new release would look bad" 'grep -E -q "^panel: .* seconds_under_95_percent=[2-4]$" <<< "$output"'
+  rm "$CONTROL/app-stutters"
+  output="$( (sleep 2; systemctl restart celestial-app.service) & bash /device/acceptance/loads.sh quiet 6 2>&1; wait)"
+  expect "a program that is started again meanwhile is said to be, instead of a nonsense number" \
+    'grep -E -q "^cost: refresh_thread=[0-9.]+% panel_other=[0-9.]+% app=restarted " <<< "$output"'
   output="$(bash /device/acceptance/loads.sh spawn 3 2>&1)"
   expect "loads.sh spawn starts processes and reports how many" 'grep -E -q "^spawn: started [0-9]{3,} processes" <<< "$output" && grep -q "^panel: samples=" <<< "$output"'
   expect "loads.sh without a URL for wifi is a usage error" '! bash /device/acceptance/loads.sh wifi 3 > /dev/null 2>&1'
 
-  output="$(bash /device/acceptance/soak.sh 1 2> /dev/null)"
-  expect "soak.sh 1 prints a header and two samples of 15 fields" \
-    '[[ "$(wc -l <<< "$output")" == 3 && "$(awk -F , "{ print NF }" <<< "$output" | sort -u)" == 15 ]]'
-  expect "the samples hold the panel's numbers" 'grep -E -q "^1,[0-9]+,[0-9T:-]+,ok,30,29,2,1250,1900,1,7,48312," <<< "$output"'
+  # The container's own disk stands in for the SD card
+  disk="$(awk '$3 ~ /^(vd[a-z]|sd[a-z]|nvme[0-9]+n[0-9]+)$/ { print $3; exit }' /proc/diskstats)"
+  output="$(DISK="$disk" bash /device/acceptance/soak.sh 1 --show=white:100 2> /dev/null)"
+  samples="$(sed '/^$/,$d' <<< "$output")"
+  expect "soak.sh 1 prints a header and two samples of 17 fields" \
+    '[[ "$(wc -l <<< "$samples")" == 3 && "$(awk -F , "{ print NF }" <<< "$samples" | sort -u)" == 17 ]]'
+  expect "the samples hold the panel's numbers" 'grep -E -q "^1,[0-9]+,[0-9T:-]+,ok,30,29,2,1250,1900,1,7,48312,100," <<< "$samples"'
+  expect "at the end it says what was written to the disk, and its verdicts" \
+    'grep -E -q "^written to $disk: [0-9]+ KiB, which is [0-9]+ KiB an hour" <<< "$output" && grep -q "^good  the app answered every sample: 0 " <<< "$output" && grep -q "^good  nothing was restarted" <<< "$output" && grep -q "^=== 0 BAD" <<< "$output"'
+  expect "it showed the picture it was asked for, and then what was there before" \
+    '[[ "$(changes 2)" == "{\"scene\": \"white\", \"brightness\": 100};{\"scene\": \"\", \"brightness\": 60};" ]]'
+  output="$(timeout --signal=INT 5 bash /device/acceptance/soak.sh 60 2> /dev/null)"
+  expect "ended early with Ctrl-C it still says all that" 'grep -q "^=== at the end, after 0 min" <<< "$output" && grep -q "^=== [0-9] BAD" <<< "$output"'
   systemctl stop celestial-app.service
-  output="$(bash /device/acceptance/soak.sh 1 127.0.0.1:80 2> /dev/null | head -n 2)"
+  output="$(timeout --signal=INT 5 bash /device/acceptance/soak.sh 1 2> /dev/null)"
   systemctl start celestial-app.service
-  expect "with the app stopped a sample says so and keeps its 15 fields" \
-    'grep -q ",no answer," <<< "$output" && [[ "$(tail -n 1 <<< "$output" | awk -F , "{ print NF }")" == 15 ]]'
+  expect "with the app stopped a sample says so, keeps its 17 fields, and the verdict is BAD" \
+    'grep -q ",no answer," <<< "$output" && [[ "$(sed -n 2p <<< "$output" | awk -F , "{ print NF }")" == 17 ]] && grep -q "^BAD   the app answered every sample" <<< "$output"'
+  expect "soak.sh refuses an option it does not know" '! bash /device/acceptance/soak.sh 1 --shw=white > /dev/null 2>&1'
+
+  # Ctrl-C four times, as from a terminal: to everything that runs there. (What a script starts in the background
+  # ignores it unless told otherwise.)
+  setsid env --default-signal=INT bash /device/acceptance/soaks.sh > /tmp/soaks.log 2>&1 &
+  soaks=$!
+  for _ in 1 2 3 4; do
+    sleep 4
+    kill -INT -- "-$soaks"
+    sleep 4
+  done
+  wait_until 20 "soaks.sh ends once its four runs have" '! kill -0 "$soaks" 2> /dev/null'
+  output="$(cat /tmp/soaks.log)"
+  expect "each run was announced and ended with its own verdicts, though each was ended with Ctrl-C" \
+    '[[ "$(grep -c "^=== RUN [1-4] of 4: " <<< "$output")" == 4 && "$(grep -c "^=== at the end, after 0 min" <<< "$output")" == 4 && "$(grep -c "^=== [0-9]* BAD" <<< "$output")" == 4 ]] && grep -q "^=== ALL RUNS DONE" <<< "$output"'
+  expect "they showed the usual pictures, the brightest one and the usual again, and put back what was there" \
+    '[[ "$(changes 6)" == "{\"scene\": \"\", \"brightness\": 60};{\"scene\": \"\", \"brightness\": 60};{\"scene\": \"white\", \"brightness\": 100};{\"scene\": \"\", \"brightness\": 60};{\"scene\": \"\", \"brightness\": 60};{\"scene\": \"\", \"brightness\": 60};" ]]'
+
+  output="$(yes y | SECONDS_EACH=2 bash /device/acceptance/look.sh 2>&1)"
+  expect "look.sh shows its five pictures, judges each, and puts back what was there" \
+    '[[ "$(changes 6)" == "{\"scene\": \"bars\", \"brightness\": 60};"*"{\"scene\": \"\", \"brightness\": 60};" && "$(grep -c "^good  .* looks right: y" <<< "$output")" == 5 && "$(grep -c "^good  .* ran smoothly" <<< "$output")" == 5 ]]'
+  output="$(printf 'y\nn rows flicker\ny\ny\ny\n' | SECONDS_EACH=2 bash /device/acceptance/look.sh 2>&1)"
+  expect "a picture that is not right is a BAD with the words typed" 'grep -q "^BAD   grey:60 looks right: n rows flicker" <<< "$output"'
+
+  fallbacks="$(calls fallback)"
+  output="$(bash /device/acceptance/faults.sh panel 2>&1)"
+  expect "faults.sh panel sees the hung panel replaced and the app left alone" \
+    'grep -E -q "^good  the picture is back within about 20 s of the panel hanging: 1[0-9] s" <<< "$output" && grep -q "^=== 0 BAD" <<< "$output" && grep -q "Watchdog timeout" <<< "$output"'
+  output="$(bash /device/acceptance/faults.sh app 2>&1)"
+  expect "faults.sh app sees the app come back beside the same panel" 'grep -q "^good  the app is back" <<< "$output" && grep -q "^=== 0 BAD" <<< "$output"'
+  output="$(bash /device/acceptance/faults.sh dark 2>&1)"
+  expect "faults.sh dark finds it dark throughout and lit again afterwards" \
+    'grep -q "^good  switched off, the panel stops refreshing" <<< "$output" && grep -q "^=== 0 BAD" <<< "$output" && [[ ! -e /run/celestial/volatile/is-off ]]'
+  bash /device/acceptance/faults.sh dark > /tmp/faults.log 2>&1
+  expect "it ends without an error of its own" '[[ $? == 0 ]] && ! grep -Eq "unbound|line [0-9]+:" /tmp/faults.log && [[ "$(tail -n 1 /tmp/faults.log)" == "=== 0 BAD" ]]'
+  touch /run/celestial/volatile/is-off
+  bash /device/acceptance/faults.sh dark > /tmp/faults.log 2>&1
+  expect "a display that was off before is off again afterwards" '[[ -e /run/celestial/volatile/is-off ]]'
+  rm -f /run/celestial/volatile/is-off
+  touch "$CONTROL/app-lights-up"
+  output="$(bash /device/acceptance/faults.sh dark 2>&1)"
+  rm "$CONTROL/app-lights-up"
+  expect "and notices an app that lights the panel when it restarts in the dark" \
+    'grep -q "^BAD   an app that restarts in the dark does not light the panel" <<< "$output"'
+  expect "none of this made the selector fall back" '[[ "$(calls fallback)" == "$fallbacks" ]] && all_running'
 
   fallbacks="$(calls fallback)"
   output="$(bash /device/acceptance/cycle.sh 6 2>&1)"
@@ -498,10 +584,40 @@ phase_acceptance() {
     '[[ "$(grep -E -c "^trial [12] \| --refresh-hz=(150 --refreshes-per-frame=5|120 --refreshes-per-frame=4) \| rating [42] \| panel: samples=" <<< "$output")" == 2 && "$(grep -c "refresh-hz=150" <<< "$output")" == 1 ]]'
   expect "the panel was started with each setting, and afterwards with none" \
     '[[ "$(tail -n 3 /var/log/celestial-test-panel-starts | sort | tr "\n" ";")" == "started with: ;started with: --refresh-hz=120 --refreshes-per-frame=4;started with: --refresh-hz=150 --refreshes-per-frame=5;" && ! -e /run/systemd/system/celestial-panel.service.d ]]'
+  output="$(printf '4\n4\n4\n4\n' | bash /device/acceptance/blind.sh --pictures=grey,white:100 panel 1 1 "" "--busy-wait" 2>&1)"
+  expect "with pictures named it goes through them and puts back what was there" \
+    '[[ "$(grep -E -c "^trial [12] \| grey, " <<< "$output")" == 2 && "$(grep -E -c "^trial [34] \| white:100, " <<< "$output")" == 2 && "$(changes 3)" == "{\"scene\": \"grey\"};{\"scene\": \"white\", \"brightness\": 100};{\"scene\": \"\", \"brightness\": 60};" ]]'
   expect "all three still run" all_running
 
+  sed -i 's/^#CELESTIAL_PANEL_ARGS=$/CELESTIAL_PANEL_ARGS=--refresh-hz=120 --refreshes-per-frame=4/' /etc/celestial/device.env
+  systemctl restart celestial-panel.service
   output="$(timeout 120 bash /device/acceptance/survey.sh 2>&1)"
-  expect "survey.sh runs to its end where most of what it reads is missing" 'grep -q "^=== Heat again" <<< "$output" && grep -q "^=== celestial" <<< "$output"'
+  expect "survey.sh names the panel's flags that are in force" \
+    'grep -q "^note  chosen in stage 2, the panel.s flags: --refresh-hz=120 --refreshes-per-frame=4$" <<< "$output" && grep -q "^note  chosen on the way: threadirqs off, the clock written as the system does$" <<< "$output"'
+  sed -i 's/^CELESTIAL_PANEL_ARGS=.*/#CELESTIAL_PANEL_ARGS=/' /etc/celestial/device.env
+  systemctl restart celestial-panel.service
+  expect "survey.sh runs to its end where most of what it reads is missing" 'grep -q "^=== Heat again" <<< "$output" && grep -q "^=== celestial" <<< "$output" && grep -E -q "^=== [0-9]+ BAD" <<< "$output"'
+  expect "its verdicts are good where the container is as the Pi should be, and BAD where it is not" \
+    'grep -q "^good  celestial-app runs: active" <<< "$output" && grep -q "^good  /data is there and used" <<< "$output" && grep -q "^good  no log on the card" <<< "$output" && grep -q "^BAD   core 3 is kept free for the panel" <<< "$output" && grep -q "^BAD   GPIO 18" <<< "$output"'
+
+  output="$(timeout 120 bash /device/acceptance/survey.sh 2>&1)"
+  expect "and says so when there are none" 'grep -q "^note  chosen in stage 2, the panel.s flags: none, so the defaults$" <<< "$output"'
+
+  output="$(bash /device/acceptance/wifi.sh stop 2>&1)"
+  expect "wifi.sh stop without a start says so" 'grep -q "run wifi.sh start first" <<< "$output"'
+  nmcli connection add type wifi con-name "Our Net" ssid "Home & Hearth" > /dev/null
+  bash /device/acceptance/wifi.sh start > /dev/null 2>&1
+  expect "wifi.sh starts at once, and again after a restart" \
+    '[[ "$(systemctl is-active acceptance-wifi.service)" == active && "$(systemctl is-enabled acceptance-wifi.service)" == enabled ]]'
+  wait_until 10 "it writes to the card what NetworkManager said, in a file of root's alone" \
+    'grep -q "NetworkManager" /var/lib/celestial-acceptance-wifi/wifi.txt && [[ "$(stat -c "%a %U" /var/lib/celestial-acceptance-wifi)" == "700 root" ]]'
+
+  output="$(bash /device/acceptance/boots.sh show 2>&1)"
+  expect "boots.sh show without a start says so" 'grep -q "run boots.sh start first" <<< "$output"'
+  bash /device/acceptance/boots.sh start > /dev/null 2>&1
+  output="$(bash /device/acceptance/boots.sh start 2>&1)"
+  expect "boots.sh start twice changes nothing the second time" \
+    'grep -q "already on, with 0 starts" <<< "$output" && [[ "$(systemctl is-enabled acceptance-boots.service)" == enabled ]]'
 
   finish acceptance
 }
@@ -518,11 +634,20 @@ damage_image() {
 phase_damage_repairable() {
   echo "-- damaging the data filesystem in a way e2fsck can repair (the first superblock is gone)"
   runuser -u celestial -- sh -c 'echo kept > /data/app/kept'
+  # What an ordinary restart leaves, and what a crash does
+  mkdir -p /var/lib/systemd/pstore/1
+  echo "[   12.3] reboot: Restarting system" > /var/lib/systemd/pstore/console-ramoops-0
   expect "format-data refuses an image that is mounted" \
     '! /usr/local/lib/celestial/format-data /var/lib/celestial/data.img 2> /dev/null && [[ -e /data/app/kept ]]'
   damage_image /dev/zero 64
   expect "the filesystem can no longer be mounted as it is" '! mount -o loop,ro /var/lib/celestial/data.img /mnt 2> /dev/null'
   finish damage-repairable
+}
+
+# The recorder was switched on in the acceptance phase, so every start since has to have left its line
+check_recorder() {
+  wait_until 30 "the recorder has written this start down" '[[ "$(wc -l < /var/lib/celestial-acceptance/boots.txt)" == '"$1"' ]]'
+  tail -n 1 /var/lib/celestial-acceptance/boots.txt | sed 's/^/        /'
 }
 
 phase_after_repair() {
@@ -532,6 +657,10 @@ phase_after_repair() {
     '[[ "$(systemctl is-active celestial-data-check.service)" == active ]] && journalctl -u celestial-data-check.service --no-pager | grep -q "FILE SYSTEM WAS MODIFIED"'
   expect "/data is mounted with what was stored in it" 'mountpoint -q /data && [[ "$(cat /data/app/kept)" == kept ]]'
   expect "the app is on /data/app" '[[ "$(command_line app)" == *"--data=/data/app"* ]]'
+  check_recorder 1
+  expect "it has the kernel's last messages of an ordinary restart down as no crash, and why an install was refused" \
+    'tail -n 1 /var/lib/celestial-acceptance/boots.txt | grep -q " last_result=refused last_reason=the_clock_is_not_set_yet;_try_again_in_a_minute .* crash_logs=0$"'
+  echo "[   45.6] sysrq: Trigger a crash" > /var/lib/systemd/pstore/1/dmesg-ramoops-0
   finish after-repair
 }
 
@@ -552,6 +681,8 @@ phase_after_gutted() {
     '[[ "$(stat -c "%U:%G %a" /data/releases /data/state /data/app | tr "\n" " ")" == "root:root 755 root:root 755 celestial:celestial 750 " ]]'
   expect "so data is usable and the app is on /data/app" \
     'grep -q "\"data_usable\": true" /run/celestial/select.json && [[ "$(command_line app)" == *"--data=/data/app"* ]]'
+  check_recorder 2
+  expect "and a crash as one" 'tail -n 1 /var/lib/celestial-acceptance/boots.txt | grep -q " crash_logs=1$"'
   finish after-gutted
 }
 
@@ -562,6 +693,8 @@ phase_damage_beyond_repair() {
 }
 
 phase_unusable() {
+  local output
+
   echo "-- after a boot with a data filesystem that cannot be repaired"
   wait_until 30 "the boot does not wait for /data: the panel, the app and the updater run" all_running
   expect "the check failed and said why" \
@@ -572,6 +705,21 @@ phase_unusable() {
   expect "the selector ran after that and found data unusable" 'grep -q "\"data_usable\": false" /run/celestial/select.json'
   expect "the app got the directory in /run" '[[ "$(command_line app)" == *"--data=/run/celestial/volatile"* ]]'
   expect "nothing can be written under the mount point" '! touch /data/probe 2> /dev/null'
+
+  check_recorder 3
+  output="$(bash /device/acceptance/boots.sh stop 2>&1)"
+  expect "boots.sh names the start with the unusable card, and what was wrong with it" \
+    'grep -E -q "^BAD   start=3: .*the settings and releases on the card were not usable; .*a unit failed" <<< "$output"'
+  expect "it has the seconds to the first picture of all three" 'grep -E -q "^note  seconds from the kernel.s start to the first picture:( [0-9]+){3}$" <<< "$output"'
+  expect "boots.sh stop leaves nothing behind" \
+    '[[ ! -e /var/lib/celestial-acceptance && ! -e /etc/systemd/system/acceptance-boots.service && -z "$(find /etc/systemd -name "acceptance-boots*")" ]]'
+
+  output="$(bash /device/acceptance/wifi.sh stop 2>&1)"
+  expect "wifi.sh stop has what was written before this start of the Pi, and since" \
+    '(($(grep -c "^=== the recorder starts" <<< "$output") == 4)) && grep -q "autoconnect:state:device" <<< "$output" && grep -q "NetworkManager" <<< "$output"'
+  expect "without the name of any network" 'grep -q "(a network)" <<< "$output" && ! grep -Eq "Our Net|Home & Hearth|Home: Net" <<< "$output"'
+  expect "and leaves nothing behind" \
+    '[[ ! -e /var/lib/celestial-acceptance-wifi && -z "$(find /etc/systemd /run -name "*acceptance-wifi*" 2> /dev/null)" ]]'
 
   echo "-- erasing the storage, as the recovery page does, when even the image file is gone"
   rm /var/lib/celestial/data.img
