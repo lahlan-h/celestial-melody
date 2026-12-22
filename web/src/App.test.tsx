@@ -1,0 +1,127 @@
+import { beforeEach, expect, test, vi } from "vitest";
+
+import { fakeDisplay, fakePhoneTheme, render, settle, submit, type } from "./test/setup";
+import App from "./App";
+import { clearResources } from "./api/useResource";
+import { ThemeProvider } from "./theme/useTheme";
+
+// The pages have their own tests; what matters here is which of them the gates let through
+vi.mock("./Shell", async () => {
+  const { useState } = await import("react");
+  const { get } = await import("./api/client");
+  return {
+    default: () => {
+      const [draft, setDraft] = useState("");
+      return (
+        <>
+          <h1>The pages</h1>
+          <input aria-label="Draft" value={draft} onChange={(event) => setDraft(event.target.value)} />
+          <button onClick={() => void get("/api/status").catch(() => {})}>ask</button>
+        </>
+      );
+    },
+  };
+});
+
+const SESSION = { version: "0.4.0", dev: false, setup: "done", locked: false, pin_set: true };
+
+const renderApp = async () => {
+  fakePhoneTheme(false);
+  await render(
+    <ThemeProvider>
+      <App />
+    </ThemeProvider>,
+  );
+  await settle();
+};
+
+const isShown = (heading: string) =>
+  [...document.querySelectorAll("h1")].some(
+    (each) => each.textContent === heading && !isHidden(each),
+  );
+
+const isHidden = (element: HTMLElement | null): boolean =>
+  element !== null && (element.style.display === "none" || isHidden(element.parentElement));
+
+const ask = async () => {
+  [...document.querySelectorAll("button")].find((each) => each.textContent === "ask")!.click();
+  await settle();
+  await settle();
+};
+
+beforeEach(() => clearResources());
+
+test("an unlocked display that is set up shows the pages", async () => {
+  fakeDisplay(() => ({ body: SESSION }));
+  await renderApp();
+  expect(isShown("The pages")).toBe(true);
+});
+
+test("a request that finds the display locked brings the PIN page, and the right PIN opens the pages", async () => {
+  let locked = false;
+  fakeDisplay(({ path, body }) => {
+    if (path === "/api/session") return { body: { ...SESSION, locked } };
+    if (path !== "/api/unlock") return { status: 401, body: { error: "locked" } };
+    if ((body as { pin: string }).pin !== "1234") {
+      return { status: 401, body: { error: "That PIN isn't right. Try again." } };
+    }
+    locked = false;
+    return {};
+  });
+  await renderApp();
+  locked = true;
+  await ask();
+  expect(isShown("Enter your PIN")).toBe(true);
+
+  await type("4 digits", "0000");
+  await submit();
+  await settle();
+  expect(document.querySelector('[role="alert"]')!.textContent).toBe("That PIN isn't right. Try again.");
+
+  await type("4 digits", "1234");
+  await submit();
+  await settle();
+  expect(isShown("The pages")).toBe(true);
+});
+
+test("too many wrong PINs lock the page for as long as the display says", async () => {
+  fakeDisplay(({ path }) =>
+    path === "/api/session"
+      ? { body: { ...SESSION, locked: true } }
+      : {
+          status: 429,
+          body: { error: "Too many wrong PINs. Wait a minute, then try again.", retry_after_seconds: 42 },
+        },
+  );
+  await renderApp();
+  await type("4 digits", "0000");
+  await submit();
+  await settle();
+  const button = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  expect(button.textContent).toBe("Try again in 42 s");
+  expect(button.disabled).toBe(true);
+});
+
+test("a display out of reach covers the pages, and what was typed is there when it is back", async () => {
+  let isReachable = true;
+  fakeDisplay(() => (isReachable ? { body: SESSION } : "unreachable"));
+  await renderApp();
+  await type("Draft", "half a name");
+
+  isReachable = false;
+  await ask();
+  expect(isShown("Couldn't reach the display")).toBe(true);
+  expect(isShown("The pages")).toBe(false);
+
+  // Without a tap: the page keeps asking by itself
+  isReachable = true;
+  await vi.waitFor(() => expect(isShown("The pages")).toBe(true), { timeout: 5_000 });
+  expect(document.querySelector("input")!.value).toBe("half a name");
+});
+
+test("one lost request does not cover the pages", async () => {
+  fakeDisplay(({ path }) => (path === "/api/session" ? { body: SESSION } : "unreachable"));
+  await renderApp();
+  await ask();
+  expect(isShown("The pages")).toBe(true);
+});

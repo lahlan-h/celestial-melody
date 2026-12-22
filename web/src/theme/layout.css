@@ -1,0 +1,27 @@
+/* Sizes every page shares. Use these rather than a number, so that the pages stay one product. */
+:root {
+  /* Space: between a caption and its card, inside a row, between groups, around a page */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 32px;
+
+  /* Type: tab labels, captions and notes, everything, text boxes (under 16 px a phone zooms in on them),
+     the header, a page's heading */
+  --text-tiny: 12px;
+  --text-small: 13px;
+  --text-body: 16px;
+  --text-input: 17px;
+  --text-header: 20px;
+  --text-title: 28px;
+
+  --radius-small: 8px;
+  --radius-card: 12px;
+
+  --row-height: 50px;
+  --page-width: 560px;
+  --page-width-wide: 1000px;
+  --tab-bar-height: 56px;
+}

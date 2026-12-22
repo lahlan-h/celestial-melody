@@ -1,0 +1,11 @@
+.step {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.number {
+  color: var(--text-muted);
+  font-weight: 600;
+}

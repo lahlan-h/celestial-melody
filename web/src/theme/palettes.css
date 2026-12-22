@@ -1,0 +1,69 @@
+/* The owner's two palettes, value for value from v0.2.3. useTheme.tsx sets data-theme before the first render. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F4F6F8;
+  --surface: #FFFFFF;
+  --text: #1B2430;
+  --text-muted: #5B6675;
+  --border: #DCE1E7;
+  --primary: #add8e6;
+  --success: #2E7D5B;
+  --warning: #9A6200;
+  --danger: #B4403A;
+  --shadow: #000000;
+  --gradient-background-from: #F4F6F8;
+  --gradient-background-to: #E9EDF1;
+  --gradient-surface-from: #FFFFFF;
+  --gradient-surface-to: #F4F6F8;
+  --gradient-primary-from: #2F6F8F;
+  --gradient-primary-to: #29617C;
+  --gradient-success-from: #2E7D5B;
+  --gradient-success-to: #286D4F;
+  --gradient-warning-from: #9A6200;
+  --gradient-warning-to: #865500;
+  --gradient-danger-from: #B4403A;
+  --gradient-danger-to: #9D3832;
+  --gradient-muted-from: #B6BEC8;
+  --gradient-muted-to: #8D97A3;
+  --gradient-empty-from: #F4F6F8;
+  --gradient-empty-to: #E9EDF1;
+  --background-input: #FFFFFF;
+  --background-edit-input: #FFFFFF;
+
+  /* Links, the open tab and the focus ring: the palette's pale primary cannot be read on white */
+  --accent: var(--gradient-primary-from);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12151A;
+  --surface: #1C2027;
+  --text: #E8ECF1;
+  --text-muted: #A0A8B4;
+  --border: #2E343D;
+  --primary: #add8e6;
+  --success: #7CC9A2;
+  --warning: #E0B36A;
+  --danger: #E88A84;
+  --shadow: #000000;
+  --gradient-background-from: #12151A;
+  --gradient-background-to: #1C2027;
+  --gradient-surface-from: #1C2027;
+  --gradient-surface-to: #262B33;
+  --gradient-primary-from: #2F6F8F;
+  --gradient-primary-to: #29617C;
+  --gradient-success-from: #2E7D5B;
+  --gradient-success-to: #286D4F;
+  --gradient-warning-from: #9A6200;
+  --gradient-warning-to: #865500;
+  --gradient-danger-from: #B4403A;
+  --gradient-danger-to: #9D3832;
+  --gradient-muted-from: #2E343D;
+  --gradient-muted-to: #3A414C;
+  --gradient-empty-from: #262B33;
+  --gradient-empty-to: #2E343D;
+  --background-input: #1C2027;
+  --background-edit-input: #262B33;
+
+  --accent: var(--primary);
+}

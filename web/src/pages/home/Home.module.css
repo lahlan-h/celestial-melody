@@ -1,0 +1,35 @@
+.columns,
+.panel,
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.panel {
+  gap: var(--space-4);
+}
+
+/* A panel wider than a phone would push everything else off a tablet's first screen */
+.columns {
+  width: 100%;
+  max-width: calc(var(--page-width) - 2 * var(--space-5));
+  margin: 0 auto;
+}
+
+@media (min-width: 900px) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-6);
+    max-width: none;
+  }
+
+  /* The preview stays in view while the controls that change it are scrolled */
+  .panel {
+    position: sticky;
+    top: var(--space-5);
+  }
+}

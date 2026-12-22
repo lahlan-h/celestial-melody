@@ -1,0 +1,83 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background-color: var(--surface);
+}
+
+.link {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.link:active {
+  opacity: 0.6;
+}
+
+/* The card cuts off whatever sticks out of it */
+.link:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-card);
+}
+
+.cover {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background-color: var(--border);
+}
+
+.empty {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(var(--gradient-empty-from), var(--gradient-empty-to));
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+/* Two lines at most, so that one long name does not stretch its whole row of cards */
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: var(--space-3) var(--space-3) 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  font-size: var(--text-small);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.count {
+  margin: var(--space-1) var(--space-3) 0;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+/* The narrowest phones, where the words and the switch would not fit beside each other */
+@media (max-width: 350px) {
+  .foot {
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+    font-size: var(--text-tiny);
+  }
+
+  .name,
+  .count {
+    margin-inline: var(--space-2);
+  }
+}

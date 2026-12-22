@@ -1,0 +1,112 @@
+/* The panel draws its pictures 22 pixels wide, so whole multiples of that keep every pixel square */
+.art {
+  flex: none;
+  box-sizing: content-box;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-small);
+  background-color: #000000;
+  image-rendering: pixelated;
+}
+
+.largeArt {
+  width: 110px;
+  height: 110px;
+  padding: var(--space-2);
+  border-radius: var(--radius-card);
+}
+
+.now {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.temperature {
+  font-size: 52px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.unit {
+  font-size: var(--text-header);
+  font-weight: 400;
+  vertical-align: 1.1em;
+}
+
+.description {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.extremes {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+}
+
+.hours {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-4);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  list-style: none;
+}
+
+.hour {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 56px;
+}
+
+.time {
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.degrees {
+  font-weight: 600;
+}
+
+.day {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+/* Wide enough for "-12° / -10°" so that the pictures line up under each other */
+.range {
+  min-width: 84px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.low {
+  color: var(--text-muted);
+}
+
+.sun {
+  grid-column: 1 / -1;
+}
+
+.footer {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  text-align: center;
+}
+
+.footer a {
+  display: inline-block;
+}

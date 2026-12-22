@@ -1,0 +1,15 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* In reach however far the sheet is scrolled */
+.buttons {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  background-color: var(--bg);
+}

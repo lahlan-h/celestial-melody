@@ -1,0 +1,26 @@
+.add {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: calc(var(--page-width) - 2 * var(--space-5));
+  margin: 0 auto;
+}
+
+/* A computer would open the same window for both */
+.camera {
+  display: none;
+  width: 100%;
+}
+
+@media (pointer: coarse) {
+  .camera {
+    display: block;
+  }
+}
+
+/* The narrowest phones, where the two would break their words over lines */
+@media (max-width: 350px) {
+  .add {
+    flex-direction: column;
+  }
+}

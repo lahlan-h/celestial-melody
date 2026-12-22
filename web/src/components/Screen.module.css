@@ -1,0 +1,48 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+/* Stays in view, because it is what says that a change was saved */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-bottom: 2px solid var(--border);
+  background-color: var(--bg);
+  font-size: var(--text-header);
+  font-weight: 600;
+}
+
+.saving {
+  position: absolute;
+  right: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-tiny);
+  font-weight: 400;
+}
+
+/* Stays long enough to be read, then goes */
+.saving[data-state="saved"] {
+  visibility: hidden;
+  transition: visibility 0s 1.5s;
+}
+
+.content {
+  flex: 1;
+}
+
+.footer {
+  width: 100%;
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--space-5);
+  padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+}

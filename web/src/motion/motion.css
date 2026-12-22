@@ -1,0 +1,31 @@
+/* Every duration and easing in the dashboard. Nothing else may name one, so that the chosen animations have
+   one place to change. */
+:root {
+  /* A control answering a touch */
+  --motion-quick: 200ms;
+  /* One page giving way to the next, and sheets and messages coming in */
+  --motion-page: 160ms;
+  /* The first page after loading */
+  --motion-entrance: 160ms;
+  /* One breath of a skeleton while something loads */
+  --motion-breath: 1600ms;
+
+  --ease-standard: ease;
+  --ease-out: ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-quick: 0ms;
+    --motion-page: 0ms;
+    --motion-entrance: 0ms;
+    /* A zero-length loop stands still */
+    --motion-breath: 0ms;
+  }
+}

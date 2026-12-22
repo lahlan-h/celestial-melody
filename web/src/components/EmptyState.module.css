@@ -1,0 +1,24 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-card);
+  background-color: var(--surface);
+  text-align: center;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.text {
+  color: var(--text-muted);
+  text-wrap: balance;
+}
+
+.action {
+  width: 100%;
+  margin-top: var(--space-3);
+}

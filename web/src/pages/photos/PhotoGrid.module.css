@@ -1,0 +1,83 @@
+.grid {
+  display: grid;
+  /* Or the browser would scroll after the photos that change places while one is dragged */
+  overflow-anchor: none;
+  /* Three across on the narrowest phone */
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 700px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  }
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-small);
+  background-color: var(--border);
+  /* Holding a photo moves it, so the phone must not offer to save or select it */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.photo img,
+.ghost {
+  display: block;
+  object-fit: cover;
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+}
+
+.grid[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.held {
+  opacity: 0.25;
+}
+
+.ghost {
+  position: fixed;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  width: 112px;
+  height: 112px;
+  border-radius: var(--radius-small);
+  box-shadow: 0 0 0 3px var(--accent);
+  /* Out of sight until it is put under the finger */
+  transform: translate(-200%, -200%);
+  pointer-events: none;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.upload {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: var(--radius-small);
+  background: linear-gradient(var(--gradient-empty-from), var(--gradient-empty-to));
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-tiny);
+}
