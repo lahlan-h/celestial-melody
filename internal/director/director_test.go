@@ -17,30 +17,43 @@ func TestWhatIsShowingFollowsTheOrderOfPrecedence(t *testing.T) {
 		name             string
 		pattern          string
 		notice           bool
+		switchedOff      bool
 		schedule         []ScheduleEntry
-		music            bool
+		special, music   bool
 		layout           string
 		showing, because string
 		drawn            string
 	}{
-		{"a test pattern over everything", "bars", true, always(Off), true, Photos, Test, Test, "bars"},
-		{"a notice over the rest", "", true, always(Off), true, Photos, Setup, Setup, noticeScene},
-		{"scheduled off over music", "", false, always(Off), true, Photos, Off, BecauseSchedule, ""},
-		{"music over a scheduled layout", "", false, always(ClockWeather), true, Photos, NowPlaying, BecauseMusic,
+		{"a test pattern over everything", "bars", true, true, always(Off), true, true, Photos, Test, Test, "bars"},
+		{"a notice over the rest", "", true, true, always(Off), true, true, Photos, Setup, Setup, noticeScene},
+		{"switched off over a scheduled off", "", false, true, always(Off), true, true, Photos, Off, BecausePower, ""},
+		{"scheduled off over a special day", "", false, false, always(Off), true, true, Photos, Off,
+			BecauseSchedule, ""},
+		{"a special day over music", "", false, false, always(ClockWeather), true, true, Photos, Special, Special,
+			specialScene},
+		{"music over a scheduled layout", "", false, false, always(ClockWeather), false, true, Photos, NowPlaying,
+			BecauseMusic, nowPlayingScene},
+		{"music over the chosen layout", "", false, false, nil, false, true, Photos, NowPlaying, BecauseMusic,
 			nowPlayingScene},
-		{"music over the chosen layout", "", false, nil, true, Photos, NowPlaying, BecauseMusic, nowPlayingScene},
-		{"a scheduled layout over the chosen", "", false, always(ClockWeather), false, Photos, ClockWeather,
-			BecauseSchedule, clockWeatherScene},
-		{"the chosen layout", "", false, nil, false, Photos, Photos, BecauseChosen, photoScene},
-		{"now-playing by choice, with music", "", false, nil, true, NowPlaying, NowPlaying, BecauseChosen,
-			nowPlayingScene},
-		{"now-playing by choice, without music", "", false, nil, false, NowPlaying, NowPlaying, BecauseChosen,
-			restScene},
+		{"a scheduled layout over the chosen", "", false, false, always(ClockWeather), false, false, Photos,
+			ClockWeather, BecauseSchedule, clockWeatherScene},
+		{"the chosen layout", "", false, false, nil, false, false, Photos, Photos, BecauseChosen, photoScene},
+		{"now-playing by choice, with music", "", false, false, nil, false, true, NowPlaying, NowPlaying,
+			BecauseChosen, nowPlayingScene},
+		{"now-playing by choice, without music", "", false, false, nil, false, false, NowPlaying, NowPlaying,
+			BecauseChosen, restScene},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			plan := basicPlan()
 			plan.TestPattern, plan.Schedule, plan.Layout = test.pattern, test.schedule, test.layout
 			inBubble(t, plan, []string{"a", "b"}, func(t *testing.T, r *rig) {
+				if test.switchedOff {
+					plan.SwitchedOff = true
+					r.SetPlan(plan)
+				}
+				if test.special {
+					r.OfferSpecial(r.piece("birthday"))
+				}
 				if test.notice {
 					r.SetNotice(&frame.Frame{})
 				}
@@ -48,6 +61,9 @@ func TestWhatIsShowingFollowsTheOrderOfPrecedence(t *testing.T) {
 					r.SetTrack(track(true))
 				}
 				r.frame()
+				if test.because == BecausePower {
+					r.frames(int(tipSeconds * ticksPerSecond))
+				}
 
 				r.wantView("then", test.showing, test.because)
 				if r.off != (test.showing == Off) {
@@ -181,6 +197,7 @@ func TestStartupIsSkippedForGoodWhereItWouldBeInTheWay(t *testing.T) {
 	}{
 		{"a test pattern", func(plan *Plan) { plan.TestPattern = "grey" }},
 		{"scheduled off", func(plan *Plan) { plan.Schedule = []ScheduleEntry{{Show: Off}} }},
+		{"switched off", func(plan *Plan) { plan.SwitchedOff = true }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			plan := basicPlan()
@@ -302,44 +319,11 @@ func TestTheLogoRestsUntilTheCoverHasArrivedAndGivesWayInACrossfade(t *testing.T
 	})
 }
 
-func TestTheQuoteIsReadEveryFiveMinutesInTheClockLayout(t *testing.T) {
-	plan := basicPlan()
-	plan.Quotes = true
-	inBubble(t, plan, nil, func(t *testing.T, r *rig) {
-		r.after(quoteEvery)
-		r.wantDrawn("while there is no quote", clockWeatherScene)
-
-		r.SetQuote(scene.Quote{Text: "Be here now."})
-		r.frame()
-		r.wantDrawn("once there is one", quoteCard)
-		r.frames(quoteFrames - 1)
-		r.wantDrawn("on its last frame", quoteCard)
-		r.wantView("during it", ClockWeather, BecauseChosen)
-		r.frame()
-		r.wantDrawn("when it is done", clockWeatherScene)
-		r.after(quoteEvery - time.Second)
-		r.wantDrawn("just before the next", clockWeatherScene)
-		r.after(time.Second)
-		r.wantDrawn("after five minutes", quoteCard)
-
-		plan.Quotes = false
-		r.SetPlan(plan)
-		r.frame()
-		r.wantDrawn("when quotes are switched off", clockWeatherScene)
-		if r.given.Quote.Text != "" {
-			t.Error("scenes are given a quote although quotes are off")
-		}
-		r.after(2 * quoteEvery)
-		r.wantDrawn("and later", clockWeatherScene)
-	})
-}
-
 func TestInfoCardsPlayOnceThroughAfterEveryFewPhotos(t *testing.T) {
 	plan := basicPlan()
-	plan.Layout, plan.Quotes = PhotosInfo, true
+	plan.Layout = PhotosInfo
 	inBubble(t, plan, []string{"a", "b", "c", "d", "e", "f", "g"}, func(t *testing.T, r *rig) {
 		r.SetWeather(fullWeather())
-		r.SetQuote(scene.Quote{Text: "Be here now."})
 
 		photo := 0
 		for round := range 2 {
@@ -354,11 +338,7 @@ func TestInfoCardsPlayOnceThroughAfterEveryFewPhotos(t *testing.T) {
 			r.after(time.Second)
 			r.wantDrawn("second", weatherCard)
 			r.after(cardTime)
-			r.wantDrawn("third", quoteCard)
-			r.after(cardTime)
-			r.wantDrawn("the quote takes as long as it takes", quoteCard)
-			r.frames(quoteFrames - 1)
-			r.wantDrawn("fourth", sunCard)
+			r.wantDrawn("third", sunCard)
 			r.wantView("during the cards", PhotosInfo, BecauseChosen)
 			r.after(cardTime)
 			if t.Failed() {
@@ -374,31 +354,24 @@ func TestInfoCardsWithNothingToShowAreSkipped(t *testing.T) {
 		name    string
 		synced  bool
 		weather *scene.Weather
-		quotes  bool
 		cards   []string
 	}{
-		{"everything there", true, fullWeather(), true, []string{clockCard, weatherCard, quoteCard, sunCard}},
-		{"no weather", true, nil, true, []string{clockCard, quoteCard}},
-		{"sunrise unknown", true, &scene.Weather{}, true, []string{clockCard, weatherCard, quoteCard}},
-		{"quotes off", true, fullWeather(), false, []string{clockCard, weatherCard, sunCard}},
-		{"the time unknown", false, fullWeather(), false, []string{weatherCard, sunCard}},
-		{"nothing at all", false, nil, false, nil},
+		{"everything there", true, fullWeather(), []string{clockCard, weatherCard, sunCard}},
+		{"no weather", true, nil, []string{clockCard}},
+		{"sunrise unknown", true, &scene.Weather{}, []string{clockCard, weatherCard}},
+		{"the time unknown", false, fullWeather(), []string{weatherCard, sunCard}},
+		{"nothing at all", false, nil, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			plan := basicPlan()
-			plan.Layout, plan.InfoEvery, plan.Quotes = PhotosInfo, 1, test.quotes
+			plan.Layout, plan.InfoEvery = PhotosInfo, 1
 			inBubble(t, plan, []string{"a", "b"}, func(t *testing.T, r *rig) {
 				r.clockSynced = test.synced
 				r.SetWeather(test.weather)
-				r.SetQuote(scene.Quote{Text: "Be here now."})
 				r.made = nil
 				r.after(photoInterval)
 				for r.drawn != photoScene {
-					if r.drawn == quoteCard {
-						r.frame()
-					} else {
-						r.after(cardTime)
-					}
+					r.after(cardTime)
 				}
 				r.wantPhoto("after the cards", "b")
 				// The last scene made is the photo scene, unless the photos were never left
@@ -588,6 +561,14 @@ func TestRenderDoesNotAllocateInAnySteadyState(t *testing.T) {
 			plan.Schedule = []ScheduleEntry{{Show: Off}}
 			r.SetPlan(plan)
 		}, ""},
+		{"switching off", ClockWeather, func(r *rig) {
+			plan := basicPlan()
+			plan.SwitchedOff = true
+			r.SetPlan(plan)
+		}, ""},
+		{"a piece for a special day, and the way back", ClockWeather, func(r *rig) {
+			r.OfferSpecial(r.piece("birthday"))
+		}, specialScene},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			plan := basicPlan()

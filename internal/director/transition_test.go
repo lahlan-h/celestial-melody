@@ -89,7 +89,8 @@ func TestTheRecordFadesToANewCoverButTurnsOnThroughAPause(t *testing.T) {
 	inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
 		playing := track(true)
 		r.SetTrack(playing)
-		r.frames(20)
+		r.frames(r.steps)
+		r.frames(r.steps)
 
 		paused := *playing
 		paused.Playing = false

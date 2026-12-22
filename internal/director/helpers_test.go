@@ -18,12 +18,12 @@ const (
 	ticksPerSecond = 30
 	startupLength  = 2 * time.Second
 	photoInterval  = 30 * time.Second
-	// quoteFrames is how many frames the fake quote takes to read
-	quoteFrames = 45
+	// pieceFrames is how many frames the fake piece for a special day takes
+	pieceFrames = 45
 )
 
 var knownScenes = []string{startupScene, photoScene, clockWeatherScene, nowPlayingScene, restScene, noticeScene,
-	clockCard, weatherCard, quoteCard, sunCard, "grey", "bars"}
+	clockCard, weatherCard, sunCard, "grey", "bars", specialScene}
 
 // rig is a director with fake scenes and photos, and a clock the test moves. It has to be made inside a
 // synctest bubble, where waiting for the loader to have done all it can do is exact.
@@ -64,9 +64,15 @@ func (s *fakeScene) Draw(f *frame.Frame, in *scene.Inputs) {
 	f.Fill(s.color)
 }
 
-type fakeQuote struct{ fakeScene }
+type fakePiece struct{ fakeScene }
 
-func (s *fakeQuote) Done(*scene.Inputs) bool { return s.drawn >= quoteFrames }
+func (s *fakePiece) Done(*scene.Inputs) bool { return s.drawn >= pieceFrames }
+
+// piece is a piece for a special day that may begin from now on, for an hour.
+func (r *rig) piece(name string) *SpecialPiece {
+	return &SpecialPiece{Name: name, From: r.now, Until: r.now.Add(time.Hour),
+		Scene: &fakePiece{fakeScene{rig: r, name: specialScene, color: colorOf(specialScene)}}}
+}
 
 func colorOf(name string) frame.Color {
 	return frame.Color{R: 200, G: uint8(10 + 10*slices.Index(knownScenes, name)), B: 100}
@@ -77,11 +83,7 @@ func (r *rig) newScene(name string) (scene.Scene, error) {
 		return nil, fmt.Errorf("there is no scene named %q", name)
 	}
 	r.made = append(r.made, name)
-	made := fakeScene{rig: r, name: name, color: colorOf(name)}
-	if name == quoteCard {
-		return &fakeQuote{made}, nil
-	}
-	return &made, nil
+	return &fakeScene{rig: r, name: name, color: colorOf(name)}, nil
 }
 
 func (r *rig) loadPhoto(id string) (*frame.Frame, error) {

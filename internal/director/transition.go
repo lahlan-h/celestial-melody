@@ -13,7 +13,8 @@ type Transition interface {
 // sceneTransition leads from one scene to another. Between photos the owner chooses.
 const sceneTransition = "crossfade"
 
-// transitions lists every transition by the name the settings use. A new one is a type and a line here.
+// transitions lists the transitions between photos by the name the settings use. A new one is a type and a
+// line here. The needle drop and the tip are not among them, because each belongs to a single occasion.
 // The first stands in for a name this version does not know.
 var transitions = []struct {
 	name       string
@@ -33,7 +34,11 @@ func transitionNamed(name string, ticksPerSecond int) (transition Transition, st
 			chosen = entry
 		}
 	}
-	return chosen.transition, max(int(chosen.seconds*float64(ticksPerSecond)), 1)
+	return chosen.transition, stepsIn(chosen.seconds, ticksPerSecond)
+}
+
+func stepsIn(seconds float64, ticksPerSecond int) int {
+	return max(int(seconds*float64(ticksPerSecond)), 1)
 }
 
 type crossfade struct{}

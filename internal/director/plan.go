@@ -15,23 +15,30 @@ const (
 	ClockWeather = "clock-weather"
 	NowPlaying   = "now-playing"
 
-	Off   = "off"
-	Setup = "setup"
-	Test  = "test"
+	Off     = "off"
+	Setup   = "setup"
+	Test    = "test"
+	Special = "special"
 )
 
-// Why the display is showing it. Test and Setup are reasons too.
+// Why the display is showing it. Test, Setup and Special are reasons too.
 const (
 	BecauseChosen   = "chosen"
 	BecauseSchedule = "schedule"
 	BecauseMusic    = "music"
 	BecauseNoPhotos = "no-photos"
+	// BecausePower is for a display that was switched off by hand.
+	BecausePower = "power"
 )
 
 // Plan is what the owner chose, as the display follows it.
 type Plan struct {
 	// TestPattern is the scene that overrides everything, empty for none.
 	TestPattern string
+	// SwitchedOff keeps the panel dark, whatever is chosen, scheduled or playing.
+	SwitchedOff bool
+	// StaysLit puts SwitchedOff off until later: the panel has to be lit for now.
+	StaysLit bool
 	// Layout is Photos, PhotosInfo, ClockWeather or NowPlaying.
 	Layout string
 
@@ -44,7 +51,6 @@ type Plan struct {
 	// InfoEvery is how many photos PhotosInfo shows between two rounds of info cards.
 	InfoEvery int
 
-	Quotes         bool
 	MusicTakesOver bool
 	// Schedule is empty when the schedule is switched off. The first entry that matches wins.
 	Schedule []ScheduleEntry
@@ -69,8 +75,8 @@ func (entry ScheduleEntry) covers(minute int) bool {
 	return minute >= entry.From || minute < entry.To
 }
 
-// scheduled returns what the schedule asks for at that time of day, or "" outside every entry.
-func (plan *Plan) scheduled(now time.Time) string {
+// Scheduled returns what the schedule asks for at that time of day, or "" outside every entry.
+func (plan *Plan) Scheduled(now time.Time) string {
 	minute := now.Hour()*60 + now.Minute()
 	for _, entry := range plan.Schedule {
 		if entry.covers(minute) {

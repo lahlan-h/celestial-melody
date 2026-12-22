@@ -1,5 +1,5 @@
 // Package director decides what the panel shows from moment to moment: the chosen layout, the schedule,
-// the music, the setup pictures, and how one gives way to another.
+// the music, the pieces for special days, the setup pictures, and how one gives way to another.
 //
 // Render belongs to the render loop, which must never wait. Everything else is safe from any goroutine
 // and reaches Render as values that are never changed once handed in, through atomic pointers.
@@ -18,10 +18,8 @@ import (
 )
 
 const (
-	// cardTime is how long an info card stays, unless it knows by itself when it is Done.
+	// cardTime is how long an info card stays.
 	cardTime = 8 * time.Second
-	// quoteEvery is how long the clock-weather layout shows its clock between two readings of the quote.
-	quoteEvery = 5 * time.Minute
 
 	// Music that is paused or stops keeps the display for this long. Between two songs there is often a
 	// moment without a track, which must not flash the photos up.
@@ -39,14 +37,13 @@ const (
 	noticeScene       = "notice"
 	clockCard         = "clock"
 	weatherCard       = "weather"
-	quoteCard         = "quote"
 	sunCard           = "sun"
 )
 
-var (
-	infoCards  = []string{clockCard, weatherCard, quoteCard, sunCard}
-	quoteAlone = []string{quoteCard}
-)
+// specialScene stands for the piece for a special day, which is handed in ready made.
+const specialScene = "special"
+
+var infoCards = []string{clockCard, weatherCard, sunCard}
 
 // Config is what the director is built from. All of it is required.
 type Config struct {
@@ -55,7 +52,7 @@ type Config struct {
 	// LoadPhoto reads a photo from the card. Only the goroutine of Run calls it. What it returns is never
 	// changed afterwards.
 	LoadPhoto func(id string) (*frame.Frame, error)
-	// StartupLength is how long the startup scene plays, unless it knows by itself when it is Done.
+	// StartupLength is how long the startup scene plays.
 	StartupLength time.Duration
 	// Seed makes the shuffle repeatable in a test. The app passes a random one.
 	Seed uint64
@@ -71,6 +68,20 @@ type Status struct {
 	Paused bool
 	// PhotoID is the slideshow's current photo, empty while the display is not showing the slideshow.
 	PhotoID string
+	// Piece is the name of the piece for a special day that is playing, or empty.
+	Piece string
+}
+
+// SpecialPiece is a piece for a special day. It takes the display over once, for as long as it lasts.
+type SpecialPiece struct {
+	Name string
+	// Scene is new, and belongs to the director once the piece has been handed in.
+	Scene scene.Finite
+	// From is when it begins, and Until the moment from which it is too late to begin.
+	From, Until time.Time
+	// CannotWait is for a piece that OfferSpecial hands in and whose moment does not come again: it takes the
+	// place of one that is playing.
+	CannotWait bool
 }
 
 // markOrder is a mark as it was handed in. Its address tells one request from the next.
@@ -82,6 +93,9 @@ type markOrder struct {
 // view is what the display is to show, and why.
 type view struct{ showing, because string }
 
+// isLayout reports whether it is what the display ordinarily shows, and nothing that stands in front of it.
+func (v view) isLayout() bool { return isLayout(v.showing) }
+
 // Director decides and draws.
 type Director struct {
 	config    Config
@@ -90,10 +104,12 @@ type Director struct {
 	// Handed in by other goroutines
 	plan    atomic.Pointer[Plan]
 	weather atomic.Pointer[scene.Weather]
-	quote   atomic.Pointer[scene.Quote]
 	playing atomic.Pointer[scene.Track]
 	notice  atomic.Pointer[frame.Frame]
 	mark    atomic.Pointer[markOrder]
+	// offered is the piece that is due next, and asked one that somebody wants to see now. Render empties the
+	// slot of the piece it begins.
+	offered, asked atomic.Pointer[SpecialPiece]
 	// holding keeps the startup scene up after it has finished
 	holding atomic.Bool
 
@@ -119,16 +135,27 @@ type Director struct {
 	// photosSinceCards counts the photos shown since the last round of cards, the one on display included.
 	photosSinceCards int
 
+	// special is the piece for a special day that is playing, nil while none is.
+	special *SpecialPiece
+
 	// track is what the display shows as playing: for a moment longer than anything is.
 	track        *scene.Track
 	stopped      bool
 	quietSince   time.Time
 	musicPresent bool
+	// musicBegan is true from when starting music takes over a layout until its record comes up.
+	musicBegan bool
 
 	// shown is the last picture, without the mark; from is where a transition set out.
 	shown, from, to frame.Frame
 	transition      Transition
 	step, steps     int
+	needleDrop      *needleDrop
+	tip             *tip
+	// switchedOff is the last plan's SwitchedOff, which tells the frame at which somebody uses the switch.
+	switchedOff bool
+	// tipping is true while the picture falls off a panel that is being switched off by hand.
+	tipping bool
 
 	markShown     *markOrder
 	markSince     time.Time
@@ -146,9 +173,9 @@ func New(config Config) (*Director, error) {
 		}
 	}
 
-	d := &Director{config: config, slideshow: newSlideshow(config.LoadPhoto), starting: true}
+	d := &Director{config: config, slideshow: newSlideshow(config.LoadPhoto), starting: true,
+		needleDrop: newNeedleDrop(), tip: newTip()}
 	d.SetPlan(Plan{Layout: ClockWeather})
-	d.SetQuote(scene.Quote{})
 	d.mark.Store(&markOrder{})
 	d.status.Store(&Status{Showing: ClockWeather, Because: BecauseChosen})
 	return d, nil
@@ -180,15 +207,23 @@ func (d *Director) SetPlaylist(photoIDs []string) {
 // SetWeather sets the weather, nil when there is none worth showing.
 func (d *Director) SetWeather(weather *scene.Weather) { d.weather.Store(weather) }
 
-// SetQuote sets today's quote.
-func (d *Director) SetQuote(quote scene.Quote) { d.quote.Store(&quote) }
-
 // SetTrack sets what is playing, nil when nothing is. A track whose Cover is another pointer is shown as
 // another cover, so the same art must keep the same one.
 func (d *Director) SetTrack(track *scene.Track) { d.playing.Store(track) }
 
 // SetNotice sets a picture that takes the whole display, nil for none.
 func (d *Director) SetNotice(notice *frame.Frame) { d.notice.Store(notice) }
+
+// OfferSpecial hands in the piece that is due next, which waits until its time has come and the display shows
+// a layout. It replaces one that is still waiting, and nil withdraws that.
+func (d *Director) OfferSpecial(piece *SpecialPiece) { d.offered.Store(piece) }
+
+// HasOffer reports whether the piece handed in with OfferSpecial has yet to begin.
+func (d *Director) HasOffer() bool { return d.offered.Load() != nil }
+
+// PlaySpecial is OfferSpecial for a piece that somebody asks to see. It goes before the one that is due, and
+// takes the place of one that is playing.
+func (d *Director) PlaySpecial(piece *SpecialPiece) { d.asked.Store(piece) }
 
 // HoldStartup keeps the last picture of the startup scene up, for as long as it is not yet known whether the
 // display has to be set up. It brings nothing back once the startup is over.
@@ -220,19 +255,32 @@ func (d *Director) Status() Status {
 	return status
 }
 
-// Render draws the next frame, or returns off when the schedule wants the panel off and leaves the frame
-// alone. Only the render loop may call it, once for every frame shown: animations move on by one step per
-// call. now is the time in the display's zone and must carry a monotonic reading, as time.Now().In(zone)
-// does, because how long things last is measured with it.
+// Render draws the next frame, or returns off when the panel is to be off and leaves the frame alone. Only
+// the render loop may call it, once for every frame shown: animations move on by one step per call.
+//
+// now is the time in the display's zone and must carry a monotonic reading, as time.Now().In(zone) does,
+// because how long things last is measured with it.
 func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticksPerSecond int) (off bool) {
 	plan := d.plan.Load()
 	d.followMusic(now)
 	d.followSlideshow(now)
 	d.takeInputs(plan, now, clockSynced, ticksPerSecond)
+	if d.sceneName == startupScene && !d.holding.Load() && now.Sub(d.since) >= d.config.StartupLength {
+		d.starting = false
+	}
 	defer func() { d.inputs.Tick++ }()
+	isSwitchingOff := plan.SwitchedOff && !d.switchedOff
+	d.switchedOff = plan.SwitchedOff
 
 	notice := d.notice.Load()
 	next := d.decide(plan, notice, now, clockSynced)
+	if next.isLayout() && d.followSpecials(now) {
+		next = view{Special, Special}
+	} else if !next.isLayout() {
+		d.special = nil
+	}
+	d.musicBegan = next.because == BecauseMusic &&
+		(d.musicBegan || d.view.isLayout() && d.view.showing != NowPlaying)
 	if next.showing != d.view.showing {
 		d.cards, d.photosSinceCards = nil, 1
 	}
@@ -240,9 +288,13 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 
 	if next.showing == Off {
 		d.publish()
-		d.goDark()
+		if next.because == BecausePower && d.drawTip(f, isSwitchingOff) {
+			return false
+		}
+		d.GoDark()
 		return true
 	}
+	d.tipping = false
 
 	// The slide can change here, and the notice can have changed since, so what the scene shows is set last
 	name := d.chooseScene(plan, now)
@@ -254,7 +306,7 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 	return false
 }
 
-// decide applies the order of precedence.
+// decide applies the order of precedence, except that a piece for a special day goes before every layout.
 func (d *Director) decide(plan *Plan, notice *frame.Frame, now time.Time, clockSynced bool) view {
 	if plan.TestPattern != "" {
 		return view{Test, Test}
@@ -262,11 +314,14 @@ func (d *Director) decide(plan *Plan, notice *frame.Frame, now time.Time, clockS
 	if notice != nil {
 		return view{Setup, Setup}
 	}
+	if plan.SwitchedOff && !plan.StaysLit {
+		return view{Off, BecausePower}
+	}
 
 	layout := view{plan.Layout, BecauseChosen}
 	// Without the right time the schedule cannot be judged
 	if clockSynced {
-		if scheduled := plan.scheduled(now); scheduled != "" {
+		if scheduled := plan.Scheduled(now); scheduled != "" {
 			layout = view{scheduled, BecauseSchedule}
 		}
 	}
@@ -317,6 +372,31 @@ func (d *Director) followMusic(now time.Time) {
 	}
 }
 
+// followSpecials ends the piece that is over, begins one whose time has come, and reports whether one plays.
+func (d *Director) followSpecials(now time.Time) (isPlaying bool) {
+	if d.sceneName == specialScene && d.special != nil && d.special.Scene.Done(&d.inputs) {
+		d.special = nil
+	}
+	if d.starting {
+		return false
+	}
+	due := d.offered.Load()
+	mayBegin := d.special == nil || due != nil && due.CannotWait
+	if !d.beginSpecial(&d.asked, now) && mayBegin {
+		d.beginSpecial(&d.offered, now)
+	}
+	return d.special != nil
+}
+
+func (d *Director) beginSpecial(slot *atomic.Pointer[SpecialPiece], now time.Time) bool {
+	piece := slot.Load()
+	if piece == nil || now.Before(piece.From) || !now.Before(piece.Until) || !slot.CompareAndSwap(piece, nil) {
+		return false
+	}
+	d.special = piece
+	return true
+}
+
 // followSlideshow takes a photo that is not to wait for the end of the interval.
 func (d *Director) followSlideshow(now time.Time) {
 	ready := d.slideshow.offered.Load()
@@ -357,17 +437,12 @@ func (d *Director) takeInputs(plan *Plan, now time.Time, clockSynced bool, ticks
 	d.inputs.PhotoOverlay = plan.PhotoOverlay
 	d.inputs.Weather = d.weather.Load()
 	d.inputs.Track = d.track
-	d.inputs.Quote = scene.Quote{}
-	if plan.Quotes {
-		d.inputs.Quote = *d.quote.Load()
-	}
 }
 
 // chooseScene returns the name of the scene that shows the current view at this moment.
 func (d *Director) chooseScene(plan *Plan, now time.Time) string {
-	// The start-up gives way to what overrides everything, and does not come back afterwards
-	d.starting = d.starting && d.view.showing != Test &&
-		!(d.sceneName == startupScene && !d.holding.Load() && d.sceneEnded(now, d.config.StartupLength))
+	// The start-up gives way to a test pattern, and does not come back afterwards
+	d.starting = d.starting && d.view.showing != Test
 	if d.starting {
 		return startupScene
 	}
@@ -377,25 +452,18 @@ func (d *Director) chooseScene(plan *Plan, now time.Time) string {
 		return plan.TestPattern
 	case Setup:
 		return noticeScene
+	case Special:
+		return specialScene
 	case NowPlaying:
 		if d.track == nil || d.track.Cover == nil {
 			return restScene
 		}
 		return nowPlayingScene
 	case ClockWeather:
-		return d.chooseClockScene(now)
+		return clockWeatherScene
 	default:
 		return d.chooseSlideshowScene(plan, now)
 	}
-}
-
-func (d *Director) chooseClockScene(now time.Time) string {
-	if len(d.cards) > 0 {
-		d.moveCardsOn(now)
-	} else if d.sceneName == clockWeatherScene && now.Sub(d.since) >= quoteEvery {
-		d.startCards(quoteAlone)
-	}
-	return d.cardOr(clockWeatherScene)
 }
 
 func (d *Director) chooseSlideshowScene(plan *Plan, now time.Time) string {
@@ -413,29 +481,21 @@ func (d *Director) chooseSlideshowScene(plan *Plan, now time.Time) string {
 	case now.Sub(d.since) >= plan.PhotoInterval:
 		if d.view.showing == PhotosInfo && d.photosSinceCards >= plan.InfoEvery {
 			d.photosSinceCards = 0
-			d.startCards(infoCards)
+			d.cards = infoCards
+			d.skipEmptyCards()
 		}
 		if len(d.cards) == 0 {
 			d.nextPhoto(now)
 		}
 	}
-	return d.cardOr(photoScene)
-}
-
-func (d *Director) cardOr(scene string) string {
 	if len(d.cards) > 0 {
 		return d.cards[0]
 	}
-	return scene
-}
-
-func (d *Director) startCards(cards []string) {
-	d.cards = cards
-	d.skipEmptyCards()
+	return photoScene
 }
 
 func (d *Director) moveCardsOn(now time.Time) {
-	if d.sceneName == d.cards[0] && d.sceneEnded(now, cardTime) {
+	if d.sceneName == d.cards[0] && now.Sub(d.since) >= cardTime {
 		d.cards = d.cards[1:]
 	}
 	// Also the card on display: the weather can become too old while it is showing
@@ -455,19 +515,9 @@ func (d *Director) hasSomethingToShow(card string) bool {
 		return d.inputs.ClockSynced
 	case weatherCard:
 		return weather != nil
-	case sunCard:
-		return weather != nil && !weather.Sunrise.IsZero() && !weather.Sunset.IsZero()
 	default:
-		return d.inputs.Quote.Text != ""
+		return weather != nil && !weather.Sunrise.IsZero() && !weather.Sunset.IsZero()
 	}
-}
-
-// sceneEnded reports whether the scene on display is over: when it says so itself, or after the length.
-func (d *Director) sceneEnded(now time.Time, length time.Duration) bool {
-	if finite, ok := d.scene.(scene.Finite); ok {
-		return finite.Done(&d.inputs)
-	}
-	return now.Sub(d.since) >= length
 }
 
 // show brings up the scene with what it is to show, and starts a transition when either is new.
@@ -480,13 +530,21 @@ func (d *Director) show(name string, plan *Plan, now time.Time) {
 		content = d.inputs.Notice
 	case nowPlayingScene:
 		content = d.inputs.Track.Cover
+	case specialScene:
+		content = d.special
+	}
+	isNeedleDrop := name == nowPlayingScene && d.musicBegan && name != d.sceneName
+	if name == nowPlayingScene {
+		d.musicBegan = false
 	}
 	if name == d.sceneName && content == d.content {
 		return
 	}
 
 	transition := sceneTransition
-	if name != d.sceneName {
+	if name == specialScene {
+		d.scene = d.special.Scene
+	} else if name != d.sceneName {
 		made, err := d.config.NewScene(name)
 		if err != nil {
 			// New and SetPlan made every scene once, so this cannot be reached
@@ -500,6 +558,9 @@ func (d *Director) show(name string, plan *Plan, now time.Time) {
 
 	d.step = 0
 	d.transition, d.steps = transitionNamed(transition, d.inputs.TicksPerSecond)
+	if isNeedleDrop {
+		d.transition, d.steps = d.needleDrop, stepsIn(needleDropSeconds, d.inputs.TicksPerSecond)
+	}
 	if name == startupScene {
 		// It opens on the dot the panel is already showing, which a fade would make blink
 		d.steps = 0
@@ -529,17 +590,47 @@ func (d *Director) drawMark(f *frame.Frame, now time.Time) {
 	scene.DrawMark(f, order.mark, d.inputs.Tick-d.markSinceTick, d.inputs.TicksPerSecond)
 }
 
-// goDark forgets what was on the panel, so that it later comes back out of black.
-func (d *Director) goDark() {
+// drawTip draws the next frame of the picture falling off the panel, and reports whether there was one left to
+// draw. A panel that is dark already has nothing to let go of, and one that goes dark some time after it was
+// switched off, because a test pattern or a release's trial is over, does so without the fall.
+func (d *Director) drawTip(f *frame.Frame, isSwitchingOff bool) bool {
+	if d.scene != nil {
+		d.forgetScene()
+		d.tipping = isSwitchingOff
+		d.step, d.steps = 0, stepsIn(tipSeconds, d.inputs.TicksPerSecond)
+		d.from.CopyFrom(&d.shown)
+	}
+	if !d.tipping || d.step == d.steps {
+		return false
+	}
+	d.step++
+	d.tip.Draw(f, &d.from, &black, d.step, d.steps)
+	d.shown.CopyFrom(f)
+	return true
+}
+
+// GoDark forgets what was on the panel, so that it later comes back out of black. The render loop also calls
+// it when it switches the panel off for a reason of its own and does not ask for frames meanwhile.
+func (d *Director) GoDark() {
+	d.forgetScene()
+	d.special, d.tipping = nil, false
+	d.view = view{}
+	d.shown.Clear()
+}
+
+// forgetScene also ends the start-up, which never comes back.
+func (d *Director) forgetScene() {
 	d.starting = false
 	d.scene, d.sceneName, d.content = nil, "", nil
-	d.shown.Clear()
 }
 
 func (d *Director) publish() {
 	next := Status{Showing: d.view.showing, Because: d.view.because}
 	if isSlideshow(d.view.showing) {
 		next.PhotoID = d.slide.id
+	}
+	if d.view.showing == Special {
+		next.Piece = d.special.Name
 	}
 	if next != d.published {
 		d.published = next
