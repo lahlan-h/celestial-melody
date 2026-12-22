@@ -1,13 +1,7 @@
 package scene
 
 import (
-	"flag"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,15 +9,15 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/font"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/frametest"
 )
-
-var update = flag.Bool("update", false, "rewrite the golden frames under testdata from what is drawn now")
 
 const testTicksPerSecond = 30
 
 // goldenTicks names the frames of the test patterns and the startup kept under testdata, as ticks since the
 // scene began. The scenes that show something of the day have theirs in shows_test.go. At 30 ticks a
-// second the startup holds its dot until 15, grows it until 45 and fades until 60.
+// second the startup's comet leaves the corner at 10 and is torn apart at 56, the sun is covered at 172 and
+// the picture is still from 240.
 var goldenTicks = []struct {
 	scene string
 	ticks []uint64
@@ -35,7 +29,7 @@ var goldenTicks = []struct {
 	{"bars", []uint64{0}},
 	{"sweep", []uint64{0, 30, 58}},
 	{"scroll", []uint64{0, 100, 300}},
-	{"startup", []uint64{0, 14, 15, 30, 44, 45, 52, 59, 60, 600}},
+	{"startup", []uint64{0, 24, 40, 56, 60, 80, 120, 150, 172, 180, 192, 239, 240, 600}},
 }
 
 // drawAt returns the frame a new scene shows the given number of ticks after its first.
@@ -62,14 +56,7 @@ func TestScenesDrawTheirGoldenFrames(t *testing.T) {
 		for _, tick := range golden.ticks {
 			name := fmt.Sprintf("%s-%04d", golden.scene, tick)
 			t.Run(name, func(t *testing.T) {
-				path := filepath.Join("testdata", name+".png")
-				drawn := drawAt(t, golden.scene, tick)
-
-				if *update {
-					writePNG(t, path, drawn)
-					return
-				}
-				compareWithPNG(t, path, drawn)
+				frametest.Golden(t, name, drawAt(t, golden.scene, tick))
 			})
 		}
 	}
@@ -92,7 +79,7 @@ func TestEveryNamedSceneHasGoldenFrames(t *testing.T) {
 func TestNamesListsTheAcceptanceRunPatternsAndThenWhatTheDisplayShows(t *testing.T) {
 	want := []string{
 		"grey", "white", "gradient", "checker", "bars", "sweep", "scroll", "startup",
-		"clock-weather", "clock", "weather", "quote", "sun", "photo", "now-playing", "rest", "notice",
+		"clock-weather", "clock", "weather", "sun", "photo", "now-playing", "rest", "notice",
 	}
 
 	if got := Names(); !slices.Equal(got, want) {
@@ -117,22 +104,20 @@ func TestNewRefusesAnUnknownName(t *testing.T) {
 func TestDrawDoesNotAllocate(t *testing.T) {
 	for _, name := range Names() {
 		t.Run(name, func(t *testing.T) {
-			scene, err := New(name)
-			if err != nil {
-				t.Fatal(err)
-			}
 			var picture frame.Frame
-			inputs := Inputs{TicksPerSecond: testTicksPerSecond}
 
-			// Two hundred ticks take the startup through every one of its phases
-			allocations := testing.AllocsPerRun(200, func() {
-				scene.Draw(&picture, &inputs)
-				inputs.Tick++
+			// Long enough to take the startup through every one of its phases
+			frametest.NoAllocations(t, StartupSeconds*testTicksPerSecond+1, func() func() {
+				scene, err := New(name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				inputs := Inputs{TicksPerSecond: testTicksPerSecond}
+				return func() {
+					scene.Draw(&picture, &inputs)
+					inputs.Tick++
+				}
 			})
-
-			if allocations != 0 {
-				t.Fatalf("Draw allocated %v times a frame, want 0", allocations)
-			}
 		})
 	}
 }
@@ -296,21 +281,27 @@ func TestStartupBeginsAtWhicheverTickItIsFirstDrawn(t *testing.T) {
 	}
 }
 
-func TestStartupOpensOnTheBootDotAndEndsOnTheWordMark(t *testing.T) {
-	var bootDot, wordMarkOnly frame.Frame
+func TestStartupOpensOnTheBootDotAndEndsOnTheLogo(t *testing.T) {
+	var bootDot frame.Frame
 	bootDot.FillRect(frame.Width-3, 0, 3, 3, frame.Color{B: 255})
-	font.Draw(&wordMarkOnly, 16, 29, "celestial", wordMarkColor)
-
 	if !drawAt(t, "startup", 0).Equal(&bootDot) {
 		t.Fatal("the first frame is not the three-pixel blue dot in the top right corner")
 	}
 
 	end := uint64(StartupSeconds * testTicksPerSecond)
-	if !drawAt(t, "startup", end).Equal(&wordMarkOnly) {
-		t.Fatalf("the frame at tick %d is not the centred word-mark", end)
+	final := drawAt(t, "startup", end)
+	for _, pixel := range planetPixels {
+		if got := final.At(int(pixel.x), int(pixel.y)); min(got.R, got.G, got.B) < 170 {
+			t.Errorf("the planet's pixel (%d,%d) ends as %v, want it bright", pixel.x, pixel.y, got)
+		}
 	}
-	if !drawAt(t, "startup", end*100).Equal(&wordMarkOnly) {
-		t.Fatal("the word-mark does not stay once the animation is over")
+	for _, pixel := range starPixels {
+		if got := final.At(int(pixel.x), int(pixel.y)); got.R < starColor.R || got.G < starColor.G || got.B < starColor.B {
+			t.Errorf("the star's pixel (%d,%d) ends as %v, want at least %v", pixel.x, pixel.y, got, starColor)
+		}
+	}
+	if !drawAt(t, "startup", end*100).Equal(final) {
+		t.Fatal("the logo does not stay as it is once the animation is over")
 	}
 }
 
@@ -347,68 +338,5 @@ func TestStartupMovesForStartupSecondsAtAnyFrameRate(t *testing.T) {
 		if !atEnd.Equal(&later) {
 			t.Errorf("at %d ticks a second the animation was still moving after tick %d", ticksPerSecond, end)
 		}
-	}
-}
-
-func asImage(picture *frame.Frame) *image.NRGBA {
-	rendered := image.NewNRGBA(image.Rect(0, 0, frame.Width, frame.Height))
-	for y := range frame.Height {
-		for x := range frame.Width {
-			pixel := picture.At(x, y)
-			rendered.SetNRGBA(x, y, color.NRGBA{R: pixel.R, G: pixel.G, B: pixel.B, A: 255})
-		}
-	}
-	return rendered
-}
-
-func writePNG(t *testing.T, path string, picture *frame.Frame) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := png.Encode(file, asImage(picture)); err != nil {
-		t.Fatal(err)
-	}
-	if err := file.Close(); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func compareWithPNG(t *testing.T, path string, drawn *frame.Frame) {
-	t.Helper()
-	file, err := os.Open(path)
-	if err != nil {
-		t.Fatalf("%v (run the tests with -update to write the golden frames)", err)
-	}
-	defer file.Close()
-
-	golden, err := png.Decode(file)
-	if err != nil {
-		t.Fatalf("decode %s: %v", path, err)
-	}
-	if size := golden.Bounds().Size(); size != image.Pt(frame.Width, frame.Height) {
-		t.Fatalf("%s is %v, want %dx%d", path, size, frame.Width, frame.Height)
-	}
-
-	different := 0
-	for y := range frame.Height {
-		for x := range frame.Width {
-			want := color.NRGBAModel.Convert(golden.At(x, y)).(color.NRGBA)
-			got := drawn.At(x, y)
-			if want == (color.NRGBA{R: got.R, G: got.G, B: got.B, A: 255}) {
-				continue
-			}
-			if different == 0 {
-				t.Errorf("pixel (%d,%d) is %v, %s has %v", x, y, got, path, want)
-			}
-			different++
-		}
-	}
-	if different > 0 {
-		t.Errorf("%d pixels differ from %s", different, path)
 	}
 }

@@ -105,7 +105,7 @@ func TestACharacterWithoutAGlyphIsDrawnAsASolidBlock(t *testing.T) {
 	}
 }
 
-func TestReadingDrawsWhatAQuoteCanHoldEachInItsOwnShape(t *testing.T) {
+func TestReadingDrawsWhatASentenceCanHoldEachInItsOwnShape(t *testing.T) {
 	const alphabet = " !?&%+/-.,:;()0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'\"–—…°" +
 		"àáâãäçèéêëìíîïñòóôõöùúûü"
 

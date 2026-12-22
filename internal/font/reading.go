@@ -4,7 +4,7 @@ package font
 const ReadingHeight = 9
 
 // readingArt draws every glyph as its nine rows from the top. Lower case is five rows tall, so that an e, an
-// a and an o stay apart at a distance. It covers what a quote and its author's name can hold; accents sit in
+// a and an o stay apart at a distance. It covers what a sentence and a name can hold; accents sit in
 // the ascender row, and a capital, which leaves no room for one, goes without.
 var readingArt = map[rune]string{
 	' ':  ".. .. .. .. .. .. .. .. ..",

@@ -2,11 +2,11 @@ package scene
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	"github.com/lahlan-h/celestial-melody/internal/font"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/frametest"
 	"github.com/lahlan-h/celestial-melody/internal/sky"
 )
 
@@ -20,7 +20,6 @@ var goldenMoments = []struct {
 		notSyncedNoWeather}, []uint64{0, 5, 61}},
 	{"clock", []fixture{morningClear, nightRain, notSynced}, []uint64{0}},
 	{"weather", []fixture{morningClear, nightRain, fahrenheit, storm, noWeather}, []uint64{0, 62}},
-	{"quote", []fixture{quoteShort, quoteMiddle, quoteLong, nothingOn}, []uint64{0, 90, 240, 420, 3000}},
 	{"sun", []fixture{morningClear, nightRain, noWeather, notSynced}, []uint64{0}},
 	{"photo", []fixture{photoPlain, photoClock, photoWeather, photoWhite, photoMissing}, []uint64{0}},
 	{"now-playing", []fixture{playing, paused, noCover, nothingOn}, []uint64{0, 1, 23, 45}},
@@ -49,13 +48,7 @@ func TestShowsDrawTheirGoldenFrames(t *testing.T) {
 			for _, tick := range golden.ticks {
 				name := fmt.Sprintf("%s-%s-%04d", golden.scene, moment.name, tick)
 				t.Run(name, func(t *testing.T) {
-					path := filepath.Join("testdata", name+".png")
-					drawn := drawMoment(t, golden.scene, moment, tick)
-					if *update {
-						writePNG(t, path, drawn)
-						return
-					}
-					compareWithPNG(t, path, drawn)
+					frametest.Golden(t, name, drawMoment(t, golden.scene, moment, tick))
 				})
 			}
 		}
@@ -66,24 +59,19 @@ func TestDrawingAMomentDoesNotAllocate(t *testing.T) {
 	for _, golden := range goldenMoments {
 		for _, moment := range golden.fixtures {
 			t.Run(golden.scene+"-"+moment.name, func(t *testing.T) {
-				scene, err := New(golden.scene)
-				if err != nil {
-					t.Fatal(err)
-				}
 				var picture frame.Frame
-				inputs := moment.at(0)
 
-				allocations := testing.AllocsPerRun(700, func() {
-					scene.Draw(&picture, inputs)
-					if finite, ok := scene.(Finite); ok {
-						finite.Done(inputs)
+				frametest.NoAllocations(t, 700, func() func() {
+					scene, err := New(golden.scene)
+					if err != nil {
+						t.Fatal(err)
 					}
-					inputs.Tick++
+					inputs := moment.at(0)
+					return func() {
+						scene.Draw(&picture, inputs)
+						inputs.Tick++
+					}
 				})
-
-				if allocations != 0 {
-					t.Fatalf("Draw allocated %v times a frame, want 0", allocations)
-				}
 			})
 		}
 	}

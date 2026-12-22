@@ -29,8 +29,6 @@ type Inputs struct {
 
 	// Weather is nil when there is none worth showing: no place chosen, never fetched, or too old.
 	Weather *Weather
-	// Quote is today's. Its Text is empty when quotes are switched off.
-	Quote Quote
 	// Photo is the picture the photo scene shows, nil when there is none.
 	Photo        *frame.Frame
 	PhotoOverlay Overlay
@@ -50,11 +48,6 @@ type Weather struct {
 	PrecipitationChance int
 	// Sunrise and Sunset are today's, or zero when they are not known.
 	Sunrise, Sunset time.Time
-}
-
-// Quote is a quote of the day.
-type Quote struct {
-	Text, Author string
 }
 
 // Overlay is what the photo scene draws over a photo.
@@ -91,8 +84,9 @@ type Scene interface {
 	Draw(f *frame.Frame, in *Inputs)
 }
 
-// Finite is a scene that comes to an end, such as a quote that has been read through.
+// Finite is a scene that comes to an end, as the pieces for special days do.
 type Finite interface {
+	Scene
 	// Done reports whether the scene has shown everything it has to show.
 	Done(in *Inputs) bool
 }
@@ -114,7 +108,6 @@ var scenes = []struct {
 	{"clock-weather", func() Scene { return clockWeather{} }},
 	{"clock", func() Scene { return clock{} }},
 	{"weather", func() Scene { return weather{} }},
-	{"quote", func() Scene { return &quote{} }},
 	{"sun", newSun},
 	{"photo", func() Scene { return &photo{} }},
 	{"now-playing", func() Scene { return &nowPlaying{} }},

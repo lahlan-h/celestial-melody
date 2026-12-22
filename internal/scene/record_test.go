@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/frametest"
 )
 
 const ticksPerTurn = 180
@@ -215,18 +216,16 @@ func BenchmarkNewCover(b *testing.B) {
 }
 
 func TestTakingANewCoverDoesNotAllocate(t *testing.T) {
-	scene := &nowPlaying{}
 	var picture frame.Frame
 	covers := [2]*Inputs{playing.at(0), {
 		TicksPerSecond: testTicksPerSecond, Track: &Track{Playing: true, Cover: plainCover(white)},
 	}}
 
-	track := 0
-	allocations := testing.AllocsPerRun(10, func() {
-		scene.Draw(&picture, covers[track%2])
-		track++
+	frametest.NoAllocations(t, 10, func() func() {
+		scene, track := &nowPlaying{}, 0
+		return func() {
+			scene.Draw(&picture, covers[track%2])
+			track++
+		}
 	})
-	if allocations != 0 {
-		t.Fatalf("a new cover allocated %v times, want 0", allocations)
-	}
 }

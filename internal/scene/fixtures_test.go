@@ -23,16 +23,6 @@ func weatherOf(condition sky.Condition, isDay bool, now, high, low float64) *Wea
 	}
 }
 
-var (
-	shortQuote  = Quote{"Be here now.", "Ram Dass"}
-	middleQuote = Quote{"The stars don’t look bigger, but they do look brighter.", "Sally Ride"}
-	longQuote   = Quote{
-		"For small creatures such as we, the vastness is bearable only through love; and what is essential, " +
-			"as the fox once said to the little prince, is invisible to the eye forever.",
-		"Antoine de Saint-Exupéry",
-	}
-)
-
 // fixture is a moment that scenes are drawn at.
 type fixture struct {
 	name   string
@@ -63,10 +53,6 @@ var (
 		Now: at(7, 11), ClockSynced: true, Weather: weatherOf(sky.Snow, true, -12.2, -4, -18)}}
 	storm = fixture{"storm", Inputs{
 		Now: at(19, 28), ClockSynced: true, Weather: weatherOf(sky.Thunderstorm, true, 24, 31, 19)}}
-
-	quoteShort  = fixture{"short", Inputs{Quote: shortQuote}}
-	quoteMiddle = fixture{"middle", Inputs{Quote: middleQuote}}
-	quoteLong   = fixture{"long", Inputs{Quote: longQuote}}
 
 	photoPlain = fixture{"none", Inputs{Photo: demoPhoto()}}
 	photoClock = fixture{"clock", Inputs{
