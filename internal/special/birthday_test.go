@@ -160,6 +160,23 @@ func TestPlanetAnglesNeverLeap(t *testing.T) {
 	}
 }
 
+func TestBirthdayEndsWithItsDateSpacedEvenly(t *testing.T) {
+	for month := time.January; month <= time.December; month++ {
+		for _, year := range []int{1911, 1996, 2008} {
+			born := time.Date(year, month, 14, 0, 0, 0, 0, time.UTC)
+			piece := NewBirthday(born).(*birthday)
+			inputs := scene.Inputs{TicksPerSecond: birthdayTicksPerSecond, Now: born.AddDate(30, 0, 0)}
+			var picture frame.Frame
+			piece.Draw(&picture, &inputs)
+			inputs.Tick = uint64(piece.arriveStep + endAfter - 1)
+			piece.Draw(&picture, &inputs)
+			if gaps, _, _ := captionGaps(&picture); len(gaps) != 2 || gaps[0] != gaps[1] {
+				t.Errorf("%s is held with gaps of %v columns", born.Format("2 Jan 2006"), gaps)
+			}
+		}
+	}
+}
+
 func TestBirthdayDatesAreThoseOfTheDisplaysZone(t *testing.T) {
 	for _, zone := range []*time.Location{
 		time.FixedZone("fourteen hours east", 14*3600), time.UTC, time.FixedZone("eleven hours west", -11*3600),

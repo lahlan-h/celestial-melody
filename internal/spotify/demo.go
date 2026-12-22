@@ -8,7 +8,6 @@ import (
 	"math"
 	"sync"
 
-	"github.com/lahlan-h/celestial-melody/internal/font"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 )
@@ -64,8 +63,8 @@ func drawDemoCover() image.Image {
 	const samples = 2 // each way, which smooths the edges
 
 	title := &frame.Frame{}
-	font.Draw(title, 0, 0, "LONG WAY", frame.Color{R: 255})
-	font.Draw(title, 0, 8, "ROUND", frame.Color{R: 255})
+	scene.DrawText(title, 0, 0, "LONG WAY", frame.Color{R: 255})
+	scene.DrawText(title, 0, 8, "ROUND", frame.Color{R: 255})
 
 	picture := image.NewRGBA(image.Rect(0, 0, demoCoverSide, demoCoverSide))
 	for y := range demoCoverSide {

@@ -160,10 +160,10 @@ func TestInstallIsRefusedForEveryWayTheRegistryOrTheImageCanBeWrong(t *testing.T
 		{"a 500", fault("/manifests/", http.StatusInternalServerError), "(500)"},
 		{"a 500 for the layer", func(d *device) {
 			d.registry.Fault = registrytest.Status("/blobs/"+d.published.Layer.Digest, http.StatusInternalServerError)
-		}, "the registry failed while sending the layer (500)"},
+		}, "the update server failed while sending the layer (500)"},
 		{"a layer that stalls", broken(registrytest.Stalls), "stalled"},
 		{"a connection reset in the middle of the layer", broken(registrytest.Resets),
-			"the connection to the registry was lost during the layer"},
+			"the connection to the update server was lost"},
 		{"a layer cut short", broken(registrytest.EndsEarly), "cut short"},
 		{"a layer longer than its manifest says", broken(registrytest.RunsOn), "longer than"},
 		{"a layer whose bytes do not match its digest", func(d *device) {
@@ -258,9 +258,9 @@ func TestInstallIsRefusedWhenAStagedProgramDoesNotBehave(t *testing.T) {
 		{"a program that hangs", "updater", "#!/bin/sh\nsleep 30 &\nwait\n", "did not finish within 5s"},
 		{"a program that cannot be run at all", "app", "not a program\n", "the new app did not answer --version"},
 		{"a self-check that fails", "updater",
-			"#!/bin/sh\nif [ \"$1\" = self-check ]; then echo the registry refused the token >&2; exit 1; fi\necho " +
+			"#!/bin/sh\nif [ \"$1\" = self-check ]; then echo the update server refused the token >&2; exit 1; fi\necho " +
 				newVersion + "\n",
-			"the new updater failed its self-check (exit status 1): the registry refused the token"},
+			"the new updater failed its self-check (exit status 1): the update server refused the token"},
 	}
 
 	for _, test := range cases {
@@ -385,7 +385,7 @@ func TestAFailedCheckSaysWhyAndKeepsWhatWasFound(t *testing.T) {
 	u.Wait()
 
 	status := u.Status()
-	want := "could not check: the registry is limiting requests (429); try again later, nothing was changed"
+	want := "the update server is limiting requests (429); try again later"
 	if status.Error != want {
 		t.Errorf("error = %q, want %q", status.Error, want)
 	}

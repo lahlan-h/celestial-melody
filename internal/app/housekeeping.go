@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/director"
@@ -167,19 +168,33 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 		MusicTakesOver:  chosen.Music.TakesOver,
 		TwentyFourHour:  chosen.Clock.TwentyFourHour,
 		Fahrenheit:      chosen.Weather.Units == "fahrenheit",
+		Planets:         scene.PlanetsLook(chosen.Planets),
+		Southern:        chosen.Weather.Place != nil && chosen.Weather.Place.Latitude < 0,
 	}
-	if !chosen.Schedule.Enabled {
+	if a.layoutByHand {
 		return plan
 	}
-	for _, entry := range chosen.Schedule.Entries {
-		if (a.onTrial || a.litByHand) && entry.Show == director.Off {
-			continue
-		}
-		plan.Schedule = append(plan.Schedule, director.ScheduleEntry{
-			From: minuteOfDay(entry.From), To: minuteOfDay(entry.To), Show: entry.Show,
+	plan.Schedule = scheduleOf(chosen.Schedule)
+	if a.onTrial || a.litByHand {
+		plan.Schedule = slices.DeleteFunc(plan.Schedule, func(entry director.ScheduleEntry) bool {
+			return entry.Show == director.Off
 		})
 	}
 	return plan
+}
+
+// scheduleOf puts the schedule in the director's terms. One that is switched off has no entries.
+func scheduleOf(chosen settings.Schedule) []director.ScheduleEntry {
+	if !chosen.Enabled {
+		return nil
+	}
+	entries := make([]director.ScheduleEntry, len(chosen.Entries))
+	for index, entry := range chosen.Entries {
+		entries[index] = director.ScheduleEntry{
+			From: minuteOfDay(entry.From), To: minuteOfDay(entry.To), Show: entry.Show,
+		}
+	}
+	return entries
 }
 
 // minuteOfDay reads an HH:MM that the settings have already checked.

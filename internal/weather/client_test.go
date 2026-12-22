@@ -61,7 +61,7 @@ func TestTheForecastIsAskedForAsDocumentedAndRead(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, query.Get(name), want)
 		}
 	}
-	if want := (conditions{0, 34.6, 33.2, 21, 19.4, 359}); got.current != want {
+	if want := (conditions{0, 34.6, 33.2, 21, 19.4}); got.current != want {
 		t.Errorf("current = %v, want %v", got.current, want)
 	}
 	if len(got.hours) != 7*24 || len(got.days) != 7 {

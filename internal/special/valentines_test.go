@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lahlan-h/celestial-melody/internal/font"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/frametest"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
@@ -133,8 +132,8 @@ func TestEveryHourFitsThePanelAndReadsAsTheOwnerReadsIt(t *testing.T) {
 			t.Errorf("%d o'clock is written %q and %q, want %q", hour, twelve, twentyFour, written)
 		}
 		for _, text := range []string{twelve, twentyFour} {
-			if inked := captionFace.Width("North, "+text) - font.Gap; inked > frame.Width-2 {
-				t.Errorf("%q is %d columns wide", "North, "+text, inked)
+			if width := scene.TextWidth("North, " + text); width > frame.Width-2 {
+				t.Errorf("%q is %d columns wide", "North, "+text, width)
 			}
 		}
 	}

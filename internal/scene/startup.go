@@ -318,7 +318,7 @@ func (s *startup) tearApart(step int) {
 	s.tornDX, s.tornDY = s.comet.screenVelocity()
 
 	// Any seed would do: this one was chosen by eye for the ring it makes
-	random := startupDice(77)
+	random := dice(77)
 	for index := range s.fragments {
 		b := s.comet
 		energy := 0.93 + 0.15*random.spread()
@@ -598,16 +598,3 @@ func (l *lightMap) show(f *frame.Frame) {
 		f.Pix[index] = uint8(min(level, 255))
 	}
 }
-
-// startupDice is a small generator with a fixed seed, so that every start is the same.
-type startupDice uint32
-
-func (d *startupDice) roll() float32 {
-	*d ^= *d << 13
-	*d ^= *d >> 17
-	*d ^= *d << 5
-	return float32(*d>>8) / (1 << 24)
-}
-
-// spread is a value from -1 to 1, more often near the middle.
-func (d *startupDice) spread() float32 { return d.roll() + d.roll() - 1 }

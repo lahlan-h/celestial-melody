@@ -113,6 +113,21 @@ func (a *App) changePIN(response http.ResponseWriter, request *http.Request) {
 	writeJSON(response, http.StatusOK, nothing{})
 }
 
+func (a *App) removePIN(response http.ResponseWriter, request *http.Request) {
+	var entered struct {
+		Current string `json:"current"`
+	}
+	if !readJSON(response, request, &entered) {
+		return
+	}
+	// Without a PIN the dashboard is already as open as was asked for
+	if err := a.guard.Remove(entered.Current); err != nil && !errors.Is(err, pin.ErrNotSet) {
+		a.refusePIN(response, err)
+		return
+	}
+	writeJSON(response, http.StatusOK, nothing{})
+}
+
 func (a *App) refusePIN(response http.ResponseWriter, err error) {
 	var lockedOut *pin.LockedOutError
 	switch {

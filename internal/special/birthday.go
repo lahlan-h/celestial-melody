@@ -2,10 +2,8 @@ package special
 
 import (
 	"math"
-	"strconv"
 	"time"
 
-	"github.com/lahlan-h/celestial-melody/internal/font"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/orbit"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
@@ -76,6 +74,8 @@ func planetAngle(planet orbit.Planet, moment time.Time) float64 {
 // planet where it really was.
 type birthday struct {
 	bornOn time.Time
+	// yearEnd is where the year ends on the panel, so that the day of birth comes to rest in the middle
+	yearEnd int
 
 	started     bool
 	firstTick   uint64
@@ -92,7 +92,7 @@ type birthday struct {
 
 // NewBirthday makes the piece for someone born on the given date. Only its year, month and day count.
 func NewBirthday(bornOn time.Time) scene.Finite {
-	return &birthday{bornOn: bornOn}
+	return &birthday{bornOn: bornOn, yearEnd: yearEndOf(bornOn)}
 }
 
 func (s *birthday) begin(in *scene.Inputs) {
@@ -276,29 +276,11 @@ func (s *birthday) drawSun(step int, climbed float32) {
 	}
 }
 
-// drawDate writes the date the sky shows. It is the only place that knows the lettering.
+// drawDate writes the date the sky shows.
 func (s *birthday) drawDate(f *frame.Frame, moment time.Time, speed float32, step int) {
-	const row, dayRight, monthLeft, yearLeft = 57, 18, 20, 37
-	face := font.Small
-
 	shown := clampUnit(float32(step-dateStep) / dateSteps)
-	if shown == 0 {
-		return
-	}
 	arrived := easeInOut(float32(step-s.arriveStep) / 12)
 	color := lightColor{110, 150, 175}.toward(lightColor{255, 255, 255}, arrived)
-	write := func(x int, text string, level float32) {
-		face.Draw(f, x, row, text,
-			frame.Color{R: uint8(color.r * level), G: uint8(color.g * level), B: uint8(color.b * level)})
-	}
-
-	var digits [4]byte
-	year, month, day := moment.Date()
 	// The day and month would only flicker at speed, so they stand aside until the date can be read
-	if steady := shown * clampUnit(1-speed*14); steady > 0.1 {
-		number := string(strconv.AppendInt(digits[:0], int64(day), 10))
-		write(dayRight-face.Width(number), number, steady)
-		write(monthLeft, month.String()[:3], steady)
-	}
-	write(yearLeft, string(strconv.AppendInt(digits[:0], int64(year), 10)), shown)
+	writeDate(f, moment, s.yearEnd, color, shown*clampUnit(1-speed*14), shown)
 }

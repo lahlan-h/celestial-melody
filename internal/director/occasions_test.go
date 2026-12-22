@@ -61,7 +61,7 @@ func TestThePictureFallsOnlyAtTheMomentOfSwitchingOff(t *testing.T) {
 		onTrial := switchedOff(basicPlan())
 		onTrial.StaysLit = true
 		inBubble(t, onTrial, nil, func(t *testing.T, r *rig) {
-			r.wantDrawn("during the trial", clockWeatherScene)
+			r.wantDrawn("during the trial", planetsScene)
 			r.SetPlan(switchedOff(basicPlan()))
 			r.frame()
 			if !r.off {
@@ -98,7 +98,7 @@ func TestTheScheduleSwitchesOffWithoutTheFall(t *testing.T) {
 
 func TestSwitchingOnAgainFadesInAndInterruptsTheFall(t *testing.T) {
 	inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
-		full := colorOf(clockWeatherScene)
+		full := colorOf(planetsScene)
 		r.SetPlan(switchedOff(basicPlan()))
 		r.frames(tipFrames + 1)
 		r.SetPlan(basicPlan())
@@ -147,7 +147,7 @@ func TestTheNeedleDropsOnlyWhenMusicTakesOver(t *testing.T) {
 			r.SetTrack(nil)
 			r.frame()
 			r.after(stoppedGrace)
-			r.wantDrawn("when the music has stopped", clockWeatherScene)
+			r.wantDrawn("when the music has stopped", planetsScene)
 			if isNeedle(r) {
 				t.Error("the needle dropped on the way back")
 			}
@@ -228,7 +228,7 @@ func TestAPieceBeginsWithTheFirstFrameOfItsTimeAndNotTooLate(t *testing.T) {
 		piece.From, piece.Until = r.now.Add(time.Second), r.now.Add(2*time.Second)
 		r.OfferSpecial(piece)
 		r.after(time.Second - 1)
-		r.wantDrawn("just before", clockWeatherScene)
+		r.wantDrawn("just before", planetsScene)
 		r.after(1)
 		r.wantDrawn("at its time", specialScene)
 
@@ -236,7 +236,7 @@ func TestAPieceBeginsWithTheFirstFrameOfItsTimeAndNotTooLate(t *testing.T) {
 		late.Until = r.now
 		r.OfferSpecial(late)
 		r.frames(pieceFrames + 1)
-		r.wantDrawn("when it is too late", clockWeatherScene)
+		r.wantDrawn("when it is too late", planetsScene)
 	})
 }
 
@@ -269,7 +269,7 @@ func TestAPieceWaitsWhileTheDisplayShowsNoLayout(t *testing.T) {
 				r.frame()
 				test.clear(r)
 				r.frame()
-				r.wantDrawn("after an interruption", clockWeatherScene)
+				r.wantDrawn("after an interruption", planetsScene)
 			})
 		})
 	}
@@ -305,6 +305,38 @@ func TestAPieceSomebodyAsksForGoesFirstAndTheOneThatIsDueFollows(t *testing.T) {
 	})
 }
 
+func TestAPieceIsStopped(t *testing.T) {
+	inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+		r.PlaySpecial(r.piece("valentines"))
+		r.frames(5)
+		r.StopSpecial()
+		r.frame()
+		r.wantView("when it is stopped", Planets, BecauseChosen)
+		r.wantDrawn("when it is stopped", planetsScene)
+
+		r.PlaySpecial(r.piece("valentines"))
+		r.StopSpecial()
+		r.frame()
+		r.wantDrawn("stopped before it began", planetsScene)
+
+		// Nothing is left of a stop that had nothing to end, nor of one from before
+		r.SetPlan(switchedOff(basicPlan()))
+		r.StopSpecial()
+		r.frame()
+		r.SetPlan(basicPlan())
+		r.PlaySpecial(r.piece("birthday"))
+		r.frames(2)
+		r.wantDrawn("the next one", specialScene)
+
+		r.OfferSpecial(r.piece("anniversary"))
+		r.StopSpecial()
+		r.frame()
+		if got := r.Status().Piece; got != "anniversary" {
+			t.Errorf("playing %q after the stop, want the piece that is due", got)
+		}
+	})
+}
+
 func TestAPieceWhoseMomentDoesNotComeAgainInterruptsAnother(t *testing.T) {
 	inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
 		r.PlaySpecial(r.piece("birthday"))
@@ -328,7 +360,7 @@ func TestGoingDarkForTheHeatForgetsWhatWasShown(t *testing.T) {
 		r.frames(20)
 		r.GoDark()
 		r.after(time.Minute)
-		if got := r.picture.At(0, 0); got.R >= colorOf(clockWeatherScene).R/4 {
+		if got := r.picture.At(0, 0); got.R >= colorOf(planetsScene).R/4 {
 			t.Errorf("the first frame is %v, want nearly black", got)
 		}
 	})

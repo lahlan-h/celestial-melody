@@ -85,7 +85,7 @@ func TestANewPreviewHasPhotosAndIsNotFurnishedTwice(t *testing.T) {
 	if used := first.app.library.Usage(); used.PhotoCount != 4 {
 		t.Errorf("a new preview has %d photos", used.PhotoCount)
 	}
-	first.shows("photos-info", "chosen")
+	first.shows("photos", "chosen")
 	again := startConfigured(t, Config{Dev: true, DataDirectory: directory}, nil)
 	if used := again.app.library.Usage(); used.PhotoCount != 4 {
 		t.Errorf("a preview that is started again has %d photos", used.PhotoCount)

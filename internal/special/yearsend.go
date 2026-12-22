@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lahlan-h/celestial-melody/internal/font"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 )
@@ -233,9 +232,10 @@ func drawYearNumber(f *frame.Frame, year int) {
 	const left, top = 10, 27
 	var digits [8]byte
 	var small frame.Frame
-	width := font.Draw(&small, 0, 0, string(strconv.AppendInt(digits[:0], int64(year), 10)), freshColor)
-	for y := range font.Height {
-		for x := range width {
+	number := string(strconv.AppendInt(digits[:0], int64(year), 10))
+	scene.DrawText(&small, 0, 0, number, freshColor)
+	for y := range scene.TextHeight {
+		for x := range scene.TextWidth(number) {
 			if small.At(x, y) != (frame.Color{}) {
 				f.FillRect(left+x*numberScale, top+y*numberScale, numberScale, numberScale, freshColor)
 			}

@@ -40,14 +40,22 @@ const (
 	Damaged
 )
 
-// Error is every failure this package reports. Its text is a plain reason fit for the dashboard.
+// Error is every failure this package reports.
 type Error struct {
-	Kind   Kind
+	Kind Kind
+	// Reason is for the dashboard, whose owner knows the registry as the update server.
 	Reason string
+	// Detail is what the journal and the command line add to it, or empty.
+	Detail string
 	Cause  error
 }
 
-func (e *Error) Error() string { return e.Reason }
+func (e *Error) Error() string {
+	if e.Detail == "" {
+		return e.Reason
+	}
+	return e.Reason + ": " + e.Detail
+}
 
 func (e *Error) Unwrap() error { return e.Cause }
 
@@ -79,25 +87,26 @@ func transportError(ctx context.Context, what string, err error) error {
 		return &Error{Kind: Timeout, Reason: "the download of " + what + " stalled", Cause: err}
 	}
 
+	detail := what + ": " + rootCause(err).Error()
 	var invalid x509.CertificateInvalidError
 	if errors.As(err, &invalid) && invalid.Reason == x509.Expired {
 		// A device without a clock battery starts in the past, where every certificate is "not yet
 		// valid": far more likely than a registry serving an expired one
-		reason := "the registry's certificate is not valid at this device's date; the clock may not be set yet"
-		return &Error{Kind: ClockWrong, Reason: reason, Cause: err}
+		reason := "the update server's certificate is not valid at this device's date; the clock may not be set yet"
+		return &Error{Kind: ClockWrong, Reason: reason, Detail: detail, Cause: err}
 	}
 	var unknownAuthority x509.UnknownAuthorityError
 	var wrongHost x509.HostnameError
 	var verification *tls.CertificateVerificationError
 	if errors.As(err, &invalid) || errors.As(err, &unknownAuthority) || errors.As(err, &wrongHost) ||
 		errors.As(err, &verification) {
-		reason := "the registry's certificate was not accepted: " + rootCause(err).Error()
-		return &Error{Kind: BadCertificate, Reason: reason, Cause: err}
+		return &Error{Kind: BadCertificate, Reason: "the update server's certificate was not accepted", Detail: detail,
+			Cause: err}
 	}
 
 	var network net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &network) && network.Timeout()) {
-		return &Error{Kind: Timeout, Reason: "the registry did not answer in time for " + what, Cause: err}
+		return &Error{Kind: Timeout, Reason: "the update server did not answer in time", Detail: detail, Cause: err}
 	}
 	if errors.Is(err, context.Canceled) {
 		return err
@@ -107,21 +116,15 @@ func transportError(ctx context.Context, what string, err error) error {
 	}
 
 	var operation *net.OpError
-	if errors.As(err, &operation) && operation.Op == "dial" {
-		reason := "could not reach the registry for " + what + ": " + rootCause(err).Error()
-		return &Error{Kind: Unreachable, Reason: reason, Cause: err}
-	}
 	var lookup *net.DNSError
-	if errors.As(err, &lookup) {
-		reason := "could not find the registry's address for " + what + ": " + rootCause(err).Error()
-		return &Error{Kind: Unreachable, Reason: reason, Cause: err}
+	if errors.As(err, &operation) && operation.Op == "dial" || errors.As(err, &lookup) {
+		return &Error{Kind: Unreachable, Reason: "the update server could not be reached", Detail: detail, Cause: err}
 	}
-	reason := "the connection to the registry was lost during " + what + ": " + rootCause(err).Error()
-	return &Error{Kind: Interrupted, Reason: reason, Cause: err}
+	return &Error{Kind: Interrupted, Reason: "the connection to the update server was lost", Detail: detail, Cause: err}
 }
 
 // rootCause strips what the standard library puts in front of a network error (the request line,
-// the addresses of both ends): the dashboard has no use for them.
+// the addresses of both ends): nobody has a use for them.
 func rootCause(err error) error {
 	var request *url.Error
 	if errors.As(err, &request) {

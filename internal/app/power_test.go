@@ -17,11 +17,11 @@ import (
 func TestTheSwitchTurnsThePanelOffAndOnAgain(t *testing.T) {
 	r := startApp(t, false, nil)
 	r.connectPanel()
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 	r.set(`{"power":"off"}`)
 	r.shows("off", "power")
 	r.set(`{"power":"on"}`)
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 	if code, _ := r.change(http.MethodPatch, "/api/settings", `{"power":"maybe"}`); code != http.StatusBadRequest {
 		t.Errorf("an unknown power answered %d", code)
 	}
@@ -34,14 +34,14 @@ func TestSwitchingOnBeatsAScheduledOffUntilItIsSwitchedOffAgain(t *testing.T) {
 	r.shows("off", "schedule")
 	// It is "on" already: the schedule is what keeps it dark
 	r.set(`{"power":"on"}`)
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 	r.set(`{"brightness":44}`)
 	time.Sleep(200 * time.Millisecond)
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 	r.set(`{"power":"off"}`)
 	r.shows("off", "power")
 	r.set(`{"power":"on"}`)
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 }
 
 func TestAReleaseOnTrialProvesItselfOnADisplayThatIsSwitchedOff(t *testing.T) {
@@ -55,7 +55,7 @@ func TestAReleaseOnTrialProvesItselfOnADisplayThatIsSwitchedOff(t *testing.T) {
 	r.updater.answer(http.StatusOK, `{"version":"9.8.7","phase":"confirming"}`)
 	r.connectPanel()
 	time.Sleep(3 * time.Second)
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 
 	r.updater.answer(http.StatusOK, `{"version":"9.8.7","phase":"idle"}`)
 	r.shows("off", "power")
@@ -131,7 +131,7 @@ func idleApp(t *testing.T, directory string, changes ...string) *App {
 
 func (a *App) choose(t *testing.T, change string) {
 	t.Helper()
-	if answer := httptest.NewRecorder(); !a.patchSettings(answer, []byte(change)) {
+	if answer := httptest.NewRecorder(); !a.patchSettings(answer, []byte(change), false) {
 		t.Fatalf("%s answered %d %s", change, answer.Code, answer.Body)
 	}
 }
@@ -288,11 +288,30 @@ func TestACardThatFailsWhileTheDisplayIsOffDoesNotKeepItDark(t *testing.T) {
 	t.Run("the dashboard switches it on", func(t *testing.T) {
 		a := newApp(t)
 		answer := httptest.NewRecorder()
-		if a.patchSettings(answer, []byte(`{"power":"on"}`)); answer.Code != http.StatusInsufficientStorage {
+		if a.patchSettings(answer, []byte(`{"power":"on"}`), false); answer.Code != http.StatusInsufficientStorage {
 			t.Errorf("answered %d, want 507", answer.Code)
 		}
 		if a.isDark(june(1, 23, 0, 1)) {
 			t.Error("it is still dark")
 		}
 	})
+}
+
+// The plug is pulled before the app has noted when the display was switched off the second time.
+func TestASecondTimeOffIsNotTakenForTheFirstAfterARestart(t *testing.T) {
+	directory := t.TempDir()
+	notNew(t, directory)
+	a := idleApp(t, directory, "{"+offEveryNight+"}", `{"power":"off"}`)
+	a.followSchedule(june(1, 21, 0, 0))
+	a.followSchedule(june(2, 7, 0, 0))
+	if a.isDark(june(2, 7, 0, 0)) {
+		t.Fatal("the schedule did not switch the display on in the morning")
+	}
+	a.choose(t, `{"power":"off"}`)
+
+	a = idleApp(t, directory)
+	a.followSchedule(june(2, 21, 0, 5))
+	if !a.isDark(june(2, 21, 0, 5)) {
+		t.Error("the display came on although it was switched off by hand")
+	}
 }

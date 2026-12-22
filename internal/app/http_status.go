@@ -92,8 +92,9 @@ type displayStatus struct {
 	Paused bool         `json:"paused"`
 	Photo  *photoStatus `json:"photo"`
 	// Piece is the piece for a special day that is playing, or empty.
-	Piece      string `json:"piece"`
-	Brightness int    `json:"brightness"`
+	Piece string `json:"piece"`
+	outlook
+	Brightness int `json:"brightness"`
 	// Scene is the test pattern, or empty, and Scenes are the ones there are.
 	Scene  string   `json:"scene"`
 	Scenes []string `json:"scenes"`
@@ -220,6 +221,12 @@ func (a *App) displayStatus() displayStatus {
 		return report
 	}
 	report.Piece = shown.Piece
+	isBehind := shown.Showing == director.Test || shown.Showing == director.Setup
+	if !isBehind && a.display.clockSynced.Load() {
+		// Music that is there now is no reason to expect it when a display that is off comes back
+		isMusicOver := shown.MusicPresent && chosen.Music.TakesOver && shown.Showing != director.Off
+		report.outlook = a.outlookAt(a.display.now(), isMusicOver)
+	}
 	if shown.PhotoID != "" {
 		// A photo deleted a moment ago has no album any more
 		if album, err := a.library.AlbumOf(shown.PhotoID); err == nil {
@@ -231,6 +238,8 @@ func (a *App) displayStatus() displayStatus {
 
 // displayRequest is the body of POST /api/display. A field left out stays as it is.
 type displayRequest struct {
+	// Layout is shown now, whatever the schedule says and also when the display is off.
+	Layout     *string `json:"layout"`
 	Scene      *string `json:"scene"`
 	Brightness *int    `json:"brightness"`
 }
@@ -240,19 +249,28 @@ func (a *App) changeDisplay(response http.ResponseWriter, request *http.Request)
 	if !readJSON(response, request, &wanted) {
 		return
 	}
-	if wanted.Scene == nil && wanted.Brightness == nil {
-		writeError(response, http.StatusBadRequest, "Give a scene, a brightness or both.")
+	if wanted == (displayRequest{}) {
+		writeError(response, http.StatusBadRequest, "Give a layout, a scene or a brightness.")
 		return
 	}
+	power := ""
+	if wanted.Layout != nil {
+		power = "on"
+	}
 	change, err := json.Marshal(struct {
+		Layout      *string `json:"layout,omitempty"`
+		Power       string  `json:"power,omitempty"`
 		TestPattern *string `json:"test_pattern,omitempty"`
 		Brightness  *int    `json:"brightness,omitempty"`
-	}{wanted.Scene, wanted.Brightness})
+	}{wanted.Layout, power, wanted.Scene, wanted.Brightness})
 	if err != nil {
 		writeError(response, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if a.patchSettings(response, change) {
+	if a.patchSettings(response, change, wanted.Layout != nil) {
+		if wanted.Layout != nil {
+			a.director.StopSpecial()
+		}
 		writeJSON(response, http.StatusOK, a.displayStatus())
 	}
 }
@@ -283,13 +301,14 @@ func (a *App) serveSettings(response http.ResponseWriter, _ *http.Request) {
 
 func (a *App) changeSettings(response http.ResponseWriter, request *http.Request) {
 	change, isRead := readBody(response, request, maxRequestBody)
-	if isRead && a.patchSettings(response, change) {
+	if isRead && a.patchSettings(response, change, false) {
 		writeJSON(response, http.StatusOK, a.settings.Current())
 	}
 }
 
-// patchSettings changes the settings and what follows them, or answers the request and returns false.
-func (a *App) patchSettings(response http.ResponseWriter, change []byte) bool {
+// patchSettings changes the settings and what follows them, or answers the request and returns false. See
+// noteByHand for isLayoutShown.
+func (a *App) patchSettings(response http.ResponseWriter, change []byte, isLayoutShown bool) bool {
 	err := a.settings.Patch(change)
 	var refused *settings.InvalidError
 	if errors.As(err, &refused) {
@@ -297,7 +316,7 @@ func (a *App) patchSettings(response http.ResponseWriter, change []byte) bool {
 		return false
 	}
 	// Also after a failure to save, because the display is switched on all the same
-	a.noteSwitching(change)
+	a.noteByHand(change, isLayoutShown && err == nil)
 	a.applySettings()
 	if err != nil {
 		a.config.Log.Print(err)

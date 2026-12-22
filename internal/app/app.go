@@ -110,15 +110,18 @@ type App struct {
 	updaterSeen atomic.Pointer[updater.Status]
 
 	// planning keeps two changes of the settings from being handed to the display in the wrong order. It
-	// guards onTrial, litByHand and heldSince.
+	// guards onTrial, litByHand, layoutByHand and heldSince.
 	planning sync.Mutex
 	// onTrial is true while the updater has yet to decide whether this release works. See planOf.
 	onTrial bool
 	// litByHand is true once somebody has switched the display on, which beats a schedule that has it off. The
 	// schedule's next change ends that, and so do a new schedule and a restart.
 	litByHand bool
-	// heldSince is the moment after which a change of the schedule ends what was switched by hand. It is zero
-	// until housekeeping has seen the switch and knows the time.
+	// layoutByHand is true once somebody has asked for a layout to be shown now, which beats every entry of the
+	// schedule. It ends as litByHand does, except that it outlasts switching the display off and on.
+	layoutByHand bool
+	// heldSince is the moment after which a change of the schedule ends what was chosen by hand. It is zero
+	// until housekeeping has seen the choice and knows the time.
 	heldSince time.Time
 
 	// Used by the housekeeping goroutine alone

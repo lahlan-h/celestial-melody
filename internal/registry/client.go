@@ -117,10 +117,10 @@ func New(settings Settings, timeouts Timeouts) (*Client, error) {
 		Transport: transport,
 		CheckRedirect: func(next *http.Request, via []*http.Request) error {
 			if len(via) > maxRedirects {
-				return wrongShape("the registry redirects without end")
+				return wrongShape("the update server redirects without end")
 			}
 			if secure && next.URL.Scheme != "https" {
-				return wrongShape("the registry redirects from https to an address without it")
+				return wrongShape("the update server redirects from https to an address without it")
 			}
 			return nil
 		},
@@ -274,7 +274,7 @@ func (c *Client) manifest(ctx context.Context, reference string, expected descri
 	}
 	// The header is optional, but the specification requires a client to check one that is sent
 	if header := response.Header.Get("Docker-Content-Digest"); header != "" && header != digest {
-		reason := what + " does not match the digest the registry sent with it"
+		reason := what + " does not match the digest the update server sent with it"
 		return manifest{}, &Error{Kind: Damaged, Reason: reason}
 	}
 
@@ -429,7 +429,7 @@ func (c *Client) blobURL(digest string) *url.URL {
 // with what the manifest promised.
 func checkBlobHeaders(what string, response *http.Response, digest string, size int64) error {
 	if response.ContentLength >= 0 && response.ContentLength != size {
-		return wrongShape("%s is %d bytes at the registry; its manifest says %d", what,
+		return wrongShape("%s is %d bytes at the update server; its manifest says %d", what,
 			response.ContentLength, size)
 	}
 	if header := response.Header.Get("Docker-Content-Digest"); header != "" && header != digest {
@@ -493,7 +493,7 @@ func (c *Client) fetchToken(ctx context.Context, realm, service string) (string,
 	const what = "the access token"
 	target, err := url.Parse(realm)
 	if err != nil || target.Host == "" || (target.Scheme != "https" && target.Scheme != c.base.Scheme) {
-		reason := "the registry's login challenge names a token service this device will not use"
+		reason := "the update server's login challenge names a token service this device will not use"
 		return "", &Error{Kind: Unauthorised, Reason: reason}
 	}
 	query := target.Query()
@@ -547,17 +547,17 @@ func (c *Client) statusError(what string, response *http.Response) error {
 	status := response.StatusCode
 	switch {
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
-		reason := "the registry refused anonymous access to " + what + " (" + said + ")"
+		reason := "the update server refused anonymous access to " + what + " (" + said + ")"
 		return &Error{Kind: Unauthorised, Reason: reason}
 	case status == http.StatusNotFound:
-		return &Error{Kind: NotFound, Reason: "the registry does not have " + what + " (" + said + ")"}
+		return &Error{Kind: NotFound, Reason: "the update server does not have " + what + " (" + said + ")"}
 	case status == http.StatusTooManyRequests:
-		reason := "the registry is limiting requests (" + said + "); try again later"
+		reason := "the update server is limiting requests (" + said + "); try again later"
 		return &Error{Kind: RateLimited, Reason: reason}
 	case status >= 500:
-		return &Error{Kind: ServerError, Reason: "the registry failed while sending " + what + " (" + said + ")"}
+		return &Error{Kind: ServerError, Reason: "the update server failed while sending " + what + " (" + said + ")"}
 	}
-	return wrongShape("the registry answered %s for %s", said, what)
+	return wrongShape("the update server answered %s for %s", said, what)
 }
 
 // registryErrorCode reads the first error code of a registry's JSON error body, such as

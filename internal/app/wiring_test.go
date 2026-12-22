@@ -92,18 +92,38 @@ func TestMusicTakesOverAndGivesBack(t *testing.T) {
 	r.app.spotify.SetDemo(true)
 	r.shows("now-playing", "music")
 	r.set(`{"music":{"takes_over":false}}`)
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 	r.set(`{"music":{"takes_over":true}}`)
 	r.shows("now-playing", "music")
 	r.app.spotify.SetDemo(false)
 	// The director holds on through the gap between two tracks
 	deadline := time.Now().Add(2 * time.Minute)
-	for r.app.director.Status().Showing != "clock-weather" {
+	for r.app.director.Status().Showing != "planets" {
 		if time.Now().After(deadline) {
 			t.Fatal("the music never gave the display back")
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// Music would take over the next layout as well, so while it plays no change of the schedule can be seen.
+func TestNothingIsForetoldThatMusicWillHide(t *testing.T) {
+	r := startApp(t, false, clockIsSet)
+	r.connectPanel()
+	r.app.spotify.SetDemo(true)
+	r.set(`{"music":{"takes_over":false},"layout":"now-playing","schedule":{"enabled":true,"entries":[{"from":"00:00","to":"12:00","show":"now-playing"},` +
+		`{"from":"12:00","to":"00:00","show":"weather"}]}}`)
+	r.post("/api/display", `{"layout":"now-playing"}`)
+	foretells := func(name string, isForetold bool) {
+		t.Helper()
+		r.statusBecomes(name, "display", func(display map[string]any) bool {
+			return display["showing"] == "now-playing" && (display["until"] != nil) == isForetold
+		})
+	}
+	r.shows("now-playing", "chosen")
+	foretells("a change", true)
+	r.set(`{"music":{"takes_over":true}}`)
+	foretells("no change", false)
 }
 
 // offAllDay switches the display off at any time of day.
@@ -122,7 +142,7 @@ func TestTheScheduleSwitchesThePanelOffAndTheHealthCheckStaysLit(t *testing.T) {
 		t.Error("the health check forgot that the panel was lit")
 	}
 	r.set(`{"schedule":{"enabled":false}}`)
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 }
 
 func TestAReleaseOnTrialAtNightProvesItselfBeforeItGoesDark(t *testing.T) {
@@ -138,7 +158,7 @@ func TestAReleaseOnTrialAtNightProvesItselfBeforeItGoesDark(t *testing.T) {
 	r.updater.answer(http.StatusOK, `{"version":"9.8.7","phase":"confirming"}`)
 	r.connectPanel()
 	time.Sleep(3 * time.Second)
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 
 	r.updater.answer(http.StatusOK, `{"version":"9.8.7","phase":"idle"}`)
 	r.shows("off", "schedule")

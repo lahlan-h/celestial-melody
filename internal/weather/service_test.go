@@ -135,7 +135,7 @@ func TestNoRequestIsMadeWhenNoPlaceIsChosen(t *testing.T) {
 			t.Error("the panel has weather")
 		}
 		got, _ := json.Marshal(w.service.View(false))
-		want := `{"place":null,"units":"celsius","temperature_unit":"°C","wind_unit":"km/h","fetched_at":null,` +
+		want := `{"place":null,"units":"celsius","wind_unit":"km/h","fetched_at":null,` +
 			`"stale":false,"error":"","current":null,"hourly":[],"daily":[]}`
 		if string(got) != want {
 			t.Errorf("view = %s\nwant   %s", got, want)
@@ -169,7 +169,7 @@ func TestTheDashboardGetsTheDocumentedShape(t *testing.T) {
 		w.choose(&melbourne)
 		view := w.service.View(false)
 
-		if len(view.Hourly) != 24 || len(view.Daily) != 7 {
+		if len(view.Hourly) != 25 || len(view.Daily) != 7 {
 			t.Fatalf("%d hours and %d days", len(view.Hourly), len(view.Daily))
 		}
 		view.Hourly, view.Daily = view.Hourly[:1], view.Daily[:1]
@@ -178,10 +178,10 @@ func TestTheDashboardGetsTheDocumentedShape(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := `{"place":{"name":"Melbourne","region":"Victoria","country":"Australia","latitude":-37.814,` +
-			`"longitude":144.96332,"timezone":"Australia/Melbourne"},"units":"celsius","temperature_unit":"°C",` +
+			`"longitude":144.96332,"timezone":"Australia/Melbourne"},"units":"celsius",` +
 			`"wind_unit":"km/h","fetched_at":"2026-12-22T11:08:41+11:00","stale":false,"error":"",` +
 			`"current":{"condition":"clear","is_day":true,"description":"Clear sky","temperature":34.6,` +
-			`"feels_like":33.2,"humidity":21,"wind_speed":19,"wind_direction":359},` +
+			`"feels_like":33.2,"humidity":21,"wind_speed":19},` +
 			`"hourly":[{"time":"2026-12-22T11:00:00+11:00","condition":"clear","is_day":true,` +
 			`"temperature":34.6,"precipitation_chance":0}],` +
 			`"daily":[{"date":"2026-12-22","condition":"partly-cloudy","high":38.8,"low":27.1,` +
@@ -198,8 +198,8 @@ func TestFahrenheitComesWithMiles(t *testing.T) {
 		w.choose(&melbourne)
 		view := w.service.View(true)
 
-		if view.Units != "fahrenheit" || view.TemperatureUnit != "°F" || view.WindUnit != "mph" {
-			t.Errorf("units = %s, %s, %s", view.Units, view.TemperatureUnit, view.WindUnit)
+		if view.Units != "fahrenheit" || view.WindUnit != "mph" {
+			t.Errorf("units = %s, %s", view.Units, view.WindUnit)
 		}
 		// 34.6 C, 33.2 C, 19.4 km/h, 38.8 C, 27.1 C
 		if view.Current.Temperature != 94.3 || view.Current.FeelsLike != 91.8 || view.Current.WindSpeed != 12 ||
@@ -549,14 +549,4 @@ func TestAStoredForecastFromTheFutureIsOfUnknownAge(t *testing.T) {
 			t.Error("weather of unknown age is shown as if it were fresh")
 		}
 	})
-}
-
-func TestThePanelsChanceOfRainCoversTheComingHours(t *testing.T) {
-	f := decodeFixture(t, "melbourne-clock-change.json")
-	// The next six hours have 0, 0, 0, 0, 2 and 5 percent
-	at := f.hours[25].start
-	got := snapshot{f, at, 2 * time.Hour}.panel()
-	if got == nil || got.PrecipitationChance != 5 {
-		t.Errorf("weather = %+v, want a chance of 5", got)
-	}
 }

@@ -5,6 +5,7 @@
 package settings
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/atomicfile"
+	"github.com/lahlan-h/celestial-melody/internal/scene"
 )
 
 const (
@@ -40,7 +42,7 @@ const (
 type Settings struct {
 	// Brightness is the panel brightness in percent, 1 to 100.
 	Brightness int `json:"brightness"`
-	// Layout is what the display shows: "photos", "photos-info", "clock-weather" or "now-playing".
+	// Layout is what the display shows: "planets", "weather", "photos" or "now-playing".
 	Layout string `json:"layout"`
 	// Power is "on", or "off" for a panel that was switched off by hand. The app switches it back on at the
 	// schedule's next change.
@@ -49,6 +51,7 @@ type Settings struct {
 	// schedule that pass while the app is not running. It means nothing while Power is "on".
 	SwitchedOffAt *time.Time `json:"switched_off_at"`
 
+	Planets     Planets     `json:"planets"`
 	Photos      Photos      `json:"photos"`
 	Clock       Clock       `json:"clock"`
 	Weather     Weather     `json:"weather"`
@@ -59,13 +62,21 @@ type Settings struct {
 	TestPattern string `json:"test_pattern"`
 }
 
+// Planets is how the solar-system clock looks. It has the fields of scene.PlanetsLook, and converts to it.
+type Planets struct {
+	Orbits bool `json:"orbits"`
+	Trails bool `json:"trails"`
+	// Corners is the widget at the top left, the top right, the bottom left and the bottom right.
+	Corners [4]scene.Widget `json:"corners"`
+}
+
 // Photos is how the slideshow runs.
 type Photos struct {
 	Overlay         string `json:"overlay"`
 	IntervalSeconds int    `json:"interval_seconds"`
 	Order           string `json:"order"`
 	Transition      string `json:"transition"`
-	// InfoEvery is how many photos the photos-info layout shows between two rounds of info cards.
+	// InfoEvery is after how many photos the planets and the weather are shown between them, or 0 for never.
 	InfoEvery int `json:"info_every"`
 }
 
@@ -127,11 +138,12 @@ func (date Date) MarshalJSON() ([]byte, error) { return json.Marshal(date.Format
 func Defaults() Settings {
 	return Settings{
 		Brightness: 60,
-		Layout:     "clock-weather",
+		Layout:     "planets",
 		Power:      "on",
-		Photos: Photos{
-			Overlay: "none", IntervalSeconds: 30, Order: "ordered", Transition: "crossfade", InfoEvery: 5,
-		},
+		Planets: Planets{Orbits: true, Corners: [4]scene.Widget{
+			scene.WidgetDate, scene.WidgetTemperature, scene.WidgetWeather, scene.WidgetMoon,
+		}},
+		Photos:      Photos{Overlay: "none", IntervalSeconds: 30, Order: "ordered", Transition: "crossfade"},
 		Weather:     Weather{Units: "celsius"},
 		Music:       Music{TakesOver: true},
 		Schedule:    Schedule{Entries: []ScheduleEntry{}},
@@ -228,6 +240,10 @@ func (store *Store) Patch(patch []byte) error {
 
 	previous := store.Current()
 	next := previous
+	if previous.Power == "on" {
+		// It was noted for an earlier time off, and must not pass for the one that this change may begin
+		next.SwitchedOffAt = nil
+	}
 	// In a fixed order, so that a request with two mistakes always names the same one
 	for _, name := range slices.Sorted(maps.Keys(changes)) {
 		// "photos.order" is how a path is written here, and no name that a request can use
@@ -334,6 +350,18 @@ func (stored document) put(path string, raw json.RawMessage) error {
 // newer version it is not written back.
 const removedPath = "clock.quote"
 
+// infoEveryPath is after how many photos the other screens come between them.
+const infoEveryPath = "photos.info_every"
+
+// hasUnusedInfoEvery reports whether the stored number is only the 5 that earlier versions wrote into every file.
+// They heeded it for the layout photos-info alone, and for other owners it would now bring screens between the photos
+// that nobody asked for. Every file of this version has the group planets, which theirs lack.
+func (stored document) hasUnusedInfoEvery() bool {
+	_, isRecent := stored["planets"]
+	photosInfo := []byte(`"photos-info"`)
+	return !isRecent && !bytes.Contains(stored["layout"], photosInfo) && !bytes.Contains(stored["schedule"], photosInfo)
+}
+
 // remove takes out what is stored under the path of a group and a name.
 func (stored document) remove(path string) {
 	groupName, name, _ := strings.Cut(path, ".")
@@ -366,6 +394,9 @@ func (store *Store) read() Settings {
 	}
 
 	stored.remove(removedPath)
+	if stored.hasUnusedInfoEvery() {
+		stored.remove(infoEveryPath)
+	}
 	groups := map[string]document{}
 	for _, name := range groupNames {
 		raw, present := stored[name]

@@ -18,9 +18,6 @@ import (
 )
 
 const (
-	// cardTime is how long an info card stays.
-	cardTime = 8 * time.Second
-
 	// Music that is paused or stops keeps the display for this long. Between two songs there is often a
 	// moment without a track, which must not flash the photos up.
 	pausedGrace  = 30 * time.Second
@@ -29,21 +26,20 @@ const (
 
 // The scenes the director asks for by name, besides the test patterns.
 const (
-	startupScene      = "startup"
-	photoScene        = "photo"
-	clockWeatherScene = "clock-weather"
-	nowPlayingScene   = "now-playing"
-	restScene         = "rest"
-	noticeScene       = "notice"
-	clockCard         = "clock"
-	weatherCard       = "weather"
-	sunCard           = "sun"
+	startupScene    = "startup"
+	planetsScene    = "planets"
+	earthScene      = "earth"
+	photoScene      = "photo"
+	nowPlayingScene = "now-playing"
+	restScene       = "rest"
+	noticeScene     = "notice"
 )
 
 // specialScene stands for the piece for a special day, which is handed in ready made.
 const specialScene = "special"
 
-var infoCards = []string{clockCard, weatherCard, sunCard}
+// betweenPhotos are the scenes that come between the photos, if the owner wants any, in their order.
+var betweenPhotos = []string{planetsScene, earthScene}
 
 // Config is what the director is built from. All of it is required.
 type Config struct {
@@ -70,6 +66,8 @@ type Status struct {
 	PhotoID string
 	// Piece is the name of the piece for a special day that is playing, or empty.
 	Piece string
+	// MusicPresent is whether there is music that takes over every layout, if the owner lets it.
+	MusicPresent bool
 }
 
 // SpecialPiece is a piece for a special day. It takes the display over once, for as long as it lasts.
@@ -110,6 +108,8 @@ type Director struct {
 	// offered is the piece that is due next, and asked one that somebody wants to see now. Render empties the
 	// slot of the piece it begins.
 	offered, asked atomic.Pointer[SpecialPiece]
+	// isStopAsked tells Render to end the piece that is playing
+	isStopAsked atomic.Bool
 	// holding keeps the startup scene up after it has finished
 	holding atomic.Bool
 
@@ -130,10 +130,11 @@ type Director struct {
 	since time.Time
 
 	slide slide
-	// cards are the info cards still to come, the first of them on display; empty while none is.
-	cards []string
-	// photosSinceCards counts the photos shown since the last round of cards, the one on display included.
-	photosSinceCards int
+	// between are the scenes still to come before the next photo, the first of them on display; empty while a
+	// photo is.
+	between []string
+	// photosInARow counts the photos shown since another scene came between them, the one on display included.
+	photosInARow int
 
 	// special is the piece for a special day that is playing, nil while none is.
 	special *SpecialPiece
@@ -162,12 +163,11 @@ type Director struct {
 	markSinceTick uint64
 }
 
-// New prepares a director that opens with the startup scene and then shows the clock-weather layout until
-// it is given another plan. It fails when a scene it depends on does not exist.
+// New prepares a director that opens with the startup scene and then shows the planets until it is given
+// another plan. It fails when a scene it depends on does not exist.
 func New(config Config) (*Director, error) {
-	needed := append([]string{startupScene, photoScene, clockWeatherScene, nowPlayingScene, restScene,
-		noticeScene}, infoCards...)
-	for _, name := range needed {
+	for _, name := range []string{startupScene, planetsScene, earthScene, photoScene, nowPlayingScene, restScene,
+		noticeScene} {
 		if _, err := config.NewScene(name); err != nil {
 			return nil, fmt.Errorf("the display cannot run: %w", err)
 		}
@@ -175,9 +175,9 @@ func New(config Config) (*Director, error) {
 
 	d := &Director{config: config, slideshow: newSlideshow(config.LoadPhoto), starting: true,
 		needleDrop: newNeedleDrop(), tip: newTip()}
-	d.SetPlan(Plan{Layout: ClockWeather})
+	d.SetPlan(Plan{Layout: Planets})
 	d.mark.Store(&markOrder{})
-	d.status.Store(&Status{Showing: ClockWeather, Because: BecauseChosen})
+	d.status.Store(&Status{Showing: Planets, Because: BecauseChosen})
 	return d, nil
 }
 
@@ -225,6 +225,12 @@ func (d *Director) HasOffer() bool { return d.offered.Load() != nil }
 // takes the place of one that is playing.
 func (d *Director) PlaySpecial(piece *SpecialPiece) { d.asked.Store(piece) }
 
+// StopSpecial ends the piece that is playing, and withdraws one that was asked for. One that is due keeps its turn.
+func (d *Director) StopSpecial() {
+	d.asked.Store(nil)
+	d.isStopAsked.Store(true)
+}
+
 // HoldStartup keeps the last picture of the startup scene up, for as long as it is not yet known whether the
 // display has to be set up. It brings nothing back once the startup is over.
 func (d *Director) HoldStartup(hold bool) { d.holding.Store(hold) }
@@ -255,6 +261,31 @@ func (d *Director) Status() Status {
 	return status
 }
 
+// Picture draws what a layout looks like now, whether or not it is showing. photo is the one that the photos
+// layout shows. It makes a scene of its own each time, so it is not for the render loop.
+func (d *Director) Picture(layout string, photo *frame.Frame, now time.Time, clockSynced bool) (*frame.Frame, error) {
+	if !isLayout(layout) {
+		return nil, fmt.Errorf("there is no layout named %q", layout)
+	}
+	inputs := d.InputsNow(now, clockSynced)
+	inputs.Photo = photo
+	drawn, err := d.config.NewScene(sceneOf(layout, inputs.Track))
+	if err != nil {
+		return nil, err
+	}
+	picture := &frame.Frame{}
+	drawn.Draw(picture, &inputs)
+	return picture, nil
+}
+
+// InputsNow is what a scene is told about this moment, for a picture that is drawn apart from the display.
+func (d *Director) InputsNow(now time.Time, clockSynced bool) scene.Inputs {
+	inputs := scene.Inputs{TicksPerSecond: 1, Now: now, ClockSynced: clockSynced,
+		Weather: d.weather.Load(), Track: d.playing.Load()}
+	d.plan.Load().fill(&inputs)
+	return inputs
+}
+
 // Render draws the next frame, or returns off when the panel is to be off and leaves the frame alone. Only
 // the render loop may call it, once for every frame shown: animations move on by one step per call.
 //
@@ -282,7 +313,7 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 	d.musicBegan = next.because == BecauseMusic &&
 		(d.musicBegan || d.view.isLayout() && d.view.showing != NowPlaying)
 	if next.showing != d.view.showing {
-		d.cards, d.photosSinceCards = nil, 1
+		d.between, d.photosInARow = nil, 1
 	}
 	d.view = next
 
@@ -331,14 +362,10 @@ func (d *Director) decide(plan *Plan, notice *frame.Frame, now time.Time, clockS
 		return layout
 	case plan.MusicTakesOver && d.musicPresent && layout.showing != NowPlaying:
 		return view{NowPlaying, BecauseMusic}
-	case isSlideshow(layout.showing) && d.slide.picture == nil:
-		return view{ClockWeather, BecauseNoPhotos}
+	case layout.showing == Photos && d.slide.picture == nil:
+		return view{Planets, BecauseNoPhotos}
 	}
 	return layout
-}
-
-func isSlideshow(showing string) bool {
-	return showing == Photos || showing == PhotosInfo
 }
 
 // followMusic keeps track of what is playing, and of whether the music has a claim to the display.
@@ -374,7 +401,8 @@ func (d *Director) followMusic(now time.Time) {
 
 // followSpecials ends the piece that is over, begins one whose time has come, and reports whether one plays.
 func (d *Director) followSpecials(now time.Time) (isPlaying bool) {
-	if d.sceneName == specialScene && d.special != nil && d.special.Scene.Done(&d.inputs) {
+	isOver := d.sceneName == specialScene && d.special != nil && d.special.Scene.Done(&d.inputs)
+	if d.isStopAsked.Swap(false) || isOver {
 		d.special = nil
 	}
 	if d.starting {
@@ -403,9 +431,7 @@ func (d *Director) followSlideshow(now time.Time) {
 	if ready == nil || !ready.atOnce || !d.takePhoto(ready, now) {
 		return
 	}
-	if isSlideshow(d.view.showing) {
-		d.cards = nil
-	}
+	d.between = nil
 }
 
 // nextPhoto moves on to the photo that is ready. When none is yet, the next frame tries again.
@@ -420,7 +446,7 @@ func (d *Director) takePhoto(ready *offer, now time.Time) bool {
 		return false
 	}
 	d.slide = ready.slide
-	d.photosSinceCards++
+	d.photosInARow++
 	if d.sceneName == photoScene {
 		// A slideshow of a single photo shows the same one again, which show would not notice
 		d.since = now
@@ -432,11 +458,9 @@ func (d *Director) takeInputs(plan *Plan, now time.Time, clockSynced bool, ticks
 	d.inputs.TicksPerSecond = max(ticksPerSecond, 1)
 	d.inputs.Now = now
 	d.inputs.ClockSynced = clockSynced
-	d.inputs.TwentyFourHour = plan.TwentyFourHour
-	d.inputs.Fahrenheit = plan.Fahrenheit
-	d.inputs.PhotoOverlay = plan.PhotoOverlay
 	d.inputs.Weather = d.weather.Load()
 	d.inputs.Track = d.track
+	plan.fill(&d.inputs)
 }
 
 // chooseScene returns the name of the scene that shows the current view at this moment.
@@ -454,24 +478,36 @@ func (d *Director) chooseScene(plan *Plan, now time.Time) string {
 		return noticeScene
 	case Special:
 		return specialScene
+	case Photos:
+		return d.chooseSlideshowScene(plan, now)
+	default:
+		return sceneOf(d.view.showing, d.track)
+	}
+}
+
+// sceneOf returns the name of the scene that shows a layout.
+func sceneOf(layout string, track *scene.Track) string {
+	switch layout {
+	case Weather:
+		return earthScene
+	case Photos:
+		return photoScene
 	case NowPlaying:
-		if d.track == nil || d.track.Cover == nil {
+		if track == nil || track.Cover == nil {
 			return restScene
 		}
 		return nowPlayingScene
-	case ClockWeather:
-		return clockWeatherScene
 	default:
-		return d.chooseSlideshowScene(plan, now)
+		return planetsScene
 	}
 }
 
 func (d *Director) chooseSlideshowScene(plan *Plan, now time.Time) string {
 	paused := d.slideshow.paused.Load()
 	switch {
-	case len(d.cards) > 0:
-		d.moveCardsOn(now)
-		if len(d.cards) == 0 && !paused {
+	case len(d.between) > 0:
+		d.moveOnBetween(plan, now)
+		if len(d.between) == 0 && !paused {
 			d.nextPhoto(now)
 		}
 	case d.sceneName != photoScene:
@@ -479,44 +515,30 @@ func (d *Director) chooseSlideshowScene(plan *Plan, now time.Time) string {
 	case paused:
 		d.since = now
 	case now.Sub(d.since) >= plan.PhotoInterval:
-		if d.view.showing == PhotosInfo && d.photosSinceCards >= plan.InfoEvery {
-			d.photosSinceCards = 0
-			d.cards = infoCards
-			d.skipEmptyCards()
-		}
-		if len(d.cards) == 0 {
+		if plan.InfoEvery > 0 && d.photosInARow >= plan.InfoEvery {
+			d.photosInARow = 0
+			d.between = betweenPhotos
+		} else {
 			d.nextPhoto(now)
 		}
 	}
-	if len(d.cards) > 0 {
-		return d.cards[0]
+	if len(d.between) > 0 {
+		return d.between[0]
 	}
 	return photoScene
 }
 
-func (d *Director) moveCardsOn(now time.Time) {
-	if d.sceneName == d.cards[0] && now.Sub(d.since) >= cardTime {
-		d.cards = d.cards[1:]
+// moveOnBetween goes on to the next of the scenes between the photos when it is time.
+func (d *Director) moveOnBetween(plan *Plan, now time.Time) {
+	if d.sceneName == d.between[0] && now.Sub(d.since) >= plan.PhotoInterval {
+		d.between = d.between[1:]
 	}
-	// Also the card on display: the weather can become too old while it is showing
-	d.skipEmptyCards()
-}
-
-func (d *Director) skipEmptyCards() {
-	for len(d.cards) > 0 && !d.hasSomethingToShow(d.cards[0]) {
-		d.cards = d.cards[1:]
+	// The weather can also become too old while it is showing
+	if len(d.between) > 0 && d.between[0] == earthScene && d.inputs.Weather == nil {
+		d.between = d.between[1:]
 	}
-}
-
-func (d *Director) hasSomethingToShow(card string) bool {
-	weather := d.inputs.Weather
-	switch card {
-	case clockCard:
-		return d.inputs.ClockSynced
-	case weatherCard:
-		return weather != nil
-	default:
-		return weather != nil && !weather.Sunrise.IsZero() && !weather.Sunset.IsZero()
+	if plan.InfoEvery == 0 {
+		d.between = nil
 	}
 }
 
@@ -625,8 +647,8 @@ func (d *Director) forgetScene() {
 }
 
 func (d *Director) publish() {
-	next := Status{Showing: d.view.showing, Because: d.view.because}
-	if isSlideshow(d.view.showing) {
+	next := Status{Showing: d.view.showing, Because: d.view.because, MusicPresent: d.musicPresent}
+	if d.view.showing == Photos {
 		next.PhotoID = d.slide.id
 	}
 	if d.view.showing == Special {

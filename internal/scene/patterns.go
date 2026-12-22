@@ -1,9 +1,6 @@
 package scene
 
-import (
-	"github.com/lahlan-h/celestial-melody/internal/font"
-	"github.com/lahlan-h/celestial-melody/internal/frame"
-)
+import "github.com/lahlan-h/celestial-melody/internal/frame"
 
 // The test patterns below are what the hardware acceptance run looks at. Each exposes one fault a real
 // picture would hide.
@@ -83,15 +80,17 @@ type scroll struct{}
 
 const scrollText = "celestial melody * The quick brown fox jumps over the lazy dog * 0123456789 * "
 
+// scrollWidth is how far the line moves before it is back where it began.
+var scrollWidth = TextWidth(scrollText) + 1
+
 var scrollColor = frame.Color{R: 255, G: 220, B: 160}
 
 func (scroll) Draw(f *frame.Frame, in *Inputs) {
 	f.Clear()
-	lineWidth := font.Width(scrollText)
-	top := (frame.Height - font.Height) / 2
+	top := (frame.Height - TextHeight) / 2
 
 	// The line is drawn end to end until it passes the right edge, so the wrap has no seam
-	for x := -int(in.Tick % uint64(lineWidth)); x < frame.Width; x += lineWidth {
-		font.Draw(f, x, top, scrollText, scrollColor)
+	for x := -int(in.Tick % uint64(scrollWidth)); x < frame.Width; x += scrollWidth {
+		DrawText(f, x, top, scrollText, scrollColor)
 	}
 }

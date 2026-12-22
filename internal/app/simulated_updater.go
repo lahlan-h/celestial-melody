@@ -125,7 +125,7 @@ func (u *simulatedUpdater) call(
 	case "/v1/check":
 		u.failure = ""
 		if u.offline.Load() {
-			u.failure = "the registry could not be reached"
+			u.failure = "the update server could not be reached"
 		} else {
 			u.checkedAt = now()
 		}

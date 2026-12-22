@@ -200,8 +200,9 @@ func TestStatusHasEverySectionAndThePanelsOwnFieldNames(t *testing.T) {
 
 	display := report["display"].(map[string]any)
 	delete(display, "scenes")
-	wantDisplay := map[string]any{"showing": "clock-weather", "because": "chosen", "layout": "clock-weather",
-		"paused": false, "photo": nil, "brightness": 60.0, "scene": "", "piece": ""}
+	wantDisplay := map[string]any{"showing": "planets", "because": "chosen", "layout": "planets",
+		"paused": false, "photo": nil, "brightness": 60.0, "scene": "", "piece": "",
+		"until": nil, "then": nil, "by_hand": false}
 	if !reflect.DeepEqual(display, wantDisplay) {
 		t.Errorf("display = %v\nwant %v", display, wantDisplay)
 	}
@@ -341,6 +342,7 @@ func TestAnInvalidDisplayChangeIsRefusedAndChangesNothing(t *testing.T) {
 		"a negative brightness":   `{"brightness":-5}`,
 		"brightness as text":      `{"brightness":"50"}`,
 		"a fractional brightness": `{"brightness":50.5}`,
+		"an unknown layout":       `{"layout":"party","brightness":50}`,
 		"nothing to change":       `{}`,
 		"an unknown field":        `{"scene":"white","colour":"red"}`,
 		"no JSON at all":          `scene=white`,
@@ -372,7 +374,7 @@ func TestWithoutAUsableDataDirectoryTheAppRunsOnDefaultsAndSaysSo(t *testing.T) 
 	if storage := report["storage"].(map[string]any); storage["read_only"] != true {
 		t.Errorf("storage = %v, want read_only", storage)
 	}
-	if display := report["display"].(map[string]any); display["layout"] != "clock-weather" {
+	if display := report["display"].(map[string]any); display["layout"] != "planets" {
 		t.Errorf("display = %v, want the defaults", display)
 	}
 

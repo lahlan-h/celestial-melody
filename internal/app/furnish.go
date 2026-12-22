@@ -23,8 +23,8 @@ const (
 	demoSide = 640
 )
 
-// furnishPreview gives a preview that has never been used something to show: a few drawn photos, and a layout
-// that goes through everything there is in a minute.
+// furnishPreview gives a preview that has never been used something to show: a few drawn photos, with the
+// planets and the weather between them often enough to see all of it in a minute.
 func (a *App) furnishPreview() {
 	_, err := os.Stat(filepath.Join(a.config.DataDirectory, settings.FileName))
 	if !errors.Is(err, fs.ErrNotExist) {
@@ -33,7 +33,7 @@ func (a *App) furnishPreview() {
 	a.preview.isNew = true
 
 	if err := a.settings.Patch([]byte(
-		`{"layout":"photos-info","photos":{"interval_seconds":10,"info_every":2,"overlay":"clock"}}`)); err != nil {
+		`{"layout":"photos","photos":{"interval_seconds":10,"info_every":2,"overlay":"clock"}}`)); err != nil {
 		a.config.Log.Printf("the preview keeps the usual layout: %v", err)
 	}
 	if len(a.library.Albums()) > 0 {

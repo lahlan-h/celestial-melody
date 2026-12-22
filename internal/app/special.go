@@ -107,6 +107,12 @@ func (a *App) playSpecial(response http.ResponseWriter, request *http.Request) {
 	writeJSON(response, http.StatusOK, a.displayStatus())
 }
 
+// stopSpecial ends the piece that is playing, if one is.
+func (a *App) stopSpecial(response http.ResponseWriter, _ *http.Request) {
+	a.director.StopSpecial()
+	writeJSON(response, http.StatusOK, a.displayStatus())
+}
+
 // whyNoPiece says why no piece can be played at all just now, or nothing when one can.
 func (a *App) whyNoPiece() string {
 	shown := a.displayStatus()

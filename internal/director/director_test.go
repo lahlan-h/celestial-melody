@@ -29,14 +29,14 @@ func TestWhatIsShowingFollowsTheOrderOfPrecedence(t *testing.T) {
 		{"switched off over a scheduled off", "", false, true, always(Off), true, true, Photos, Off, BecausePower, ""},
 		{"scheduled off over a special day", "", false, false, always(Off), true, true, Photos, Off,
 			BecauseSchedule, ""},
-		{"a special day over music", "", false, false, always(ClockWeather), true, true, Photos, Special, Special,
+		{"a special day over music", "", false, false, always(Planets), true, true, Photos, Special, Special,
 			specialScene},
-		{"music over a scheduled layout", "", false, false, always(ClockWeather), false, true, Photos, NowPlaying,
+		{"music over a scheduled layout", "", false, false, always(Planets), false, true, Photos, NowPlaying,
 			BecauseMusic, nowPlayingScene},
 		{"music over the chosen layout", "", false, false, nil, false, true, Photos, NowPlaying, BecauseMusic,
 			nowPlayingScene},
-		{"a scheduled layout over the chosen", "", false, false, always(ClockWeather), false, false, Photos,
-			ClockWeather, BecauseSchedule, clockWeatherScene},
+		{"a scheduled layout over the chosen", "", false, false, always(Planets), false, false, Photos,
+			Planets, BecauseSchedule, planetsScene},
 		{"the chosen layout", "", false, false, nil, false, false, Photos, Photos, BecauseChosen, photoScene},
 		{"now-playing by choice, with music", "", false, false, nil, false, true, NowPlaying, NowPlaying,
 			BecauseChosen, nowPlayingScene},
@@ -90,21 +90,21 @@ func TestTheScheduleAppliesFromItsStartUntilJustBeforeItsEnd(t *testing.T) {
 		at       string
 		showing  string
 	}{
-		{"just before an entry", []ScheduleEntry{morning}, "05:59:59", ClockWeather},
+		{"just before an entry", []ScheduleEntry{morning}, "05:59:59", Planets},
 		{"at its first second", []ScheduleEntry{morning}, "06:00:00", NowPlaying},
 		{"at its last second", []ScheduleEntry{morning}, "08:59:59", NowPlaying},
-		{"at its end", []ScheduleEntry{morning}, "09:00:00", ClockWeather},
-		{"before an entry across midnight", []ScheduleEntry{night}, "22:29:59", ClockWeather},
+		{"at its end", []ScheduleEntry{morning}, "09:00:00", Planets},
+		{"before an entry across midnight", []ScheduleEntry{night}, "22:29:59", Planets},
 		{"at its start", []ScheduleEntry{night}, "22:30:00", Off},
 		{"just before midnight", []ScheduleEntry{night}, "23:59:59", Off},
 		{"at midnight", []ScheduleEntry{night}, "00:00:00", Off},
 		{"at its last second the next day", []ScheduleEntry{night}, "06:59:59", Off},
-		{"at its end the next day", []ScheduleEntry{night}, "07:00:00", ClockWeather},
+		{"at its end the next day", []ScheduleEntry{night}, "07:00:00", Planets},
 		{"where two overlap, the first listed", []ScheduleEntry{night, morning}, "06:30:00", Off},
 		{"where two overlap, listed the other way", []ScheduleEntry{morning, night}, "06:30:00", NowPlaying},
 		{"after the first of two has ended", []ScheduleEntry{night, morning}, "07:00:00", NowPlaying},
 		{"an entry that ends at midnight", []ScheduleEntry{{minutes(20, 0), 0, Off}}, "23:59:59", Off},
-		{"and after it", []ScheduleEntry{{minutes(20, 0), 0, Off}}, "00:00:00", ClockWeather},
+		{"and after it", []ScheduleEntry{{minutes(20, 0), 0, Off}}, "00:00:00", Planets},
 		{"an entry that ends when it starts lasts all day", []ScheduleEntry{{600, 600, Off}}, "09:59:59", Off},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -113,7 +113,7 @@ func TestTheScheduleAppliesFromItsStartUntilJustBeforeItsEnd(t *testing.T) {
 			inBubble(t, plan, nil, func(t *testing.T, r *rig) {
 				r.at(test.at)
 				because := BecauseSchedule
-				if test.showing == ClockWeather {
+				if test.showing == Planets {
 					because = BecauseChosen
 				}
 				r.wantView("at "+test.at, test.showing, because)
@@ -129,7 +129,7 @@ func TestTheScheduleIsNotJudgedUntilTheClockIsSet(t *testing.T) {
 		r.clockSynced = false
 		r.frame()
 		r.after(startupLength)
-		r.wantView("before the clock is set", ClockWeather, BecauseChosen)
+		r.wantView("before the clock is set", Planets, BecauseChosen)
 
 		r.clockSynced = true
 		r.frame()
@@ -146,7 +146,7 @@ func TestComingBackFromOffFadesInFromBlack(t *testing.T) {
 			t.Fatal("the display is not off")
 		}
 		r.at("07:00:00")
-		full := colorOf(clockWeatherScene)
+		full := colorOf(planetsScene)
 		if got := r.picture.At(0, 0); r.off || got.R >= full.R/4 {
 			t.Errorf("the first frame is %v (off %t), want nearly black", got, r.off)
 		}
@@ -209,7 +209,7 @@ func TestStartupIsSkippedForGoodWhereItWouldBeInTheWay(t *testing.T) {
 				}
 				r.SetPlan(basicPlan())
 				r.frame()
-				r.wantDrawn("afterwards", clockWeatherScene)
+				r.wantDrawn("afterwards", planetsScene)
 			})
 		})
 	}
@@ -262,7 +262,7 @@ func TestMusicDoesNotTakeOver(t *testing.T) {
 		inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
 			r.SetTrack(track(false))
 			r.frame()
-			r.wantView("then", ClockWeather, BecauseChosen)
+			r.wantView("then", Planets, BecauseChosen)
 		})
 	})
 	t.Run("when the owner does not want it to", func(t *testing.T) {
@@ -271,7 +271,7 @@ func TestMusicDoesNotTakeOver(t *testing.T) {
 		inBubble(t, plan, nil, func(t *testing.T, r *rig) {
 			r.SetTrack(track(true))
 			r.frame()
-			r.wantView("then", ClockWeather, BecauseChosen)
+			r.wantView("then", Planets, BecauseChosen)
 		})
 	})
 	t.Run("until the scheduled off has ended", func(t *testing.T) {
@@ -296,7 +296,7 @@ func TestThePausedMusicRunsOutWhileTheDisplayIsOff(t *testing.T) {
 		r.SetTrack(track(false))
 		r.after(time.Second)
 		r.at("23:00:00")
-		r.wantView("afterwards", ClockWeather, BecauseChosen)
+		r.wantView("afterwards", Planets, BecauseChosen)
 	})
 }
 
@@ -319,108 +319,112 @@ func TestTheLogoRestsUntilTheCoverHasArrivedAndGivesWayInACrossfade(t *testing.T
 	})
 }
 
-func TestInfoCardsPlayOnceThroughAfterEveryFewPhotos(t *testing.T) {
-	plan := basicPlan()
-	plan.Layout = PhotosInfo
-	inBubble(t, plan, []string{"a", "b", "c", "d", "e", "f", "g"}, func(t *testing.T, r *rig) {
-		r.SetWeather(fullWeather())
+func TestEachLayoutHasItsScene(t *testing.T) {
+	for layout, want := range map[string]string{
+		Planets: planetsScene, Weather: earthScene, Photos: photoScene, NowPlaying: restScene,
+	} {
+		plan := basicPlan()
+		plan.Layout = layout
+		inBubble(t, plan, []string{"a"}, func(t *testing.T, r *rig) {
+			r.wantView("then", layout, BecauseChosen)
+			r.wantDrawn("then", want)
+		})
+	}
+}
+
+// photosWithOthers is the slideshow with the other screens after that many photos.
+func photosWithOthers(infoEvery int) Plan {
+	plan := photoPlan()
+	plan.InfoEvery = infoEvery
+	return plan
+}
+
+func TestThePlanetsAndTheWeatherComeBetweenThePhotos(t *testing.T) {
+	inBubble(t, photosWithOthers(3), []string{"a", "b", "c", "d", "e", "f", "g"}, func(t *testing.T, r *rig) {
+		r.SetWeather(&scene.Weather{})
 
 		photo := 0
-		for round := range 2 {
-			for range plan.InfoEvery {
+		for range 2 {
+			for range 3 {
 				r.wantPhoto("a photo", string(rune('a'+photo)))
 				photo++
 				r.after(photoInterval)
 			}
-			r.wantDrawn("after three photos", clockCard)
-			r.after(cardTime - time.Second)
-			r.wantDrawn("just before its time is up", clockCard)
+			r.wantDrawn("after three photos", planetsScene)
+			r.wantView("between the photos", Photos, BecauseChosen)
+			r.after(photoInterval - time.Second)
+			r.wantDrawn("just before its time is up", planetsScene)
 			r.after(time.Second)
-			r.wantDrawn("second", weatherCard)
-			r.after(cardTime)
-			r.wantDrawn("third", sunCard)
-			r.wantView("during the cards", PhotosInfo, BecauseChosen)
-			r.after(cardTime)
-			if t.Failed() {
-				t.Fatalf("in round %d", round)
-			}
+			r.wantDrawn("second", earthScene)
+			r.after(photoInterval - time.Second)
+			r.wantDrawn("just before its time is up", earthScene)
+			r.after(time.Second)
 		}
 		r.wantPhoto("after two rounds", "g")
 	})
 }
 
-func TestInfoCardsWithNothingToShowAreSkipped(t *testing.T) {
-	for _, test := range []struct {
-		name    string
-		synced  bool
-		weather *scene.Weather
-		cards   []string
-	}{
-		{"everything there", true, fullWeather(), []string{clockCard, weatherCard, sunCard}},
-		{"no weather", true, nil, []string{clockCard}},
-		{"sunrise unknown", true, &scene.Weather{}, []string{clockCard, weatherCard}},
-		{"the time unknown", false, fullWeather(), []string{weatherCard, sunCard}},
-		{"nothing at all", false, nil, nil},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			plan := basicPlan()
-			plan.Layout, plan.InfoEvery = PhotosInfo, 1
-			inBubble(t, plan, []string{"a", "b"}, func(t *testing.T, r *rig) {
-				r.clockSynced = test.synced
-				r.SetWeather(test.weather)
-				r.made = nil
-				r.after(photoInterval)
-				for r.drawn != photoScene {
-					r.after(cardTime)
-				}
-				r.wantPhoto("after the cards", "b")
-				// The last scene made is the photo scene, unless the photos were never left
-				cards := slices.DeleteFunc(r.made, func(name string) bool { return name == photoScene })
-				if !slices.Equal(cards, test.cards) {
-					t.Errorf("the cards were %v, want %v", cards, test.cards)
-				}
-			})
-		})
-	}
-}
-
-func TestACardGivesWayWhenItsWeatherBecomesTooOld(t *testing.T) {
-	plan := basicPlan()
-	plan.Layout, plan.InfoEvery = PhotosInfo, 1
-	inBubble(t, plan, []string{"a", "b"}, func(t *testing.T, r *rig) {
-		r.SetWeather(fullWeather())
-		r.after(photoInterval)
-		r.after(cardTime)
-		r.wantDrawn("the second card", weatherCard)
-		r.SetWeather(nil)
-		r.frame()
-		r.wantPhoto("without weather", "b")
+func TestNothingComesBetweenThePhotosUnlessItIsWanted(t *testing.T) {
+	inBubble(t, photosWithOthers(0), []string{"a", "b"}, func(t *testing.T, r *rig) {
+		r.SetWeather(&scene.Weather{})
+		for range 200 {
+			r.after(photoInterval)
+			r.wantDrawn("then", photoScene)
+		}
 	})
 }
 
-func TestASinglePhotoStillHasItsInfoCards(t *testing.T) {
-	plan := basicPlan()
-	plan.Layout = PhotosInfo
-	inBubble(t, plan, []string{"a"}, func(t *testing.T, r *rig) {
-		for range plan.InfoEvery - 1 {
+func TestNoLongerWantingTheOtherScreensEndsThemAtOnce(t *testing.T) {
+	inBubble(t, photosWithOthers(1), []string{"a", "b"}, func(t *testing.T, r *rig) {
+		r.after(photoInterval)
+		r.wantDrawn("after a photo", planetsScene)
+		r.SetPlan(photosWithOthers(0))
+		r.frame()
+		r.wantPhoto("then", "b")
+	})
+}
+
+func TestTheWeatherIsLeftOutBetweenThePhotosWhenThereIsNone(t *testing.T) {
+	inBubble(t, photosWithOthers(1), []string{"a", "b", "c"}, func(t *testing.T, r *rig) {
+		// The planets show also that the clock is not set
+		r.clockSynced = false
+		r.after(photoInterval)
+		r.wantDrawn("after a photo", planetsScene)
+		r.after(photoInterval)
+		r.wantPhoto("after the planets", "b")
+
+		r.SetWeather(&scene.Weather{})
+		r.after(photoInterval)
+		r.after(photoInterval)
+		r.wantDrawn("with weather", earthScene)
+		r.SetWeather(nil)
+		r.frame()
+		r.wantPhoto("once it is too old", "c")
+	})
+}
+
+func TestASinglePhotoStillHasTheOtherScreensBetween(t *testing.T) {
+	inBubble(t, photosWithOthers(3), []string{"a"}, func(t *testing.T, r *rig) {
+		for range 2 {
 			r.after(photoInterval)
 			r.wantPhoto("again", "a")
 		}
 		r.after(photoInterval)
-		r.wantDrawn("after three intervals", clockCard)
+		r.wantDrawn("after three intervals", planetsScene)
 	})
 }
 
 func TestScenesAreGivenWhatWasHandedIn(t *testing.T) {
 	plan := photoPlan()
 	plan.PhotoOverlay, plan.TwentyFourHour, plan.Fahrenheit = scene.OverlayClockWeather, true, true
+	plan.Planets, plan.Southern = scene.PlanetsLook{Trails: true, Corners: [4]scene.Widget{3: scene.WidgetMoon}}, true
 	inBubble(t, plan, []string{"a"}, func(t *testing.T, r *rig) {
-		weather, notice := fullWeather(), photoOf("qr")
+		weather, notice := &scene.Weather{}, photoOf("qr")
 		r.SetWeather(weather)
 		r.frame()
 		if in := r.given; in.Weather != weather || !in.TwentyFourHour || !in.Fahrenheit || !in.ClockSynced ||
 			in.PhotoOverlay != scene.OverlayClockWeather || !in.Now.Equal(r.now) ||
-			in.TicksPerSecond != ticksPerSecond {
+			in.TicksPerSecond != ticksPerSecond || in.Planets != plan.Planets || !in.Southern {
 			t.Errorf("the photo scene was given %+v", in)
 		}
 		r.SetNotice(notice)
@@ -455,19 +459,19 @@ func TestASettingThisVersionDoesNotKnowIsPassedOver(t *testing.T) {
 		plan.Layout = "aquarium"
 		r.SetPlan(plan)
 		r.frame()
-		r.wantView("with an unknown layout", ClockWeather, BecauseChosen)
+		r.wantView("with an unknown layout", Planets, BecauseChosen)
 	})
 }
 
 func TestAPlanInUseDoesNotChangeWithTheCallersSlices(t *testing.T) {
 	plan := photoPlan()
-	plan.Schedule = []ScheduleEntry{{Show: ClockWeather}}
+	plan.Schedule = []ScheduleEntry{{Show: Planets}}
 	photos := []string{"a", "b"}
 	inBubble(t, plan, photos, func(t *testing.T, r *rig) {
 		plan.Schedule[0].Show = Off
 		photos[1] = "x"
 		r.frame()
-		r.wantView("then", ClockWeather, BecauseSchedule)
+		r.wantView("then", Planets, BecauseSchedule)
 		r.SetPlan(photoPlan())
 		r.frame()
 		r.after(photoInterval)
@@ -478,7 +482,7 @@ func TestAPlanInUseDoesNotChangeWithTheCallersSlices(t *testing.T) {
 func TestADirectorIsRefusedWhenASceneItNeedsIsMissing(t *testing.T) {
 	missing := errors.New("no such scene")
 	_, err := New(Config{NewScene: func(name string) (scene.Scene, error) {
-		if name == sunCard {
+		if name == earthScene {
 			return nil, missing
 		}
 		return &fakeScene{}, nil
@@ -499,7 +503,7 @@ func TestTheMarkGoesWhenItsTimeIsUp(t *testing.T) {
 			t.Error("the mark left early")
 		}
 		r.after(time.Millisecond)
-		if r.picture.At(63, 0) != colorOf(clockWeatherScene) {
+		if r.picture.At(63, 0) != colorOf(planetsScene) {
 			t.Error("the mark stayed")
 		}
 	})
@@ -534,14 +538,13 @@ func TestRenderDoesNotAllocateInAnySteadyState(t *testing.T) {
 	}{
 		{"photos", Photos, quiet, photoScene},
 		{"photos, paused", Photos, func(r *rig) { r.Pause() }, photoScene},
-		{"an info card", PhotosInfo, func(r *rig) {
-			r.frame()
-			for range 3 {
-				r.after(photoInterval)
-			}
-		}, clockCard},
-		{"the clock", ClockWeather, quiet, clockWeatherScene},
-		{"the clock for want of photos", Photos, func(r *rig) { r.SetPlaylist(nil) }, clockWeatherScene},
+		{"the planets between the photos", Photos, func(r *rig) {
+			r.SetPlan(photosWithOthers(1))
+			r.after(photoInterval)
+		}, planetsScene},
+		{"the planets", Planets, quiet, planetsScene},
+		{"the weather", Weather, quiet, earthScene},
+		{"the planets for want of photos", Photos, func(r *rig) { r.SetPlaylist(nil) }, planetsScene},
 		{"music", Photos, func(r *rig) { r.SetTrack(track(true)) }, nowPlayingScene},
 		{"music that has stopped", Photos, func(r *rig) {
 			r.SetTrack(track(true))
@@ -550,23 +553,23 @@ func TestRenderDoesNotAllocateInAnySteadyState(t *testing.T) {
 		}, nowPlayingScene},
 		{"nothing playing", NowPlaying, quiet, restScene},
 		{"a notice", Photos, func(r *rig) { r.SetNotice(&frame.Frame{}) }, noticeScene},
-		{"a mark", ClockWeather, func(r *rig) { r.ShowMark(scene.MarkUpdating, 0) }, clockWeatherScene},
-		{"a test pattern", ClockWeather, func(r *rig) {
+		{"a mark", Planets, func(r *rig) { r.ShowMark(scene.MarkUpdating, 0) }, planetsScene},
+		{"a test pattern", Planets, func(r *rig) {
 			plan := basicPlan()
 			plan.TestPattern = "bars"
 			r.SetPlan(plan)
 		}, "bars"},
-		{"off", ClockWeather, func(r *rig) {
+		{"off", Planets, func(r *rig) {
 			plan := basicPlan()
 			plan.Schedule = []ScheduleEntry{{Show: Off}}
 			r.SetPlan(plan)
 		}, ""},
-		{"switching off", ClockWeather, func(r *rig) {
+		{"switching off", Planets, func(r *rig) {
 			plan := basicPlan()
 			plan.SwitchedOff = true
 			r.SetPlan(plan)
 		}, ""},
-		{"a piece for a special day, and the way back", ClockWeather, func(r *rig) {
+		{"a piece for a special day, and the way back", Planets, func(r *rig) {
 			r.OfferSpecial(r.piece("birthday"))
 		}, specialScene},
 	} {
@@ -590,4 +593,45 @@ func TestRenderDoesNotAllocateInAnySteadyState(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestAPictureOfAnyLayoutIsDrawnApartFromTheDisplay(t *testing.T) {
+	plan := basicPlan()
+	plan.Fahrenheit = true
+	inBubble(t, plan, []string{"a"}, func(t *testing.T, r *rig) {
+		r.SetWeather(&scene.Weather{Temperature: 21})
+		r.frames(20)
+		shown := r.picture
+		for _, test := range []struct {
+			layout, drawn string
+			track         *scene.Track
+		}{
+			{Planets, planetsScene, nil}, {Weather, earthScene, nil}, {Photos, photoScene, nil},
+			{NowPlaying, restScene, nil}, {NowPlaying, nowPlayingScene, track(false)},
+		} {
+			r.SetTrack(test.track)
+			picture, err := r.Picture(test.layout, photoOf("b"), r.now, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := colorOf(test.drawn)
+			if test.layout == Photos {
+				want = photoOf("b").At(0, 0)
+			}
+			if r.drawn != test.drawn || picture.At(0, 0) != want {
+				t.Errorf("%s is drawn by %q", test.layout, r.drawn)
+			}
+			if in := r.given; in.Weather == nil || in.Weather.Temperature != 21 || !in.Fahrenheit || in.ClockSynced {
+				t.Errorf("%s was given %+v", test.layout, in)
+			}
+		}
+		if _, err := r.Picture("aquarium", nil, r.now, true); err == nil {
+			t.Error("a layout that does not exist was drawn")
+		}
+		r.SetTrack(nil)
+		r.frame()
+		if r.picture != shown {
+			t.Error("the pictures changed what the display shows")
+		}
+	})
 }

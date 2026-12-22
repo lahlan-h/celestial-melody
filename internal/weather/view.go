@@ -14,37 +14,34 @@ const (
 	// tooOldAfter is the age from which the panel shows no weather.
 	tooOldAfter = 12 * time.Hour
 
-	hoursShown = 24
-	// chanceHours is how far ahead the panel's chance of rain looks.
-	chanceHours = 6
+	// hoursShown is the present hour and a whole day after it.
+	hoursShown = 25
 
 	kilometresPerMile = 1.609344
 )
 
 // View is the weather as the dashboard is given it, in the units the owner chose.
 type View struct {
-	Place           *Place       `json:"place"`
-	Units           string       `json:"units"`
-	TemperatureUnit string       `json:"temperature_unit"`
-	WindUnit        string       `json:"wind_unit"`
-	FetchedAt       *time.Time   `json:"fetched_at"`
-	Stale           bool         `json:"stale"`
-	Error           string       `json:"error"`
-	Current         *CurrentView `json:"current"`
-	Hourly          []HourView   `json:"hourly"`
-	Daily           []DayView    `json:"daily"`
+	Place     *Place       `json:"place"`
+	Units     string       `json:"units"`
+	WindUnit  string       `json:"wind_unit"`
+	FetchedAt *time.Time   `json:"fetched_at"`
+	Stale     bool         `json:"stale"`
+	Error     string       `json:"error"`
+	Current   *CurrentView `json:"current"`
+	Hourly    []HourView   `json:"hourly"`
+	Daily     []DayView    `json:"daily"`
 }
 
 // CurrentView is the weather now.
 type CurrentView struct {
-	Condition     string  `json:"condition"`
-	IsDay         bool    `json:"is_day"`
-	Description   string  `json:"description"`
-	Temperature   float64 `json:"temperature"`
-	FeelsLike     float64 `json:"feels_like"`
-	Humidity      int     `json:"humidity"`
-	WindSpeed     int     `json:"wind_speed"`
-	WindDirection int     `json:"wind_direction"`
+	Condition   string  `json:"condition"`
+	IsDay       bool    `json:"is_day"`
+	Description string  `json:"description"`
+	Temperature float64 `json:"temperature"`
+	FeelsLike   float64 `json:"feels_like"`
+	Humidity    int     `json:"humidity"`
+	WindSpeed   int     `json:"wind_speed"`
 }
 
 // HourView is one of the coming hours.
@@ -110,10 +107,6 @@ func (s snapshot) panel() *scene.Weather {
 		High:        today.high,
 		Low:         today.low,
 	}
-	hours := s.hoursFrom(s.moment)
-	for _, next := range hours[:min(len(hours), chanceHours)] {
-		weather.PrecipitationChance = max(weather.PrecipitationChance, next.precipitationChance)
-	}
 	if today.sunRisesAndSets() {
 		weather.Sunrise, weather.Sunset = today.sunrise, today.sunset
 	}
@@ -134,14 +127,13 @@ func (s snapshot) fill(view *View, fahrenheit bool) {
 	if current, known := s.now(); known {
 		kind := kindOf(current.code)
 		view.Current = &CurrentView{
-			Condition:     kind.condition.String(),
-			IsDay:         s.isDay(s.moment),
-			Description:   kind.words,
-			Temperature:   tenths(temperature(current.temperature)),
-			FeelsLike:     tenths(temperature(current.feelsLike)),
-			Humidity:      whole(current.humidity),
-			WindSpeed:     whole(speed(current.windSpeed)),
-			WindDirection: whole(current.windDirection),
+			Condition:   kind.condition.String(),
+			IsDay:       s.isDay(s.moment),
+			Description: kind.words,
+			Temperature: tenths(temperature(current.temperature)),
+			FeelsLike:   tenths(temperature(current.feelsLike)),
+			Humidity:    whole(current.humidity),
+			WindSpeed:   whole(speed(current.windSpeed)),
 		}
 	}
 	hours := s.hoursFrom(s.moment)

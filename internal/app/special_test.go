@@ -45,7 +45,7 @@ func TestEachPieceIsPlayedWhenItIsAskedForAndRefusedWithAReason(t *testing.T) {
 	r.set(`{"power":"off"}`)
 	r.shows("off", "power")
 	r.set(`{"power":"on","special_days":{"birthday":"2001-02-28","anniversary":"2011-11-11"},` + aPlaceInTheSouth + `}`)
-	r.shows("clock-weather", "chosen")
+	r.shows("planets", "chosen")
 	for _, piece := range special.Pieces {
 		if code, body := r.post("/api/display/special", `{"piece":"`+string(piece)+`"}`); code != http.StatusOK {
 			t.Fatalf("%s answered %d %v", piece, code, body)
@@ -62,6 +62,29 @@ func TestEachPieceIsPlayedWhenItIsAskedForAndRefusedWithAReason(t *testing.T) {
 	if strings.Contains(r.log.String(), "2001") || strings.Contains(r.log.String(), "2011") {
 		t.Errorf("a date is in the log: %s", r.log)
 	}
+}
+
+func TestAPieceEndsWhenItIsStoppedAndWhenAnotherScreenIsAskedFor(t *testing.T) {
+	r := startApp(t, false, clockIsSet)
+	r.connectPanel()
+	r.set(`{"power":"off"}`)
+	r.shows("off", "power")
+	r.set(`{"power":"on"}`)
+	r.shows("planets", "chosen")
+
+	r.post("/api/display/special", `{"piece":"new-year"}`)
+	r.plays("new-year")
+	if code, body := r.change(http.MethodDelete, "/api/display/special", `{}`); code != http.StatusOK {
+		t.Fatalf("stopping it answered %d %v", code, body)
+	}
+	r.shows("planets", "chosen")
+
+	r.post("/api/display/special", `{"piece":"new-year"}`)
+	r.plays("new-year")
+	r.post("/api/display", `{"brightness":50}`)
+	r.plays("new-year")
+	r.post("/api/display", `{"layout":"weather"}`)
+	r.shows("weather", "chosen")
 }
 
 func TestAPieceIsRefusedWhileNobodyKnowsTheDate(t *testing.T) {

@@ -8,14 +8,17 @@ A 64x64 LED display that runs by itself: a Raspberry Pi Zero 2 W driving an Adaf
 
 ## What it does
 
-- **Photos.** Albums, added from a phone and shown as a slideshow, with the time and weather on top if wanted.
-- **Photos and info.** The same, with a clock, the weather, and sunrise and sunset in between.
-- **Clock and weather.** The time, the date and the weather on one screen. The weather comes from
-  [Open-Meteo](https://open-meteo.com) and needs no account. The clock follows the place chosen for it.
-- **Now playing.** What is on Spotify, as a turning record. By default music takes over whatever else is showing.
-- **A schedule.** Another layout, or nothing at all, at set times of day.
-- **An on/off switch.** What is switched by hand holds until the schedule's next change, or for good without a
-  schedule.
+- **Planets.** The solar system as it stands today, with the time under it and a small widget in each corner: the
+  date, the temperature, the weather, the high and low, sunrise, sunset, the moon, or nothing.
+- **Weather.** The weather over Australia, seen from space. It comes from [Open-Meteo](https://open-meteo.com) and
+  needs no account. The clock follows the place chosen for it.
+- **Photos.** Albums, added from a phone and shown as a slideshow, with the time and weather on top if wanted, and
+  if wanted with Planets and Weather after every few photos.
+- **Music.** What is on Spotify, as a turning record. By default music takes over whatever else is showing.
+- **A schedule.** Another of these, or nothing at all, at set times of day.
+- **Choices by hand.** Tapping a screen on the dashboard shows it at once, whatever the schedule says, and switches
+  the display on if it was off. That and the on/off switch hold until the schedule's next change; without a schedule
+  they hold for good. A restart also gives the display back to the schedule, unless it was switched off by hand.
 - **Special days.** Four short pieces that take the display over and give it back: the planets wound back to the
   day of birth on a birthday, the sky of that night on an anniversary, a heart in the summer sky on 14 February,
   and an hourglass for the last ten seconds of the year. They play at 8:00 and 20:00 (the anniversary at midnight
@@ -86,7 +89,7 @@ make dev
 builds the dashboard and starts the app without a panel at <http://localhost:8080>. Home shows the very frames
 the panel would get. The first time it has a few drawn photos and, if it can reach the internet, Melbourne's
 weather; what is changed is kept in `build/dev-data`, and deleting that starts afresh. Settings has a "Preview"
-section with switches for what only the device can do: music, no internet, an unset clock, a full memory card, heat,
+sheet with switches for what only the device can do: music, no internet, an unset clock, a full memory card, heat,
 first-time setup and the stages of an update. "Special days" plays each of the four pieces on any day.
 
 The preview is for content: it cannot show flicker, brightness or smoothness, which belong to the real panel. To
@@ -103,6 +106,22 @@ work on the dashboard alone, see [web/README.md](web/README.md).
 | `device/test/run.sh` | Sets up a container as if it were the Pi and drives the systemd units through their failures. About fifteen minutes. |
 
 `dev/go` is the Go command, for example `dev/go test ./internal/scene/`.
+
+### The API
+
+The dashboard uses nothing but the routes in `internal/app/http.go`, all under `/api` and, but for the way in, behind
+the PIN. The four screens are `planets`, `weather`, `photos` and `now-playing` everywhere: in the settings, the
+schedule and the status.
+
+- `POST /api/display {"layout": "weather"}` shows a screen now. `PATCH /api/settings {"layout": "weather"}` only
+  chooses it, for when the schedule asks for nothing else.
+- `GET /api/status` says under `display` what is `showing` and `because` of what; `until` when the schedule next
+  changes what is seen, and what it shows `then` (both null when nothing is coming); and `by_hand` while something
+  chosen by hand is seen instead of what the schedule asks for.
+- `PUT /api/pin` sets or changes the PIN, and `DELETE /api/pin {"current": "1234"}` takes it away.
+- `GET /api/weather` has the present hour and the 24 after it, and seven days.
+- `GET /api/art/screens/{layout}` is a picture of a screen as the panel would draw it now, `/api/art/widgets/{widget}`
+  one of a corner widget alone, and `/api/art/weather/rain-night.png` the panel's sign for a kind of weather.
 
 ### Adding a scene
 
@@ -125,7 +144,7 @@ the same kind. Adding `-look /src/build/look` to any of the three writes contact
 panel/      the panel program, and the protocol it speaks
 cmd/        app, updater, selector: flags and start-up only
 internal/   what they are made of
-  frame, font, scene      pictures
+  frame, scene            pictures, with the letters and numbers on them
   special, orbit          the pieces for special days and when they are due, and where the planets are
   frametest               golden frames and contact sheets, for tests
   director                which scene is on, and how one gives way to the next

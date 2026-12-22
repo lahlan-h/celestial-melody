@@ -22,8 +22,8 @@ const (
 	pieceFrames = 45
 )
 
-var knownScenes = []string{startupScene, photoScene, clockWeatherScene, nowPlayingScene, restScene, noticeScene,
-	clockCard, weatherCard, sunCard, "grey", "bars", specialScene}
+var knownScenes = []string{startupScene, photoScene, planetsScene, earthScene, nowPlayingScene, restScene,
+	noticeScene, "grey", "bars", specialScene}
 
 // rig is a director with fake scenes and photos, and a clock the test moves. It has to be made inside a
 // synctest bubble, where waiting for the loader to have done all it can do is exact.
@@ -119,10 +119,9 @@ func photoOf(id string) *frame.Frame {
 
 func basicPlan() Plan {
 	return Plan{
-		Layout:          ClockWeather,
+		Layout:          Planets,
 		PhotoInterval:   photoInterval,
 		PhotoTransition: "crossfade",
-		InfoEvery:       3,
 		MusicTakesOver:  true,
 	}
 }
@@ -230,10 +229,6 @@ func (r *rig) photosShown(count int) []string {
 
 func track(playing bool) *scene.Track {
 	return &scene.Track{Title: "Clair de lune", Playing: playing, Cover: &scene.Cover{}}
-}
-
-func fullWeather() *scene.Weather {
-	return &scene.Weather{Sunrise: time.Unix(1, 0), Sunset: time.Unix(2, 0)}
 }
 
 func minutes(hour, minute int) int { return hour*60 + minute }

@@ -241,7 +241,7 @@ A display provisioned with the Imager's Wi-Fi skips the first step, and has no P
 | The saved network is missing at power on | Waits five minutes, then starts the hotspot. About every five minutes it tries the saved network again, unless a phone is in the middle of setup. |
 | The Wi-Fi drops while it is running | Nothing: the display carries on, and NetworkManager joins again by itself. |
 | The PIN is forgotten | Power it on out of reach of its Wi-Fi, wait five minutes, and set it up again with a new PIN. |
-| "Reset device" in Settings | Forgets the Wi-Fi, Spotify and the PIN, and starts setup again. Photos and settings stay, the two dates of the special days among them: take those out first for a display that goes to somebody else. |
+| "Reset this display" in Settings, under "About this display" | Forgets the Wi-Fi, Spotify and the PIN, and starts setup again. Photos and settings stay, the two dates of the special days among them: take those out first for a display that goes to somebody else. |
 
 The hotspot's name and password are `HOTSPOT_SSID` and `HOTSPOT_PASSWORD` in `device.env`; without them they are
 `celestial-melody-setup` and `password`.

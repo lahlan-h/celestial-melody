@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lahlan-h/celestial-melody/internal/font"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/frametest"
 )
@@ -67,6 +66,8 @@ func TestEveryNamedSceneHasGoldenFrames(t *testing.T) {
 	for _, golden := range goldenTicks {
 		covered = append(covered, golden.scene)
 	}
+	// Its moments pass, so they are kept in planets_test.go as runs
+	covered = append(covered, "planets")
 	for _, golden := range goldenMoments {
 		covered = append(covered, golden.scene)
 	}
@@ -79,7 +80,7 @@ func TestEveryNamedSceneHasGoldenFrames(t *testing.T) {
 func TestNamesListsTheAcceptanceRunPatternsAndThenWhatTheDisplayShows(t *testing.T) {
 	want := []string{
 		"grey", "white", "gradient", "checker", "bars", "sweep", "scroll", "startup",
-		"clock-weather", "clock", "weather", "sun", "photo", "now-playing", "rest", "notice",
+		"planets", "earth", "photo", "now-playing", "rest", "notice",
 	}
 
 	if got := Names(); !slices.Equal(got, want) {
@@ -257,7 +258,7 @@ func TestScrollMovesOneColumnAFrameAndWraps(t *testing.T) {
 		}
 	}
 
-	lineWidth := uint64(font.Width(scrollText))
+	lineWidth := uint64(scrollWidth)
 	if !drawAt(t, "scroll", 0).Equal(drawAt(t, "scroll", lineWidth)) {
 		t.Fatal("the line is not back where it began after scrolling its own width")
 	}

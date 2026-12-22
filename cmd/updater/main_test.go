@@ -73,10 +73,10 @@ func TestSelfCheckFailsWithTheReasonOnStderr(t *testing.T) {
 	}{
 		{"the registry does not have the channel", func(fake *registrytest.Registry, _ registrytest.Published) {
 			fake.Fault = registrytest.Status("/manifests/stable", http.StatusNotFound)
-		}, "the registry does not have the manifest of stable (404)"},
+		}, "the update server does not have the manifest of stable (404)"},
 		{"anonymous access is refused", func(fake *registrytest.Registry, _ registrytest.Published) {
 			fake.Fault = registrytest.Status("/token", http.StatusForbidden)
-		}, "the registry refused anonymous access to the access token (403)"},
+		}, "the update server refused anonymous access to the access token (403)"},
 		{"the layer is damaged on the way", func(fake *registrytest.Registry, release registrytest.Published) {
 			damaged := append([]byte(nil), fake.Blob(release.Layer.Digest)...)
 			damaged[len(damaged)/2] ^= 1
@@ -170,7 +170,7 @@ func TestVerifyRefusesAnImageADeviceWouldRefuse(t *testing.T) {
 				registrytest.Manifest(registry.MediaTypeOCIManifest, config, layer, layer))
 		}, "the image has 2 layers"},
 		{"the tag does not exist", func(*testing.T, *registrytest.Registry) {},
-			"the registry does not have the manifest of stable (404 MANIFEST_UNKNOWN)"},
+			"the update server does not have the manifest of stable (404 MANIFEST_UNKNOWN)"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {

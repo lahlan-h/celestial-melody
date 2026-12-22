@@ -182,12 +182,12 @@ func TestTheYearsAreCountedToTheLastAnniversary(t *testing.T) {
 }
 
 func TestTheDateTurnsToTheAnniversaryAtMidnight(t *testing.T) {
-	inked := func(date time.Time) (columns [frame.Width][frame.Height - captionRow]bool) {
-		var picture frame.Frame
-		writeDate(&picture, date, starWhite, 1, 1)
-		return litCaption(&picture)
-	}
 	for _, moment := range anniversaryMoments {
+		inked := func(date time.Time) (columns [frame.Width][frame.Height - captionRow]bool) {
+			var picture frame.Frame
+			writeDate(&picture, date, yearEndOf(moment.date), starWhite, 1, 1)
+			return litCaption(&picture)
+		}
 		showing := playAnniversary(t, moment.date, moment.from, yearsAfter(moment.date, moment.years, moment.from))
 		eve, day := inked(moment.date.AddDate(0, 0, -1)), inked(moment.date)
 		home := inked(moment.date.AddDate(moment.years, 0, 0))

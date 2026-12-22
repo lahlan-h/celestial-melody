@@ -22,12 +22,11 @@ type forecast struct {
 
 // conditions is the weather at one moment.
 type conditions struct {
-	code          int
-	temperature   float64
-	feelsLike     float64
-	humidity      float64
-	windSpeed     float64
-	windDirection float64
+	code        int
+	temperature float64
+	feelsLike   float64
+	humidity    float64
+	windSpeed   float64
 }
 
 type hour struct {
@@ -59,12 +58,11 @@ type answer struct {
 	Timezone         string `json:"timezone"`
 
 	Current struct {
-		Code          *float64 `json:"weather_code"`
-		Temperature   *float64 `json:"temperature_2m"`
-		FeelsLike     *float64 `json:"apparent_temperature"`
-		Humidity      *float64 `json:"relative_humidity_2m"`
-		WindSpeed     *float64 `json:"wind_speed_10m"`
-		WindDirection *float64 `json:"wind_direction_10m"`
+		Code        *float64 `json:"weather_code"`
+		Temperature *float64 `json:"temperature_2m"`
+		FeelsLike   *float64 `json:"apparent_temperature"`
+		Humidity    *float64 `json:"relative_humidity_2m"`
+		WindSpeed   *float64 `json:"wind_speed_10m"`
 	} `json:"current"`
 
 	Hourly struct {
@@ -74,7 +72,6 @@ type answer struct {
 		FeelsLike           []*float64 `json:"apparent_temperature"`
 		Humidity            []*float64 `json:"relative_humidity_2m"`
 		WindSpeed           []*float64 `json:"wind_speed_10m"`
-		WindDirection       []*float64 `json:"wind_direction_10m"`
 		PrecipitationChance []*float64 `json:"precipitation_probability"`
 	} `json:"hourly"`
 
@@ -100,7 +97,7 @@ func decodeForecast(content []byte) (*forecast, error) {
 
 	current := raw.Current
 	now, complete := conditionsOf(current.Code, current.Temperature, current.FeelsLike, current.Humidity,
-		current.WindSpeed, current.WindDirection)
+		current.WindSpeed)
 	if !complete {
 		return nil, errors.New("the current weather is incomplete")
 	}
@@ -119,7 +116,7 @@ func (f *forecast) readHours(raw answer) error {
 	hourly := raw.Hourly
 	count := len(hourly.Time)
 	for _, column := range [][]*float64{hourly.Code, hourly.Temperature, hourly.FeelsLike, hourly.Humidity,
-		hourly.WindSpeed, hourly.WindDirection, hourly.PrecipitationChance} {
+		hourly.WindSpeed, hourly.PrecipitationChance} {
 		if len(column) != count {
 			return fmt.Errorf("an hourly list has %d values for %d hours", len(column), count)
 		}
@@ -130,8 +127,7 @@ func (f *forecast) readHours(raw answer) error {
 
 	for index, start := range hourly.Time {
 		weather, complete := conditionsOf(hourly.Code[index], hourly.Temperature[index],
-			hourly.FeelsLike[index], hourly.Humidity[index], hourly.WindSpeed[index],
-			hourly.WindDirection[index])
+			hourly.FeelsLike[index], hourly.Humidity[index], hourly.WindSpeed[index])
 		if !complete {
 			continue
 		}
@@ -182,14 +178,14 @@ func (f *forecast) readDays(raw answer) error {
 }
 
 func conditionsOf(
-	code, temperature, feelsLike, humidity, windSpeed, windDirection *float64,
+	code, temperature, feelsLike, humidity, windSpeed *float64,
 ) (conditions, bool) {
-	for _, value := range []*float64{code, temperature, feelsLike, humidity, windSpeed, windDirection} {
+	for _, value := range []*float64{code, temperature, feelsLike, humidity, windSpeed} {
 		if value == nil {
 			return conditions{}, false
 		}
 	}
-	return conditions{int(*code), *temperature, *feelsLike, *humidity, *windSpeed, *windDirection}, true
+	return conditions{int(*code), *temperature, *feelsLike, *humidity, *windSpeed}, true
 }
 
 func percentage(value *float64) int {

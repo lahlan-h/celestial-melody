@@ -27,8 +27,13 @@ type Inputs struct {
 	TwentyFourHour bool
 	Fahrenheit     bool
 
+	// Planets is how the owner wants the solar-system clock to look.
+	Planets PlanetsLook
+
 	// Weather is nil when there is none worth showing: no place chosen, never fetched, or too old.
 	Weather *Weather
+	// Southern is whether the place lies south of the equator, where the moon is seen the other way up.
+	Southern bool
 	// Photo is the picture the photo scene shows, nil when there is none.
 	Photo        *frame.Frame
 	PhotoOverlay Overlay
@@ -44,10 +49,75 @@ type Weather struct {
 	IsDay       bool
 	Temperature float64
 	High, Low   float64
-	// PrecipitationChance is the chance of rain or snow in the coming hours, in percent.
-	PrecipitationChance int
 	// Sunrise and Sunset are today's, or zero when they are not known.
 	Sunrise, Sunset time.Time
+}
+
+// PlanetsLook is what the owner chooses about the solar-system clock.
+type PlanetsLook struct {
+	// Orbits draws the ring that each planet runs along, and Trails the arc it has just travelled.
+	Orbits, Trails bool
+	// Corners is what stands at the top left, the top right, the bottom left and the bottom right.
+	Corners [4]Widget
+}
+
+// Widget is what the owner may put in a corner of the solar-system clock. In JSON it is its name.
+type Widget uint8
+
+const (
+	WidgetNone Widget = iota
+	WidgetDate
+	WidgetTemperature
+	WidgetWeather
+	WidgetHighLow
+	WidgetSunrise
+	WidgetSunset
+	WidgetMoon
+)
+
+var widgetNames = [...]string{
+	WidgetNone:        "none",
+	WidgetDate:        "date",
+	WidgetTemperature: "temperature",
+	WidgetWeather:     "weather",
+	WidgetHighLow:     "high-low",
+	WidgetSunrise:     "sunrise",
+	WidgetSunset:      "sunset",
+	WidgetMoon:        "moon",
+}
+
+// Widgets lists every widget, in the order above.
+func Widgets() []Widget {
+	all := make([]Widget, len(widgetNames))
+	for index := range widgetNames {
+		all[index] = Widget(index)
+	}
+	return all
+}
+
+// String returns the name used in the API and in the settings file, such as "high-low".
+func (widget Widget) String() string {
+	if int(widget) < len(widgetNames) {
+		return widgetNames[widget]
+	}
+	return fmt.Sprintf("widget-%d", widget)
+}
+
+// ParseWidget returns the widget of that name.
+func ParseWidget(name string) (Widget, error) {
+	for index, known := range widgetNames {
+		if known == name {
+			return Widget(index), nil
+		}
+	}
+	return WidgetNone, fmt.Errorf("there is no widget named %q", name)
+}
+
+func (widget Widget) MarshalText() ([]byte, error) { return []byte(widget.String()), nil }
+
+func (widget *Widget) UnmarshalText(text []byte) (err error) {
+	*widget, err = ParseWidget(string(text))
+	return err
 }
 
 // Overlay is what the photo scene draws over a photo.
@@ -105,11 +175,9 @@ var scenes = []struct {
 	{"sweep", func() Scene { return sweep{} }},
 	{"scroll", func() Scene { return scroll{} }},
 	{"startup", newStartup},
-	{"clock-weather", func() Scene { return clockWeather{} }},
-	{"clock", func() Scene { return clock{} }},
-	{"weather", func() Scene { return weather{} }},
-	{"sun", newSun},
-	{"photo", func() Scene { return &photo{} }},
+	{"planets", newPlanets},
+	{"earth", newEarth},
+	{"photo", func() Scene { return photo{} }},
 	{"now-playing", func() Scene { return &nowPlaying{} }},
 	{"rest", func() Scene { return rest{} }},
 	{"notice", func() Scene { return notice{} }},

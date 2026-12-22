@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -59,7 +58,7 @@ func TestTheWeatherFollowsTheChosenPlaceAndItsZone(t *testing.T) {
 	})
 	r.eventually("the forecast", func(health) bool { return r.app.weather.HasFetched() })
 	r.jsonFrom(http.MethodPatch, "/api/settings", `{"weather":{"units":"fahrenheit"}}`, nil)
-	if view := currentWeather(); view.Place == nil || view.Place.Name != "Melbourne" || view.TemperatureUnit != "°F" {
+	if view := currentWeather(); view.Place == nil || view.Place.Name != "Melbourne" || view.Units != "fahrenheit" {
 		t.Errorf("the weather is %+v", view)
 	}
 }
@@ -69,34 +68,6 @@ func TestAPlaceSearchWithoutTheInternetSaysSo(t *testing.T) {
 	answer := r.jsonFrom(http.MethodGet, "/api/weather/places?q=Melb", "", nil)
 	if refusal := decode[map[string]string](t, answer, http.StatusBadGateway); refusal["error"] == "" {
 		t.Error("no reason was given")
-	}
-}
-
-func TestWeatherArtIsThePanelsIconOnNothing(t *testing.T) {
-	r := startApp(t, false, nil)
-	for _, name := range []string{"clear-day", "clear-night", "partly-cloudy-day", "rain-night", "thunderstorm-day"} {
-		answer := r.ask(httptest.NewRequest(http.MethodGet, "/api/art/weather/"+name+".png", nil))
-		picture, err := png.Decode(answer.Body)
-		if err != nil {
-			t.Errorf("%s answered %d (%v)", name, answer.Code, err)
-			continue
-		}
-		lit := 0
-		for y := range 22 {
-			for x := range 22 {
-				if _, _, _, alpha := picture.At(x, y).RGBA(); alpha != 0 {
-					lit++
-				}
-			}
-		}
-		if size := picture.Bounds().Size(); size.X != 22 || size.Y != 22 || lit < 40 || lit == 22*22 {
-			t.Errorf("%s is %v with %d lit pixels", name, size, lit)
-		}
-	}
-	for _, name := range []string{"clear-day", "clear.png", "hail-day.png", "-day.png", "clear-noon.png"} {
-		if answer := r.ask(httptest.NewRequest(http.MethodGet, "/api/art/weather/"+name, nil)); answer.Code != 404 {
-			t.Errorf("%s answered %d", name, answer.Code)
-		}
 	}
 }
 

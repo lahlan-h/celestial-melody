@@ -272,6 +272,9 @@ func (d *device) assertRefused(status Status, reason string) {
 	if !strings.Contains(last.Reason, reason) {
 		d.t.Errorf("reason = %q, want it to contain %q", last.Reason, reason)
 	}
+	if strings.Contains(last.Reason, "registry") {
+		d.t.Errorf("reason = %q, with a word that says nothing to the owner", last.Reason)
+	}
 	if names := d.releaseNames(); len(names) != 0 {
 		d.t.Errorf("the releases directory holds %v, want nothing", names)
 	}

@@ -4,7 +4,7 @@
 // With no PIN saved everything is open. That is also what a damaged file comes to: the device cannot be
 // opened up or logged into, so the alternative would be a dashboard that nobody can ever enter again.
 //
-// Set, Change and Unlock are slow: hashing a PIN takes about a tenth of a second on the Pi, on purpose. They
+// Set, Change, Remove and Unlock are slow: hashing a PIN takes about a tenth of a second on the Pi, on purpose. They
 // belong on the goroutine of an HTTP request and never on the one that draws. Everything else is quick, and
 // everything is safe from any number of goroutines.
 package pin
@@ -184,6 +184,26 @@ func (guard *Guard) Change(currentPIN, newPIN string) (session string, err error
 	})
 }
 
+// Remove opens the dashboard to everybody, given the current PIN. A wrong one counts towards the lockout. The
+// errors are ErrWrongPIN, *LockedOutError, ErrAlreadySet and ErrNotSet. Slow.
+func (guard *Guard) Remove(currentPIN string) error {
+	checked := guard.current.Load()
+	if checked == nil {
+		return ErrNotSet
+	}
+	if err := guard.check(checked, currentPIN); err != nil {
+		return err
+	}
+
+	guard.saving.Lock()
+	defer guard.saving.Unlock()
+	// The PIN may have changed since it was checked
+	if guard.current.Load() != checked {
+		return ErrAlreadySet
+	}
+	return guard.forget()
+}
+
 // Unlock checks a PIN and returns a session for the phone that got it right. The errors are ErrWrongPIN,
 // *LockedOutError and ErrNotSet. Slow.
 func (guard *Guard) Unlock(enteredPIN string) (session string, err error) {
@@ -207,7 +227,11 @@ func (guard *Guard) IsUnlocked(session string) bool {
 func (guard *Guard) Forget() error {
 	guard.saving.Lock()
 	defer guard.saving.Unlock()
+	return guard.forget()
+}
 
+// forget is called with saving held.
+func (guard *Guard) forget() error {
 	if err := os.Remove(guard.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("forget the PIN: %w", err)
 	}

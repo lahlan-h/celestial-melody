@@ -324,7 +324,8 @@ func (u *Updater) check(ctx context.Context) {
 	case errors.Is(err, errClockNotSet):
 		u.checkError = err.Error()
 	case err != nil:
-		u.checkError = "could not check: " + reasonOf(err) + ", nothing was changed"
+		u.config.Log.Printf("check: %v", err)
+		u.checkError = reasonOf(err)
 	default:
 		u.checkError = ""
 		u.found = &release

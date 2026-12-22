@@ -94,44 +94,38 @@ func TestTheSlideshowObeysTheDashboard(t *testing.T) {
 	})
 }
 
-func TestNextEndsTheInfoCards(t *testing.T) {
-	plan := photoPlan()
-	plan.Layout, plan.InfoEvery = PhotosInfo, 1
-	inBubble(t, plan, []string{"a", "b"}, func(t *testing.T, r *rig) {
+func TestNextEndsTheScreensBetweenThePhotos(t *testing.T) {
+	inBubble(t, photosWithOthers(1), []string{"a", "b"}, func(t *testing.T, r *rig) {
 		r.after(photoInterval)
-		r.wantDrawn("after a photo", clockCard)
+		r.wantDrawn("after a photo", planetsScene)
 		r.Next()
 		r.frame()
 		r.wantPhoto("after next", "b")
 	})
 }
 
-func TestWithoutPhotosTheClockIsShownInstead(t *testing.T) {
-	for _, layout := range []string{Photos, PhotosInfo} {
-		plan := photoPlan()
-		plan.Layout = layout
-		inBubble(t, plan, nil, func(t *testing.T, r *rig) {
-			r.wantView("without photos", ClockWeather, BecauseNoPhotos)
-			r.wantDrawn("without photos", clockWeatherScene)
-			// There is nothing to move to, and the presses must not come back later
-			for range 2 {
-				r.Next()
-				r.frame()
-			}
-
-			r.SetPlaylist([]string{"a", "b"})
+func TestWithoutPhotosThePlanetsAreShownInstead(t *testing.T) {
+	inBubble(t, photoPlan(), nil, func(t *testing.T, r *rig) {
+		r.wantView("without photos", Planets, BecauseNoPhotos)
+		r.wantDrawn("without photos", planetsScene)
+		// There is nothing to move to, and the presses must not come back later
+		for range 2 {
+			r.Next()
 			r.frame()
-			r.wantView("with photos", layout, BecauseChosen)
-			r.wantPhoto("with photos", "a")
+		}
 
-			r.SetPlaylist(nil)
-			r.frame()
-			r.wantView("when they are gone", ClockWeather, BecauseNoPhotos)
-			if id := r.Status().PhotoID; id != "" {
-				t.Errorf("the status still names photo %q", id)
-			}
-		})
-	}
+		r.SetPlaylist([]string{"a", "b"})
+		r.frame()
+		r.wantView("with photos", Photos, BecauseChosen)
+		r.wantPhoto("with photos", "a")
+
+		r.SetPlaylist(nil)
+		r.frame()
+		r.wantView("when they are gone", Planets, BecauseNoPhotos)
+		if id := r.Status().PhotoID; id != "" {
+			t.Errorf("the status still names photo %q", id)
+		}
+	})
 }
 
 func TestThePlaylistChangesUnderfoot(t *testing.T) {
@@ -196,12 +190,12 @@ func TestAPhotoThatCannotBeReadIsSkipped(t *testing.T) {
 	})
 }
 
-func TestWhenNoPhotoCanBeReadTheClockIsShownAndTheyAreTriedAgain(t *testing.T) {
+func TestWhenNoPhotoCanBeReadThePlanetsAreShownAndTheyAreTriedAgain(t *testing.T) {
 	inFreshBubble(t, photoPlan(), []string{"a", "b"}, func(t *testing.T, r *rig) {
 		r.spoil("a", "b")
 		r.frame()
 		r.after(startupLength)
-		r.wantView("unreadable", ClockWeather, BecauseNoPhotos)
+		r.wantView("unreadable", Planets, BecauseNoPhotos)
 		r.frames(100)
 		if tried := r.photosRead(); len(tried) != 2 {
 			t.Errorf("the photos tried in a row were %v, want each once", tried)

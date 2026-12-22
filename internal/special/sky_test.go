@@ -2,6 +2,7 @@ package special
 
 import (
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -156,22 +157,52 @@ func TestStarsAgreeWithTheNavigationTable(t *testing.T) {
 	}
 }
 
-func TestEveryDateFitsThePanelAndDrawsInItsColumns(t *testing.T) {
-	left, right := frame.Width, 0
-	for day := time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC); day.Year() == 2028; day = day.AddDate(0, 0, 1) {
-		var picture frame.Frame
-		writeDate(&picture, day, starWhite, 1, 1)
-		for y := range frame.Height {
-			for x := range frame.Width {
-				if picture.At(x, y) != (frame.Color{}) {
-					left, right = min(left, x), max(right, x)
-				}
+// A date that is held stands in the middle, as far from the month to its left as to its right.
+func TestEveryDateIsSpacedEvenlyInTheMiddle(t *testing.T) {
+	for _, year := range []int{1911, 1996, 2028} {
+		for day := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC); day.Year() == year; day = day.AddDate(0, 0, 1) {
+			var picture frame.Frame
+			writeDate(&picture, day, yearEndOf(day), starWhite, 1, 1)
+			gaps, left, right := captionGaps(&picture)
+			if len(gaps) != 2 || gaps[0] != dateGap || gaps[1] != dateGap {
+				t.Fatalf("%s has gaps of %v columns, want two of %d", day.Format(time.DateOnly), gaps, dateGap)
+			}
+			if spare := left - (frame.Width - 1 - right); spare < -1 || spare > 1 {
+				t.Fatalf("%s runs from column %d to %d, want it in the middle", day.Format(time.DateOnly), left, right)
 			}
 		}
 	}
-	if spare := left - (frame.Width - 1 - right); left < 2 || spare < -1 || spare > 1 {
-		t.Errorf("dates run from column %d to %d, want them in the middle", left, right)
+}
+
+// While the years run by, whatever date is passed fits on the panel beside the year where it is held.
+func TestEveryDateFitsWhereAnyOtherIsHeld(t *testing.T) {
+	narrowest := yearEndOf(time.Date(1911, time.June, 1, 0, 0, 0, 0, time.UTC))
+	for day := time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC); day.Year() == 2028; day = day.AddDate(0, 0, 1) {
+		var picture frame.Frame
+		writeDate(&picture, day, narrowest, starWhite, 1, 1)
+		if gaps, left, _ := captionGaps(&picture); len(gaps) != 2 || left < 2 {
+			t.Fatalf("%s begins at column %d and has gaps of %v", day.Format(time.DateOnly), left, gaps)
+		}
 	}
+}
+
+// captionGaps are the runs of dark columns between the words of a caption, which begins and ends at left and right.
+func captionGaps(picture *frame.Frame) (gaps []int, left, right int) {
+	left, right = -1, -1
+	for x, column := range litCaption(picture) {
+		if !slices.Contains(column[:], true) {
+			continue
+		}
+		// One dark column only parts two letters
+		if dark := x - right - 1; left >= 0 && dark > 1 {
+			gaps = append(gaps, dark)
+		}
+		if left < 0 {
+			left = x
+		}
+		right = x
+	}
+	return gaps, left, right
 }
 
 // played is a sky piece shown from its first frame, at a tick that is not zero.

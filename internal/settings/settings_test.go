@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/lahlan-h/celestial-melody/internal/scene"
 )
 
 func writeSettingsFile(t testing.TB, directory string, content []byte) {
@@ -79,9 +81,10 @@ var melbourne = Place{Name: "Melbourne", Region: "Victoria", Country: "Australia
 // everything is a change of every setting there is.
 const everything = `{
 	"brightness": 35,
-	"layout": "photos-info",
+	"layout": "weather",
 	"power": "off",
 	"switched_off_at": "2026-06-01T21:00:00Z",
+	"planets": {"orbits": false, "trails": true, "corners": ["high-low", "none", "sunrise", "sunrise"]},
 	"photos": {"overlay": "clock", "interval_seconds": 5, "order": "shuffled", "transition": "fade", "info_every": 2},
 	"clock": {"twenty_four_hour": true},
 	"weather": {"place": {"name": "Melbourne", "region": "Victoria", "country": "Australia", "latitude": -37.81,
@@ -99,7 +102,9 @@ func day(year int, month time.Month, day int) *Date {
 func everythingChanged() Settings {
 	switchedOffAt := time.Date(2026, time.June, 1, 21, 0, 0, 0, time.UTC)
 	return Settings{
-		Brightness: 35, Layout: "photos-info", Power: "off", SwitchedOffAt: &switchedOffAt,
+		Brightness: 35, Layout: "weather", Power: "off", SwitchedOffAt: &switchedOffAt,
+		Planets: Planets{Trails: true, Corners: [4]scene.Widget{
+			scene.WidgetHighLow, scene.WidgetNone, scene.WidgetSunrise, scene.WidgetSunrise}},
 		Photos: Photos{Overlay: "clock", IntervalSeconds: 5, Order: "shuffled", Transition: "fade", InfoEvery: 2},
 		Clock:  Clock{TwentyFourHour: true}, Weather: Weather{Place: &melbourne, Units: "fahrenheit"},
 		Schedule:    Schedule{Enabled: true, Entries: []ScheduleEntry{{From: "22:30", To: "07:00", Show: "off"}}},
@@ -114,8 +119,9 @@ func TestAMissingFileGivesTheDefaultsAndWritesNothing(t *testing.T) {
 	store := Load(directory)
 
 	content, err := json.Marshal(store.Current())
-	want := `{"brightness":60,"layout":"clock-weather","power":"on","switched_off_at":null,` +
-		`"photos":{"overlay":"none","interval_seconds":30,"order":"ordered","transition":"crossfade","info_every":5},` +
+	want := `{"brightness":60,"layout":"planets","power":"on","switched_off_at":null,` +
+		`"planets":{"orbits":true,"trails":false,"corners":["date","temperature","weather","moon"]},` +
+		`"photos":{"overlay":"none","interval_seconds":30,"order":"ordered","transition":"crossfade","info_every":0},` +
 		`"clock":{"twenty_four_hour":false},"weather":{"place":null,"units":"celsius"},` +
 		`"music":{"takes_over":true},"schedule":{"enabled":false,"entries":[]},` +
 		`"special_days":{"birthday":null,"anniversary":null,"valentines":true,"new_year":true},"test_pattern":""}`
@@ -287,6 +293,9 @@ func TestAnInvalidFieldFallsBackToItsOwnDefaultAndValidFieldsAreKept(t *testing.
 			func(s *Settings) { s.SpecialDays.NewYear = false }, 1},
 		{"a date the clock has not reached yet", `{"special_days": {"birthday": "2999-01-31"}}`,
 			func(s *Settings) { s.SpecialDays.Birthday = day(2999, 1, 31) }, 0},
+		{"a widget of a newer version", `{"planets": {"trails": true, "corners": ["date", "tides", "none", "none"]}}`,
+			func(s *Settings) { s.Planets.Trails = true }, 1},
+		{"no photos before the other screens", `{"photos": {"info_every": -3}}`, func(*Settings) {}, 0},
 		{"a power of a newer version", `{"power": "dimmed"}`, func(*Settings) {}, 1},
 		{"a switch as text", `{"music": {"takes_over": "no"}}`, func(*Settings) {}, 1},
 		{"a place without coordinates", `{"weather": {"place": {"name": "Here"}, "units": "fahrenheit"}}`,
@@ -376,6 +385,73 @@ func TestTheQuotesSwitchOfAnOldFileIsDroppedAtTheNextSaveWithoutAWord(t *testing
 	}
 }
 
+func TestTheLayoutsOfAnOldFileTakeTheirNewNamesWithoutAWord(t *testing.T) {
+	for stored, want := range map[string]string{"clock-weather": "planets", "photos-info": "photos", "photos": "photos",
+		"now-playing": "now-playing"} {
+		directory := t.TempDir()
+		writeSettingsFile(t, directory, []byte(`{"layout": "`+stored+`", "photos": {"info_every": 7},
+			"schedule": {"enabled": true, "entries": [{"from": "07:00", "to": "09:00", "show": "`+stored+`"},
+				{"from": "22:30", "to": "07:00", "show": "off"}]}}`))
+
+		store := Load(directory)
+		if len(store.Warnings()) != 0 {
+			t.Fatalf("the old file gave warnings: %v", store.Warnings())
+		}
+		expect(t, store.Current(), with(func(settings *Settings) {
+			settings.Layout = want
+			// Only the layout photos-info heeded the number that every old file holds
+			if stored == "photos-info" {
+				settings.Photos.InfoEvery = 7
+			}
+			settings.Schedule = Schedule{true, []ScheduleEntry{{"07:00", "09:00", want}, {"22:30", "07:00", "off"}}}
+		}))
+
+		patch(t, store, `{"brightness": 41}`)
+		if saved := readFields(t, directory); saved["layout"] != want {
+			t.Errorf("after a save the file holds the layout %v, want %s", saved["layout"], want)
+		}
+	}
+}
+
+func TestTheScreensBetweenThePhotosAreKeptWhereTheOwnerHasThem(t *testing.T) {
+	for name, content := range map[string]string{
+		"an old schedule that shows them": `{"layout": "clock-weather", "photos": {"info_every": 7},
+			"schedule": {"entries": [{"from": "07:00", "to": "09:00", "show": "photos-info"}]}}`,
+		"a file of this version": `{"layout": "photos", "planets": {"trails": false}, "photos": {"info_every": 7}}`,
+	} {
+		directory := t.TempDir()
+		writeSettingsFile(t, directory, []byte(content))
+		if got := Load(directory).Current().Photos.InfoEvery; got != 7 {
+			t.Errorf("%s: they come after %d photos, want 7", name, got)
+		}
+	}
+}
+
+func TestTheMomentOfAnEarlierTimeOffIsForgottenAtTheNext(t *testing.T) {
+	directory := t.TempDir()
+	store := Load(directory)
+	patch(t, store, `{"power": "off"}`)
+	patch(t, store, `{"switched_off_at": "2026-06-01T21:00:00Z"}`)
+	patch(t, store, `{"brightness": 41}`)
+	if store.Current().SwitchedOffAt == nil {
+		t.Error("the moment is gone while the panel is still off")
+	}
+	patch(t, store, `{"power": "on"}`)
+	patch(t, store, `{"power": "off"}`)
+	if kept := Load(directory).Current(); kept.Power != "off" || kept.SwitchedOffAt != nil {
+		t.Errorf("switched off again, the card holds %s since %v", kept.Power, kept.SwitchedOffAt)
+	}
+}
+
+func TestThePlanetsAreGivenToTheSceneAsTheyAre(t *testing.T) {
+	got := scene.PlanetsLook(Defaults().Planets)
+	want := scene.PlanetsLook{Orbits: true, Corners: [4]scene.Widget{
+		scene.WidgetDate, scene.WidgetTemperature, scene.WidgetWeather, scene.WidgetMoon}}
+	if got != want {
+		t.Errorf("the scene is given %+v, want %+v", got, want)
+	}
+}
+
 func TestADateIsAcceptedUpToTodayAnywhereAndTakenAwayWithNull(t *testing.T) {
 	store := Load(t.TempDir())
 	for _, accepted := range []string{"1900-01-01", "2000-02-29", time.Now().UTC().Format(time.DateOnly)} {
@@ -436,6 +512,7 @@ func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
 		{"brightness of null", `{"brightness": null}`, "brightness"},
 		{"one valid, one invalid", `{"layout": "photos", "brightness": 0}`, "brightness"},
 		{"an unknown layout", `{"layout": "aurora"}`, "layout"},
+		{"a layout of an older version", `{"layout": "clock-weather"}`, "layout"},
 		{"off as the layout", `{"layout": "off"}`, "layout"},
 		{"an unknown setting", `{"colour": "red"}`, `"colour"`},
 		{"an unknown member of a group", `{"photos": {"zoom": 2}}`, `"photos.zoom"`},
@@ -444,6 +521,15 @@ func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
 		{"a group of null", `{"photos": null}`, "photos"},
 		{"an interval too short", `{"photos": {"interval_seconds": 4}}`, "photos.interval_seconds"},
 		{"an interval too long", `{"photos": {"interval_seconds": 3601}}`, "photos.interval_seconds"},
+		{"photos before the other screens below none", `{"photos": {"info_every": -1}}`, "photos.info_every"},
+		{"photos before the other screens above 100", `{"photos": {"info_every": 101}}`, "photos.info_every"},
+		{"three corners", `{"planets": {"corners": ["date", "none", "none"]}}`, "planets.corners"},
+		{"five corners", `{"planets": {"corners": ["date", "none", "none", "none", "none"]}}`, "planets.corners"},
+		{"corners of null", `{"planets": {"corners": null}}`, "planets.corners"},
+		{"a corner of null", `{"planets": {"corners": ["date", null, "none", "none"]}}`, "planets.corners"},
+		{"a corner by number", `{"planets": {"corners": [1, 2, 3, 4]}}`, "planets.corners"},
+		{"an unknown widget", `{"planets": {"corners": ["date", "tides", "none", "none"]}}`, `"high-low"`},
+		{"orbits as text", `{"planets": {"orbits": "yes"}}`, "planets.orbits"},
 		{"a switch of null", `{"clock": {"twenty_four_hour": null}}`, "clock.twenty_four_hour"},
 		{"the quote of the day", `{"clock": {"quote": true}}`, `"clock.quote"`},
 		{"half power", `{"power": "half"}`, "power"},
@@ -468,6 +554,8 @@ func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
 		{"an entry of no length", entries(`[{"from": "07:00", "to": "07:00", "show": "off"}]`), "number 1"},
 		{"an entry that shows nothing known", entries(`[{"from": "01:00", "to": "02:00", "show": "off"},
 			{"from": "07:00", "to": "08:00", "show": "test"}]`), "number 2"},
+		{"an entry that shows a layout of an older version", entries(`[{"from": "01:00", "to": "02:00",
+			"show": "photos-info"}]`), "number 1"},
 		{"thirteen entries", entries(`[` + strings.Repeat(`{"from": "01:00", "to": "02:00", "show": "off"},`, 12) +
 			`{"from": "01:00", "to": "02:00", "show": "off"}]`), "schedule.entries"},
 		{"a scene that is no pattern", `{"test_pattern": "quote"}`, "test_pattern"},
@@ -685,6 +773,7 @@ func FuzzLoadNeverFailsWhateverTheFileHolds(f *testing.F) {
 		`[]`,
 		`null`,
 		"\x00\xff",
+		`{"layout": "photos-info", "planets": {"corners": ["moon", 3]}, "schedule": {"entries": [{"show": "clock-weather"}]}}`,
 		`{"photos": {"a": 1}, "photos": [], "Photos": "c", "": 0}`,
 		`{"schedule": {"entries": [null, 3, {"from": "01:00"}]}, "weather": {"place": []}}`,
 		strings.Repeat(`{"a":`, 200),

@@ -48,12 +48,13 @@ func (r *running) lock() *http.Cookie {
 
 // Every route there is, so that a new one cannot be left out of the lock by accident.
 var lockedRoutes = []string{
-	"PUT /api/pin", "POST /api/device/reset", "GET /api/status", "GET /api/preview", "POST /api/display",
+	"PUT /api/pin", "DELETE /api/pin", "POST /api/device/reset", "GET /api/status", "GET /api/preview", "POST /api/display",
 	"POST /api/display/slideshow", "GET /api/settings", "PATCH /api/settings", "GET /api/albums",
 	"POST /api/albums", "GET /api/albums/x", "PATCH /api/albums/x", "DELETE /api/albums/x",
 	"POST /api/albums/x/photos", "DELETE /api/albums/x/photos/y", "PUT /api/albums/x/order",
 	"GET /api/photos/x/image", "GET /api/photos/x/thumb", "GET /api/weather", "GET /api/weather/places",
-	"GET /api/art/weather/clear-day.png", "POST /api/display/special", "GET /api/spotify", "POST /api/spotify/login",
+	"GET /api/art/weather/clear-day.png", "GET /api/art/screens/planets", "GET /api/art/widgets/moon",
+	"POST /api/display/special", "DELETE /api/display/special", "GET /api/spotify", "POST /api/spotify/login",
 	"POST /api/spotify/unlink", "GET /api/spotify/cover", "POST /api/update/check", "POST /api/update/install",
 	"POST /api/update/revert", "GET /api/dev", "PATCH /api/dev", "GET /api/anything-else",
 }
@@ -132,6 +133,22 @@ func TestAPINIsSetEnteredAndChanged(t *testing.T) {
 	}
 }
 
+func TestThePINIsRemovedByWhoKnowsIt(t *testing.T) {
+	r := startApp(t, false, nil)
+	phone := r.lock()
+
+	r.want(r.jsonFrom(http.MethodDelete, "/api/pin", `{"current":"0000"}`, phone), http.StatusUnauthorized,
+		`{"error":"That PIN isn't right. Try again."}`)
+	r.want(r.jsonFrom(http.MethodGet, "/api/settings", "", nil), http.StatusUnauthorized, `{"error":"locked"}`)
+
+	r.want(r.jsonFrom(http.MethodDelete, "/api/pin", `{"current":"1234"}`, phone), http.StatusOK, "{}")
+	if answer := r.jsonFrom(http.MethodGet, "/api/settings", "", nil); answer.Code != http.StatusOK {
+		t.Errorf("without a PIN a stranger was answered %d", answer.Code)
+	}
+	// Asked for again, as when the first answer was lost on the way
+	r.want(r.jsonFrom(http.MethodDelete, "/api/pin", `{"current":"1234"}`, nil), http.StatusOK, "{}")
+}
+
 func TestTooManyWrongPINsSayHowLongToWait(t *testing.T) {
 	r := startApp(t, false, nil)
 	r.lock()
@@ -193,7 +210,7 @@ func TestSetupShowsItsCodeTakesTheDetailsAndEnds(t *testing.T) {
 	})
 	r.jsonFrom(http.MethodGet, "/api/session", "", cookie)
 	r.statusBecomes("the chosen layout", "display", func(display map[string]any) bool {
-		return display["showing"] == "clock-weather"
+		return display["showing"] == "planets"
 	})
 }
 

@@ -48,7 +48,7 @@ func (u *Updater) install(ctx context.Context) {
 	}
 
 	attempt.Result, attempt.Reason = resultRefused, reasonOf(err)
-	u.config.Log.Printf("install refused during %s: %s", attempt.Phase, attempt.Reason)
+	u.config.Log.Printf("install refused during %s: %v", attempt.Phase, err)
 	u.mutex.Lock()
 	dataUsable := u.selector.DataUsable
 	u.lastResult = u.resultOfAttempt(attempt)

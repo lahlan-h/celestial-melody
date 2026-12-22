@@ -38,21 +38,13 @@ func (f fixture) at(tick uint64) *Inputs {
 var (
 	morningClear = fixture{"morning-clear", Inputs{
 		Now: at(9, 41), ClockSynced: true, Weather: weatherOf(sky.Clear, true, 21.4, 28, 14)}}
-	nightRain = fixture{"night-rain", Inputs{
-		Now: at(23, 58), ClockSynced: true, TwentyFourHour: true,
-		Weather: weatherOf(sky.Rain, false, 9.6, 17, 8)}}
 	noWeather = fixture{"no-weather", Inputs{
 		Now: at(20, 6), ClockSynced: true, TwentyFourHour: true}}
 	notSynced = fixture{"not-synced", Inputs{
 		Now: time.Unix(0, 0).In(melbourne), Weather: weatherOf(sky.Cloudy, true, 17, 19, 11)}}
 	notSyncedNoWeather = fixture{"not-synced-no-weather", Inputs{Now: time.Unix(0, 0).In(melbourne)}}
-	fahrenheit         = fixture{"fahrenheit", Inputs{
-		Now: at(12, 30), ClockSynced: true, Fahrenheit: true,
-		Weather: weatherOf(sky.PartlyCloudy, true, 40, 42, 24)}}
-	freezing = fixture{"freezing", Inputs{
+	freezing           = fixture{"freezing", Inputs{
 		Now: at(7, 11), ClockSynced: true, Weather: weatherOf(sky.Snow, true, -12.2, -4, -18)}}
-	storm = fixture{"storm", Inputs{
-		Now: at(19, 28), ClockSynced: true, Weather: weatherOf(sky.Thunderstorm, true, 24, 31, 19)}}
 
 	photoPlain = fixture{"none", Inputs{Photo: demoPhoto()}}
 	photoClock = fixture{"clock", Inputs{
@@ -63,6 +55,11 @@ var (
 	photoWhite = fixture{"clock-weather-on-white", Inputs{
 		Photo: whitePhoto(), PhotoOverlay: OverlayClockWeather, Now: at(23, 58), ClockSynced: true,
 		TwentyFourHour: true, Weather: weatherOf(sky.Rain, false, -12, 28, 14)}}
+	photoWidest = fixture{"widest", Inputs{
+		Photo: demoPhoto(), PhotoOverlay: OverlayClockWeather, Now: at(22, 48), ClockSynced: true,
+		Weather: weatherOf(sky.Snow, false, -21.6, -12, -28)}}
+	photoNoWeather = fixture{"clock-no-weather", Inputs{
+		Photo: demoPhoto(), PhotoOverlay: OverlayClockWeather, Now: at(22, 48), ClockSynced: true}}
 	photoMissing = fixture{"missing", Inputs{PhotoOverlay: OverlayClock, Now: at(9, 41), ClockSynced: true}}
 
 	playing   = fixture{"playing", Inputs{Track: &Track{Title: "Song", Playing: true, Cover: demoCover}}}

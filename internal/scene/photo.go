@@ -1,34 +1,28 @@
 package scene
 
-import (
-	"github.com/lahlan-h/celestial-melody/internal/font"
-	"github.com/lahlan-h/celestial-melody/internal/frame"
-)
+import "github.com/lahlan-h/celestial-melody/internal/frame"
 
-// photo is a picture from the albums, with the time or the weather in its bottom corners if the owner asked
-// for them. Without a picture it is black.
-type photo struct {
-	// lettering holds the overlay by itself, to find which of the photo's pixels lie beside it
-	lettering frame.Frame
-}
+// photo is a picture from the albums, with the time and the weather along its foot if the owner asked for them.
+// Without a picture it is black.
+type photo struct{}
 
 const (
-	overlayMargin = 3
-	glanceGap     = 3
-	// The overlay's lettering and the pixel of shade round it lie between these rows
-	overlayTop    = frame.Height - overlayMargin - 7
-	shadeTop      = overlayTop - 1
-	overlayBottom = frame.Height - overlayMargin + 1
-
-	// shadeLevel is how much of a photo stays beside the lettering: enough to see what it is, and little
-	// enough that the lettering stands out from a white one
-	shadeLevel = 45
+	overlayEdge = 2
+	overlayTop  = frame.Height - overlayEdge - largeHeight
+	// overlayGap is the dark columns between the sign and the temperature
+	overlayGap = 2
+	shadeTop   = overlayTop - 10
 )
 
-// overlayColor is a little short of white, so that the photo stays the brightest thing on the panel.
-var overlayColor = frame.Color{R: 225, G: 225, B: 225}
+// photoLevels is how much of the photo is left in each row from shadeTop down, out of 256: it sinks into shade
+// far enough for the lettering to be read over a white one.
+var photoLevels = [frame.Height - shadeTop]int{232, 204, 174, 144, 116, 92, 74, 62, 54, 50,
+	48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48}
 
-func (s *photo) Draw(f *frame.Frame, in *Inputs) {
+// overlayTemperatureColor is dimmer than the time, which is what is looked for first.
+var overlayTemperatureColor = scaled(timeColor, 180)
+
+func (photo) Draw(f *frame.Frame, in *Inputs) {
 	if in.Photo == nil {
 		f.Clear()
 		return
@@ -37,50 +31,26 @@ func (s *photo) Draw(f *frame.Frame, in *Inputs) {
 	if in.PhotoOverlay == OverlayNone {
 		return
 	}
-
-	s.lettering.Clear()
-	s.drawOverlay(in)
-	s.printOver(f)
-}
-
-func (s *photo) drawOverlay(in *Inputs) {
-	var space shortText
-	clockText := appendTime(space[:0], in.Now, in.ClockSynced, in.TwentyFourHour)
-	font.Reading.Draw(&s.lettering, overlayMargin, overlayTop, string(clockText), overlayColor)
-
-	if in.PhotoOverlay != OverlayClockWeather || in.Weather == nil {
-		return
-	}
-	temperature := appendTemperature(space[:0], in.Weather.Temperature, in.Fahrenheit)
-	temperature = append(temperature, "°"...)
-	left := frame.Width - overlayMargin + font.Gap - font.Reading.Width(string(temperature))
-	font.Reading.Draw(&s.lettering, left, overlayTop, string(temperature), overlayColor)
-	drawGlance(&s.lettering, left-glanceSize-glanceGap, overlayTop, in.Weather)
-}
-
-// printOver puts the lettering over the photo, whose pixels beside it are shaded so that it can be read on
-// any picture.
-func (s *photo) printOver(f *frame.Frame) {
-	for y := shadeTop; y < overlayBottom; y++ {
+	for row, level := range photoLevels {
 		for x := range frame.Width {
-			if color := s.lettering.At(x, y); color != (frame.Color{}) {
-				f.Set(x, y, color)
-			} else if s.isBesideLettering(x, y) {
-				f.Set(x, y, f.At(x, y).Scaled(shadeLevel))
-			}
+			f.Set(x, shadeTop+row, scaled(f.At(x, shadeTop+row), level))
 		}
+	}
+
+	now := timeNow(in)
+	now.drawLarge(f, overlayEdge, overlayTop, timeColor)
+	if in.PhotoOverlay == OverlayClockWeather && in.Weather != nil {
+		drawOverlayWeather(f, in)
 	}
 }
 
-func (s *photo) isBesideLettering(x, y int) bool {
-	for row := y - 1; row <= y+1; row++ {
-		for column := x - 1; column <= x+1; column++ {
-			if s.lettering.At(column, row) != (frame.Color{}) {
-				return true
-			}
-		}
-	}
-	return false
+// drawOverlayWeather writes the temperature against the right edge, and the sign beside it. There is room for
+// both beside the longest time.
+func drawOverlayWeather(f *frame.Frame, in *Inputs) {
+	temperature := writeTemperature(in.Weather.Temperature, in.Fahrenheit)
+	left := frame.Width - overlayEdge - largeFace.width(temperature.text())
+	largeFace.draw(f, left, overlayTop, temperature.text(), overlayTemperatureColor)
+	DrawSign(f, left-overlayGap-SignSize, overlayTop, in.Weather.Condition, in.Weather.IsDay)
 }
 
 // notice is a prepared picture that takes the whole display, such as a QR code, exactly as it was prepared.

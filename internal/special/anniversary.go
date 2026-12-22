@@ -15,7 +15,9 @@ import (
 // it is two suns, and they have been going round one another all that time.
 type anniversary struct {
 	// midnight is the moment that the day began
-	midnight  time.Time
+	midnight time.Time
+	// yearEnd is where the year ends on the panel, so that this date stands in the middle
+	yearEnd   int
 	started   bool
 	firstTick uint64
 
@@ -89,7 +91,7 @@ var (
 // at the midnight that the date began with.
 func NewAnniversary(date time.Time, from Place) (scene.Finite, error) {
 	midnight := startOfDay(date.Year(), date.Month(), date.Day(), from.Zone)
-	s := &anniversary{midnight: midnight, chart: newChart(from), alpha: starNamed("AlphaCen")}
+	s := &anniversary{midnight: midnight, yearEnd: yearEndOf(midnight), chart: newChart(from), alpha: starNamed("AlphaCen")}
 	s.cross = append(figure("Gacrux", "Acrux"), figure("Mimosa", "DeltaCru")...)
 	s.cross = append(s.cross, figure("AlphaCen", "Hadar")...)
 	for _, names := range [][]string{
@@ -487,7 +489,7 @@ func (s *anniversary) drawCaption(f *frame.Frame, tick int) {
 		// Noon has the date of the night before it, however the clocks were changed since
 		date := momentAt(day + 0.5).In(s.midnight.Location())
 		color := lightColor{120, 165, 190}.toward(starWhite, lit)
-		writeDate(f, date, color, shown*clampUnit(1-float32(rate)*14), shown)
+		writeDate(f, date, s.yearEnd, color, shown*clampUnit(1-float32(rate)*14), shown)
 	}
 	if s.years == 0 {
 		return

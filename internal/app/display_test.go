@@ -32,7 +32,7 @@ func newTestDisplay(t *testing.T, pattern string, brightness int) *display {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plays.SetPlan(director.Plan{TestPattern: pattern, Layout: director.ClockWeather, PhotoTransition: "cut"})
+	plays.SetPlan(director.Plan{TestPattern: pattern, Layout: director.Planets, PhotoTransition: "cut"})
 	d := newDisplay(store, plays, preview.NewHub(0))
 	d.panelEvent(panelclient.Event{Kind: panelclient.Connected, Hello: panelHello})
 	return d
@@ -133,7 +133,7 @@ func TestNobodyCanWearOutThePanelWithTheSwitch(t *testing.T) {
 				for time.Since(start) < 10*time.Minute {
 					if time.Since(switched) >= every {
 						isSwitchedOff, switched = !isSwitchedOff, time.Now()
-						d.director.SetPlan(director.Plan{Layout: director.ClockWeather, SwitchedOff: isSwitchedOff})
+						d.director.SetPlan(director.Plan{Layout: director.Planets, SwitchedOff: isSwitchedOff})
 					}
 					_, off := d.render(&picture)
 					if wasPanelOff && !off {
@@ -158,7 +158,7 @@ func TestThePanelIsGivenBlackFramesUntilItIsSwitchedOffForGood(t *testing.T) {
 		d := newTestDisplay(t, "white", 60)
 		var picture frame.Frame
 		d.render(&picture)
-		d.director.SetPlan(director.Plan{Layout: director.ClockWeather, Schedule: []director.ScheduleEntry{{Show: director.Off}}})
+		d.director.SetPlan(director.Plan{Layout: director.Planets, Schedule: []director.ScheduleEntry{{Show: director.Off}}})
 		d.clockSynced.Store(true)
 
 		if brightness, off := d.render(&picture); off || brightness == 0 || !picture.IsBlack() {

@@ -323,6 +323,42 @@ func TestADamagedFileOpensTheDeviceLoudlyAndIsKeptAside(t *testing.T) {
 	}
 }
 
+func TestRemovingThePINNeedsTheCurrentOne(t *testing.T) {
+	directory := t.TempDir()
+	guard, session := loadWithPIN(t, directory, "1234")
+
+	if err := guard.Remove("9999"); !errors.Is(err, ErrWrongPIN) {
+		t.Fatalf("Remove with a wrong PIN = %v", err)
+	}
+	if !guard.IsSet() || !guard.IsUnlocked(session) || guard.IsUnlocked("") {
+		t.Fatal("a refused removal opened the dashboard or ended a session")
+	}
+
+	if err := guard.Remove("1234"); err != nil {
+		t.Fatal(err)
+	}
+	restarted, _ := load(directory)
+	if guard.IsSet() || restarted.IsSet() || !guard.IsUnlocked("") {
+		t.Error("the PIN is still asked for after it was removed")
+	}
+	if err := guard.Remove("1234"); !errors.Is(err, ErrNotSet) {
+		t.Errorf("Remove without a PIN = %v, want ErrNotSet", err)
+	}
+}
+
+func TestWrongPINsForARemovalLockItOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		guard, _ := loadWithPIN(t, t.TempDir(), "1234")
+		for range 5 {
+			guard.Remove("0000")
+		}
+		var locked *LockedOutError
+		if err := guard.Remove("1234"); !errors.As(err, &locked) || !guard.IsSet() {
+			t.Errorf("the right PIN after five wrong ones = %v, want to be locked out", err)
+		}
+	})
+}
+
 func TestForgettingRemovesThePINForGood(t *testing.T) {
 	directory := t.TempDir()
 	guard, _ := loadWithPIN(t, directory, "1234")

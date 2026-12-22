@@ -46,6 +46,7 @@ func (a *App) Handler() http.Handler {
 	openChanging("POST /api/setup/wifi", a.setUpWiFi)
 	openChanging("POST /api/unlock", a.unlock)
 	changing("PUT /api/pin", a.saving(a.changePIN))
+	changing("DELETE /api/pin", a.removePIN)
 	changing("POST /api/device/reset", a.resetDevice)
 
 	locked("GET /api/status", a.serveStatus)
@@ -53,6 +54,7 @@ func (a *App) Handler() http.Handler {
 	changing("POST /api/display", a.saving(a.changeDisplay))
 	changing("POST /api/display/slideshow", a.controlSlideshow)
 	changing("POST /api/display/special", a.playSpecial)
+	changing("DELETE /api/display/special", a.stopSpecial)
 	locked("GET /api/settings", a.serveSettings)
 	changing("PATCH /api/settings", a.saving(a.changeSettings))
 
@@ -70,6 +72,8 @@ func (a *App) Handler() http.Handler {
 	locked("GET /api/weather", a.serveWeather)
 	locked("GET /api/weather/places", a.searchPlaces)
 	locked("GET /api/art/weather/{picture}", serveWeatherArt)
+	locked("GET /api/art/screens/{layout}", a.serveScreenArt)
+	locked("GET /api/art/widgets/{widget}", a.serveWidgetArt)
 
 	locked("GET /api/spotify", a.serveSpotify)
 	changing("POST /api/spotify/login", a.startSpotifyLogin)

@@ -149,15 +149,14 @@ func (service *Service) View(fahrenheit bool) View {
 	defer service.mutex.Unlock()
 
 	view := View{
-		Place:           service.place,
-		Units:           "celsius",
-		TemperatureUnit: "°C",
-		WindUnit:        "km/h",
-		Hourly:          []HourView{},
-		Daily:           []DayView{},
+		Place:    service.place,
+		Units:    "celsius",
+		WindUnit: "km/h",
+		Hourly:   []HourView{},
+		Daily:    []DayView{},
 	}
 	if fahrenheit {
-		view.Units, view.TemperatureUnit, view.WindUnit = "fahrenheit", "°F", "mph"
+		view.Units, view.WindUnit = "fahrenheit", "mph"
 	}
 	if service.failure != nil {
 		view.Error = service.failure.Error()

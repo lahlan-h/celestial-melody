@@ -2,6 +2,7 @@ package registry_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -247,7 +248,7 @@ func TestOpenLayerNeverEndsCleanlyOnABadDownload(t *testing.T) {
 		}, registry.WrongShape, "longer than"},
 		{"a Content-Length larger than the manifest gives", func(fake *registrytest.Registry, layer registrytest.Descriptor) {
 			fake.SetBlob(layer.Digest, append(fake.Blob(layer.Digest), 0))
-		}, registry.WrongShape, "at the registry"},
+		}, registry.WrongShape, "at the update server"},
 		{"bytes that do not match the digest", func(fake *registrytest.Registry, layer registrytest.Descriptor) {
 			damaged := append([]byte(nil), fake.Blob(layer.Digest)...)
 			damaged[len(damaged)/2] ^= 1
@@ -314,6 +315,14 @@ func TestARegistryThatIsNotThereIsUnreachable(t *testing.T) {
 	_, err = client.Resolve(context.Background(), "stable")
 	if registry.KindOf(err) != registry.Unreachable {
 		t.Fatalf("err = %v, want unreachable", err)
+	}
+	// The owner reads the reason, and the journal says the rest
+	var failure *registry.Error
+	if errors.As(err, &failure); failure.Reason != "the update server could not be reached" {
+		t.Errorf("reason = %q", failure.Reason)
+	}
+	if !strings.HasPrefix(err.Error(), failure.Reason+": the manifest of stable: ") {
+		t.Errorf("err = %q, want what was asked for and why it failed as well", err)
 	}
 }
 

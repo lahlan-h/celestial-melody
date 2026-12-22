@@ -10,10 +10,10 @@ import (
 // What the display can be showing. The first four are the layouts the owner chooses from; the names are
 // the ones the settings and the API use.
 const (
-	Photos       = "photos"
-	PhotosInfo   = "photos-info"
-	ClockWeather = "clock-weather"
-	NowPlaying   = "now-playing"
+	Planets    = "planets"
+	Weather    = "weather"
+	Photos     = "photos"
+	NowPlaying = "now-playing"
 
 	Off     = "off"
 	Setup   = "setup"
@@ -39,7 +39,7 @@ type Plan struct {
 	SwitchedOff bool
 	// StaysLit puts SwitchedOff off until later: the panel has to be lit for now.
 	StaysLit bool
-	// Layout is Photos, PhotosInfo, ClockWeather or NowPlaying.
+	// Layout is Planets, Weather, Photos or NowPlaying.
 	Layout string
 
 	PhotoOverlay scene.Overlay
@@ -48,7 +48,7 @@ type Plan struct {
 	Shuffled      bool
 	// PhotoTransition is "crossfade", "fade" or "cut".
 	PhotoTransition string
-	// InfoEvery is how many photos PhotosInfo shows between two rounds of info cards.
+	// InfoEvery is after how many photos the other screens come between them, or 0 for never.
 	InfoEvery int
 
 	MusicTakesOver bool
@@ -57,6 +57,9 @@ type Plan struct {
 
 	TwentyFourHour bool
 	Fahrenheit     bool
+	Planets        scene.PlanetsLook
+	// Southern is whether the place lies south of the equator.
+	Southern bool
 }
 
 // ScheduleEntry shows something else for a part of every day: from From until just before To. When To is
@@ -86,8 +89,16 @@ func (plan *Plan) Scheduled(now time.Time) string {
 	return ""
 }
 
+// LayoutAt returns what the schedule shows at that time of day, and the chosen layout outside every entry.
+func (plan *Plan) LayoutAt(now time.Time) string {
+	if scheduled := plan.Scheduled(now); scheduled != "" {
+		return scheduled
+	}
+	return plan.Layout
+}
+
 func isLayout(name string) bool {
-	return name == Photos || name == PhotosInfo || name == ClockWeather || name == NowPlaying
+	return name == Planets || name == Weather || name == Photos || name == NowPlaying
 }
 
 // understood returns the plan without what this version cannot show. Settings written by a newer version
@@ -99,11 +110,20 @@ func (plan Plan) understood(newScene func(name string) (scene.Scene, error)) Pla
 		}
 	}
 	if !isLayout(plan.Layout) {
-		plan.Layout = ClockWeather
+		plan.Layout = Planets
 	}
 	// The clone also keeps the caller from changing a plan that is in use
 	plan.Schedule = slices.DeleteFunc(slices.Clone(plan.Schedule), func(entry ScheduleEntry) bool {
 		return entry.Show != Off && !isLayout(entry.Show)
 	})
 	return plan
+}
+
+// fill gives a scene what the owner chose about the pictures.
+func (plan *Plan) fill(in *scene.Inputs) {
+	in.TwentyFourHour = plan.TwentyFourHour
+	in.Fahrenheit = plan.Fahrenheit
+	in.PhotoOverlay = plan.PhotoOverlay
+	in.Planets = plan.Planets
+	in.Southern = plan.Southern
 }

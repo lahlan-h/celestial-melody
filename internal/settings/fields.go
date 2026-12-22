@@ -33,20 +33,27 @@ type field struct {
 	value   func(settings *Settings) any
 }
 
-var layouts = []string{"photos", "photos-info", "clock-weather", "now-playing"}
+var layouts = []string{"planets", "weather", "photos", "now-playing"}
+
+// renamedLayouts are the names that files of earlier versions hold, and what took their place. A change has to
+// use the new names.
+var renamedLayouts = map[string]string{"clock-weather": "planets", "photos-info": "photos"}
 
 var fields = []field{
 	number("brightness", 1, 100, func(s *Settings) *int { return &s.Brightness }),
-	choice("layout", layouts, func(s *Settings) *string { return &s.Layout }),
+	layout(),
 	choice("power", []string{"on", "off"}, func(s *Settings) *string { return &s.Power }),
 	whole("switched_off_at", func(s *Settings) **time.Time { return &s.SwitchedOffAt }, readMoment),
+	toggle("planets.orbits", func(s *Settings) *bool { return &s.Planets.Orbits }),
+	toggle("planets.trails", func(s *Settings) *bool { return &s.Planets.Trails }),
+	whole("planets.corners", func(s *Settings) *[4]scene.Widget { return &s.Planets.Corners }, readCorners),
 	choice("photos.overlay", []string{"none", "clock", "clock-weather"},
 		func(s *Settings) *string { return &s.Photos.Overlay }),
 	number("photos.interval_seconds", 5, 3600, func(s *Settings) *int { return &s.Photos.IntervalSeconds }),
 	choice("photos.order", []string{"ordered", "shuffled"}, func(s *Settings) *string { return &s.Photos.Order }),
 	choice("photos.transition", []string{"crossfade", "fade", "cut"},
 		func(s *Settings) *string { return &s.Photos.Transition }),
-	number("photos.info_every", 1, 100, func(s *Settings) *int { return &s.Photos.InfoEvery }),
+	number(infoEveryPath, 0, 100, func(s *Settings) *int { return &s.Photos.InfoEvery }),
 	toggle("clock.twenty_four_hour", func(s *Settings) *bool { return &s.Clock.TwentyFourHour }),
 	whole("weather.place", func(s *Settings) **Place { return &s.Weather.Place }, readPlace),
 	choice("weather.units", []string{"celsius", "fahrenheit"},
@@ -116,6 +123,42 @@ func choice(path string, options []string, at func(*Settings) *string) field {
 		}
 		return value, nil
 	})
+}
+
+func layout() field {
+	at := func(settings *Settings) *string { return &settings.Layout }
+	setting := choice("layout", layouts, at)
+	setting.recover = func(settings *Settings, raw json.RawMessage) error {
+		if stored, err := parse[string](raw); err == nil && renamedLayouts[stored] != "" {
+			*at(settings) = renamedLayouts[stored]
+			return nil
+		}
+		return setting.set(settings, raw)
+	}
+	return setting
+}
+
+// errNoCorners is made from the list of widgets, so that it cannot leave one out.
+var errNoCorners = func() error {
+	var names []string
+	for _, widget := range scene.Widgets() {
+		names = append(names, widget.String())
+	}
+	return fmt.Errorf("must be a list of four, each one of %s", quoted(names))
+}()
+
+func readCorners(raw json.RawMessage) (corners [4]scene.Widget, err error) {
+	// Read straight into the four, a list that is too short or too long would pass
+	given, err := parse[[]json.RawMessage](raw)
+	if err != nil || len(given) != len(corners) {
+		return corners, errNoCorners
+	}
+	for index, raw := range given {
+		if corners[index], err = parse[scene.Widget](raw); err != nil {
+			return corners, errNoCorners
+		}
+	}
+	return corners, nil
 }
 
 func quoted(options []string) string {
@@ -254,7 +297,7 @@ func scheduleEntries() field {
 		}
 		entries := make([]ScheduleEntry, len(all))
 		for index, raw := range all {
-			if entries[index], err = readEntry(raw); err != nil {
+			if entries[index], err = readEntry(raw, nil); err != nil {
 				return nil, fmt.Errorf("has a mistake in number %d: %w", index+1, err)
 			}
 		}
@@ -269,7 +312,7 @@ func scheduleEntries() field {
 		entries := []ScheduleEntry{}
 		var problem error
 		for index, raw := range all {
-			entry, err := readEntry(raw)
+			entry, err := readEntry(raw, renamedLayouts)
 			switch {
 			case err != nil:
 				problem = errors.Join(problem, fmt.Errorf("has a mistake in number %d: %w", index+1, err))
@@ -287,8 +330,12 @@ func scheduleEntries() field {
 
 var timeOfDay = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
-func readEntry(raw json.RawMessage) (ScheduleEntry, error) {
+// readEntry reads an entry, in which a layout may have one of the renamed names.
+func readEntry(raw json.RawMessage, renamed map[string]string) (ScheduleEntry, error) {
 	entry, err := parse[ScheduleEntry](raw)
+	if name, isRenamed := renamed[entry.Show]; isRenamed {
+		entry.Show = name
+	}
 	switch {
 	case err != nil:
 		return entry, errors.New("it must have a from, a to and a show")

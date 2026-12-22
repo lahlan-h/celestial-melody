@@ -1,19 +1,12 @@
 package app
 
 import (
-	"bytes"
-	"image"
-	"image/color"
-	"image/png"
 	"net"
 	"net/http"
 	"net/netip"
 	"strconv"
 	"strings"
 
-	"github.com/lahlan-h/celestial-melody/internal/frame"
-	"github.com/lahlan-h/celestial-melody/internal/scene"
-	"github.com/lahlan-h/celestial-melody/internal/sky"
 	"github.com/lahlan-h/celestial-melody/internal/spotify"
 )
 
@@ -28,42 +21,6 @@ func (a *App) searchPlaces(response http.ResponseWriter, request *http.Request) 
 		return
 	}
 	writeJSON(response, http.StatusOK, places)
-}
-
-// serveWeatherArt draws the panel's own icon of a condition, such as rain-night.png.
-func serveWeatherArt(response http.ResponseWriter, request *http.Request) {
-	name, isPNG := strings.CutSuffix(request.PathValue("picture"), ".png")
-	name, isDay := strings.CutSuffix(name, "-day")
-	isNight := false
-	if !isDay {
-		name, isNight = strings.CutSuffix(name, "-night")
-	}
-	condition, err := sky.Parse(name)
-	if !isPNG || !isDay && !isNight || err != nil {
-		writeError(response, http.StatusNotFound, "There is no such picture.")
-		return
-	}
-
-	var canvas frame.Frame
-	scene.WeatherIcon(condition, isDay, 0, &canvas, 0, 0)
-	icon := image.NewNRGBA(image.Rect(0, 0, scene.IconSize, scene.IconSize))
-	for y := range scene.IconSize {
-		for x := range scene.IconSize {
-			// An LED that is off is not part of the picture
-			if lit := canvas.At(x, y); lit != (frame.Color{}) {
-				icon.SetNRGBA(x, y, color.NRGBA{R: lit.R, G: lit.G, B: lit.B, A: 255})
-			}
-		}
-	}
-	var encoded bytes.Buffer
-	if err := png.Encode(&encoded, icon); err != nil {
-		writeError(response, http.StatusInternalServerError, "The picture could not be drawn.")
-		return
-	}
-	response.Header().Set("Content-Type", "image/png")
-	// An update can bring new art under the same name
-	response.Header().Set("Cache-Control", "private, max-age=3600")
-	response.Write(encoded.Bytes())
 }
 
 func (a *App) serveSpotify(response http.ResponseWriter, _ *http.Request) {
