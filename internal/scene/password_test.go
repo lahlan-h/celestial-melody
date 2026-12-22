@@ -92,6 +92,11 @@ func TestThePasswordInLettersIsItsGoldenPicture(t *testing.T) {
 	frametest.Golden(t, "password-widest", HotspotPassword(hotspotName, widestPassword, pageAddress))
 }
 
+func TestAMessageIsItsGoldenPicture(t *testing.T) {
+	frametest.Golden(t, "message-joining", Message("JOINING\nYOUR WI-FI"))
+	frametest.Golden(t, "message-not-joined", Message("COULD NOT JOIN\nYOUR WI-FI"))
+}
+
 func TestTheWidestPasswordKeepsClearOfThePanelsEdge(t *testing.T) {
 	// The longest address there is, with the port of a preview
 	picture := HotspotPassword(strings.Repeat("W", 23), widestPassword, pageAddress+":65535")

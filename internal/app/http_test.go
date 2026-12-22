@@ -201,7 +201,7 @@ func TestStatusHasEverySectionAndThePanelsOwnFieldNames(t *testing.T) {
 	display := report["display"].(map[string]any)
 	delete(display, "scenes")
 	wantDisplay := map[string]any{"showing": "planets", "because": "chosen", "layout": "planets",
-		"paused": false, "photo": nil, "brightness": 60.0, "scene": "", "piece": "",
+		"paused": false, "photo": nil, "between": "", "brightness": 60.0, "scene": "", "piece": "",
 		"until": nil, "then": nil, "by_hand": false}
 	if !reflect.DeepEqual(display, wantDisplay) {
 		t.Errorf("display = %v\nwant %v", display, wantDisplay)
@@ -358,6 +358,15 @@ func TestAnInvalidDisplayChangeIsRefusedAndChangesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(directory, settings.FileName)); !os.IsNotExist(err) {
 		t.Errorf("a settings file was written for refused requests (stat: %v)", err)
+	}
+}
+
+func TestTheConsoleSaysThatItNeedsThePIN(t *testing.T) {
+	page := string(consolePage)
+	for _, needed := range []string{"response.status === 401", `id="locked"`, `<a href="/">Open the dashboard</a>`} {
+		if !strings.Contains(page, needed) {
+			t.Errorf("the page lacks %s", needed)
+		}
 	}
 }
 

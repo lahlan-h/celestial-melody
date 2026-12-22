@@ -403,3 +403,21 @@ func TestNoPlanetEverTouchesAWidgetOrTheTime(t *testing.T) {
 		}
 	}
 }
+
+func TestTheTopRightWidgetGivesWayToAMarkAsAWhole(t *testing.T) {
+	draw := func(corners [4]Widget, hasMark bool) *frame.Frame {
+		inputs := evening(PlanetsLook{Orbits: true, Corners: corners})
+		inputs.TicksPerSecond, inputs.HasMark = testTicksPerSecond, hasMark
+		picture := &frame.Frame{}
+		newPlanets().Draw(picture, &inputs)
+		return picture
+	}
+	for _, widget := range Widgets() {
+		corners := [4]Widget{widget, widget, widget, widget}
+		without := corners
+		without[topRight] = WidgetNone
+		if !draw(corners, true).Equal(draw(without, false)) {
+			t.Errorf("with a mark the corners with %s are not the other three alone", widget)
+		}
+	}
+}

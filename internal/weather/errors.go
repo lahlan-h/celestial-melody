@@ -27,7 +27,7 @@ const (
 var reasons = map[ErrorKind]string{
 	Unreachable: "Couldn't reach the weather service.",
 	Timeout:     "The weather service took too long to answer.",
-	RateLimited: "The weather service is busy. The display will try again later.",
+	RateLimited: "The weather service is busy.",
 	Refused:     "The weather service refused the request.",
 	ServerError: "The weather service isn't working at the moment.",
 	Malformed:   "The weather service sent an answer the display couldn't read.",

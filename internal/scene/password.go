@@ -16,6 +16,8 @@ const (
 	passwordFirstLine = 35
 	passwordLinePitch = 8
 
+	messageLinePitch = 9
+
 	// The widest line that keeps clear of the panel's edge
 	widestLine = frame.Width - 2
 )
@@ -29,9 +31,7 @@ var (
 // password, and the address of the page behind it. What is to be looked for or typed is brighter than the rest.
 func HotspotPassword(name, password, pageAddress string) *frame.Frame {
 	picture := &frame.Frame{}
-	centred := func(y int, line string, c frame.Color) {
-		DrawText(picture, (frame.Width-TextWidth(line)+1)/2, y, line, c)
-	}
+	centred := func(y int, line string, c frame.Color) { drawCentred(picture, y, line, c) }
 	centred(2, "JOIN WI-FI", instructionsColor)
 	first, second := nameLines(name)
 	centred(8, first, passwordColor)
@@ -51,6 +51,22 @@ func HotspotPassword(name, password, pageAddress string) *frame.Frame {
 	centred(51, "THEN OPEN", instructionsColor)
 	centred(57, pageAddress, passwordColor)
 	return picture
+}
+
+// Message draws a few words in the middle of the panel, a line of them to a line.
+func Message(text string) *frame.Frame {
+	picture := &frame.Frame{}
+	lines := strings.Split(text, "\n")
+	y := (frame.Height - len(lines)*messageLinePitch + messageLinePitch - TextHeight) / 2
+	for _, line := range lines {
+		drawCentred(picture, y, line, passwordColor)
+		y += messageLinePitch
+	}
+	return picture
+}
+
+func drawCentred(picture *frame.Frame, y int, line string, c frame.Color) {
+	DrawText(picture, (frame.Width-TextWidth(line)+1)/2, y, line, c)
 }
 
 // nameLines breaks a network's name over two lines, after a hyphen or a space where that fits. A name that is too wide

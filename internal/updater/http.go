@@ -170,7 +170,7 @@ func (u *Updater) action(act func(ctx context.Context) error) http.Handler {
 
 // Revert goes back to the previous release, or to the factory release when there is none, by the selector's verb of that name.
 func (u *Updater) Revert(ctx context.Context) error {
-	if !u.begin(PhaseSwitching) {
+	if !u.begin(PhaseReverting) {
 		return refusal{"the updater is busy; try again when it is idle"}
 	}
 	status, err := u.refreshSelector(ctx)

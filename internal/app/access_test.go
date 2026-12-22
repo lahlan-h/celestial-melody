@@ -54,7 +54,7 @@ func (r *running) lock() *http.Cookie {
 // Every route there is, so that a new one cannot be left out of the lock by accident.
 var lockedRoutes = []string{
 	"PUT /api/pin", "DELETE /api/pin", "POST /api/device/reset", "GET /api/status", "GET /api/preview", "POST /api/display",
-	"POST /api/display/slideshow", "GET /api/settings", "PATCH /api/settings", "GET /api/albums",
+	"POST /api/display/slideshow", "GET /api/special-days", "GET /api/settings", "PATCH /api/settings", "GET /api/albums",
 	"POST /api/albums", "GET /api/albums/x", "PATCH /api/albums/x", "DELETE /api/albums/x",
 	"POST /api/albums/x/photos", "DELETE /api/albums/x/photos/y", "PUT /api/albums/x/order",
 	"GET /api/photos/x/image", "GET /api/photos/x/thumb", "GET /api/weather", "GET /api/weather/places",

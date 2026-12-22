@@ -93,6 +93,16 @@ func (counted *tries) count(from netip.Addr) error {
 	return nil
 }
 
+// lockoutOf returns how long an address that has just got the PIN wrong now has to wait, and 0 when it may try again.
+func (counted *tries) lockoutOf(from netip.Addr) time.Duration {
+	counted.mutex.Lock()
+	defer counted.mutex.Unlock()
+	if own := counted.byAddr[from]; own != nil {
+		return max(0, time.Until(own.lockedUntil))
+	}
+	return 0
+}
+
 // forgive forgets what an address has tried, once it has entered the right PIN.
 func (counted *tries) forgive(from netip.Addr) {
 	counted.mutex.Lock()

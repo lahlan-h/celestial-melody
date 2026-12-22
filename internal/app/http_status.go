@@ -95,6 +95,8 @@ type displayStatus struct {
 	Layout string       `json:"layout"`
 	Paused bool         `json:"paused"`
 	Photo  *photoStatus `json:"photo"`
+	// Between is the layout that is taking its turn between two photos, or empty.
+	Between string `json:"between"`
 	// Piece is the piece for a special day that is playing, or empty.
 	Piece string `json:"piece"`
 	outlook
@@ -255,7 +257,7 @@ func (a *App) displayStatus() displayStatus {
 		report.Showing, report.Because = director.Off, becauseHeat
 		return report
 	}
-	report.Piece = shown.Piece
+	report.Piece, report.Between = shown.Piece, shown.Between
 	isBehind := shown.Showing == director.Test || shown.Showing == director.Setup
 	if !isBehind && a.display.clockSynced.Load() {
 		// Music that is there now is no reason to expect it when a display that is off comes back
@@ -355,8 +357,8 @@ func (a *App) patchSettings(response http.ResponseWriter, change []byte, isLayou
 			"The schedule was just changed on another phone. Here it is as it is now.")
 		return false
 	}
-	// Also after a failure to save, because the display is switched on all the same
-	a.noteByHand(change, isLayoutShown && err == nil)
+	// Also after a failure to save, because what the display shows changes all the same
+	a.noteByHand(change, isLayoutShown)
 	a.applySettings()
 	if err != nil {
 		a.refuseUnsaved(response, err)

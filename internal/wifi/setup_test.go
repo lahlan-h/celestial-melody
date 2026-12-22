@@ -85,6 +85,8 @@ func (device *bench) shown() string {
 		return letters
 	case notice.QRText == "WIFI:T:WPA;S:celestial-melody-setup;P:"+device.fake.password+";;":
 		return joinQR
+	case notice.Message != "":
+		return notice.Message
 	}
 	return notice.QRText
 }
@@ -162,7 +164,8 @@ func TestAFreshDeviceIsSetUpFromItsHotspot(t *testing.T) {
 		if err := device.Submit(homeWiFi, noPIN); err != nil {
 			t.Fatal(err)
 		}
-		device.expect(SetupJoining, setupQR)
+		// The setup page's code would lead nowhere once the hotspot is off
+		device.expect(SetupJoining, joiningMessage)
 		if device.fake.count("stop hotspot") != 0 {
 			t.Error("the hotspot went before the answer could reach the phone")
 		}
@@ -366,6 +369,57 @@ func TestADisplayThatWasSetUpKeepsTheCodesUpWhileAPhoneIsAtIt(t *testing.T) {
 	})
 }
 
+// A phone that remembers the hotspot joins it every time it comes back, and nobody is at it.
+func TestAPhoneThatJoinsByItselfLeavesTheUsualPicturesToALitDisplay(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		fake     *Fake
+		usesPage bool
+		// most is how many of every hundred seconds the codes may be up, and least how many they must
+		least, most int
+	}{
+		{"set up before", absent(), false, 20, 40},
+		{"set up before, with the page in use", absent(), true, 85, 100},
+		{"never set up", NewFake(""), false, 100, 100},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			runLate(t, t.TempDir(), test.fake, joinedPhonePatience, func(device *bench) {
+				device.wait(savedNetworkPatience + pollInterval)
+				const seconds = 3 * 60 * 60
+				starts, up, shown := 0, 0, 0
+				for range seconds {
+					if now := device.fake.count("hotspot"); now != starts {
+						starts, up = now, 0
+					}
+					if up++; up == 15 {
+						device.arrange(func(fake *Fake) { fake.phones++ })
+					}
+					if test.usesPage {
+						device.PhoneSeen()
+					}
+					if device.shown() != "" {
+						shown++
+					}
+					device.wait(time.Second)
+				}
+				if share := 100 * shown / seconds; share < test.least || share > test.most {
+					t.Errorf("the codes are up for %d%% of the time, want %d to %d", share, test.least, test.most)
+				}
+			})
+		})
+	}
+}
+
+func TestAPhoneThatScansTheCodeLateStillGetsTheSetupPagesCodeNext(t *testing.T) {
+	runLate(t, t.TempDir(), absent(), 8*time.Hour, func(device *bench) {
+		device.wait(savedNetworkPatience + 6*time.Second)
+		device.expect(SetupNeeded, joinQR)
+		device.phoneJoins()
+		device.expectTurns(setupQR, joinQR, letters)
+		device.expect(SetupNeeded, "")
+	})
+}
+
 func TestNoCodeIsShownWhileTheHotspotIsAway(t *testing.T) {
 	fake := absent()
 	run(t, fake, func(device *bench) {
@@ -472,9 +526,18 @@ func TestWrongDetailsBringTheHotspotBackAndSaySo(t *testing.T) {
 		if err := device.Submit(Credentials{SSID: "Home", Password: "wrong"}, noPIN); err != nil {
 			t.Fatal(err)
 		}
+		// The hotspot is not back at once
+		device.arrange(func(fake *Fake) { fake.failing["hotspot"] = errors.New("busy") })
+		for !device.Status().DetailsWrong {
+			device.expect(SetupJoining, joiningMessage)
+			device.wait(time.Second)
+		}
 		device.wait(10 * time.Second)
+		device.expect(SetupJoining, notJoinedMessage)
+		device.arrange(func(fake *Fake) { delete(fake.failing, "hotspot") })
+		device.wait(20 * time.Second)
 		device.expect(SetupNeeded, joinQR)
-		if !device.Status().DetailsWrong || fake.count("hotspot") != 2 {
+		if !device.Status().DetailsWrong || fake.count("hotspot") != 3 {
 			t.Fatalf("status = %+v, want the hotspot back and the details called wrong", device.Status())
 		}
 		if strings.Contains(device.logged.String(), `"wrong"`) {
@@ -815,13 +878,13 @@ func TestAFailingNetworkManagerNeverEndsSetup(t *testing.T) {
 
 func TestTheQRCodeCarriesAPortOnlyWhenItIsNot80(t *testing.T) {
 	setup := New(NewFake("Home"), 8080, t.TempDir(), time.Now(), log.New(&bytes.Buffer{}, "", 0))
-	for status, want := range map[Status]string{
-		{Setup: SetupJoining}: "http://10.42.0.1:8080",
-		{Setup: SetupDone, Online: true, Address: "192.168.1.20"}: "http://192.168.1.20:8080",
-		{Setup: SetupDone}: "",
+	for current, want := range map[state]string{
+		{Status: Status{Setup: SetupNeeded}, password: "ABGJLMNPSTWYZABG", phones: 1, codesSince: time.Now()}: "http://10.42.0.1:8080",
+		{Status: Status{Setup: SetupDone, Online: true, Address: "192.168.1.20"}}:                             "http://192.168.1.20:8080",
+		{Status: Status{Setup: SetupDone}}: "",
 	} {
-		if got := setup.notice(&state{Status: status}).QRText; got != want {
-			t.Errorf("%+v: %q, want %q", status, got, want)
+		if got := setup.notice(&current).QRText; got != want {
+			t.Errorf("%+v: %q, want %q", current, got, want)
 		}
 	}
 }

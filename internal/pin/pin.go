@@ -276,7 +276,8 @@ func (guard *Guard) replace(newPIN string, allow func(saved *credentials) error)
 	return next.newSession(), nil
 }
 
-// check compares a PIN with the saved one, unless too many from this address have been wrong.
+// check compares a PIN with the saved one, unless too many from this address have been wrong. The wrong one that locks
+// the address out is both ErrWrongPIN and *LockedOutError.
 func (guard *Guard) check(from netip.Addr, saved *credentials, enteredPIN string) error {
 	if err := guard.tries.count(from); err != nil {
 		return err
@@ -288,6 +289,10 @@ func (guard *Guard) check(from netip.Addr, saved *credentials, enteredPIN string
 	}
 	if !hmac.Equal(hash, saved.Hash) {
 		guard.log.Printf("a wrong PIN from %s", from)
+		if wait := guard.tries.lockoutOf(from); wait > 0 {
+			// Whoever only heard that it was wrong would take the right one for wrong too, which is refused next
+			return fmt.Errorf("%w, and %w", ErrWrongPIN, &LockedOutError{RetryAfter: wait})
+		}
 		return ErrWrongPIN
 	}
 	guard.tries.forgive(from)

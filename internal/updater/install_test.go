@@ -85,7 +85,7 @@ func TestInstallStagesVerifiesAndSwitchesToTheNewRelease(t *testing.T) {
 				t.Errorf("filesystems flushed = %v, want the releases directory once", d.synced)
 			}
 
-			wantPhases := []Phase{PhaseChecking, PhaseDownloading, PhaseVerifying, PhaseTesting, PhaseSwitching}
+			wantPhases := []Phase{PhasePreparing, PhaseDownloading, PhaseVerifying, PhaseTesting, PhaseSwitching}
 			if !reflect.DeepEqual(recorder.phases, wantPhases) {
 				t.Errorf("phases recorded = %v, want %v", recorder.phases, wantPhases)
 			}
@@ -554,7 +554,7 @@ func TestTwoInstallRequestsAtOnceAreOneJob(t *testing.T) {
 	u.Wait()
 
 	for _, status := range statuses {
-		if status.Phase != PhaseChecking {
+		if status.Phase != PhasePreparing {
 			t.Errorf("a caller was told phase %s, want the running job's phase", status.Phase)
 		}
 	}
@@ -587,7 +587,7 @@ func TestACheckDuringAnInstallDoesNotStartASecondJob(t *testing.T) {
 	close(release)
 	u.Wait()
 
-	if status.Phase != PhaseChecking || u.Status().CheckedAt != "" {
+	if status.Phase != PhasePreparing || u.Status().CheckedAt != "" {
 		t.Errorf("a check ran beside the install: %+v", u.Status())
 	}
 }

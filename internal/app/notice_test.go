@@ -40,6 +40,14 @@ func TestTheHotspotsPasswordIsShownInLettersOnTheDisplay(t *testing.T) {
 		t.Error("the display shows another picture than the password")
 	}
 
+	a.showNotice(wifi.Notice{Message: "JOINING", LightsOffDisplay: true})
+	for range DevTicksPerSecond {
+		a.display.render(&picture)
+	}
+	if !picture.Equal(scene.Message("JOINING")) {
+		t.Error("the display shows another picture than the message")
+	}
+
 	for _, dark := range []wifi.Notice{{HotspotName: name, Password: password, PageAddress: address}, {}} {
 		a.showNotice(dark)
 		_, off := a.display.render(&picture)

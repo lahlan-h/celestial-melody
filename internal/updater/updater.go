@@ -22,16 +22,18 @@ import (
 // Phase is what the updater is doing right now.
 type Phase string
 
-// The phases, in the order an install goes through them. Confirming belongs to the updater of the
-// new release, after the restart.
+// Nothing, a check, the phases of an install in their order, and the way back. Confirming belongs to the updater of
+// the new release, after the restart.
 const (
 	PhaseIdle        Phase = "idle"
 	PhaseChecking    Phase = "checking"
+	PhasePreparing   Phase = "preparing"
 	PhaseDownloading Phase = "downloading"
 	PhaseVerifying   Phase = "verifying"
 	PhaseTesting     Phase = "testing"
 	PhaseSwitching   Phase = "switching"
 	PhaseConfirming  Phase = "confirming"
+	PhaseReverting   Phase = "reverting"
 )
 
 const (
@@ -249,7 +251,7 @@ func (u *Updater) RequestCheck() Status {
 
 // RequestInstall starts an install unless a job is already running, and reports the status either way.
 func (u *Updater) RequestInstall() Status {
-	u.launch(PhaseChecking, u.install)
+	u.launch(PhasePreparing, u.install)
 	return u.Status()
 }
 

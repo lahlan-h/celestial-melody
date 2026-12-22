@@ -77,6 +77,27 @@ func (a *App) skyPlace(chosen settings.Settings) *special.Place {
 	return &special.Place{Latitude: place.Latitude, Longitude: place.Longitude, Zone: a.display.zone.Load()}
 }
 
+// serveSpecialDays says which of the days that the owner keeps have no piece, and why, by the name of the piece. The other
+// two pieces can always be played.
+func (a *App) serveSpecialDays(response http.ResponseWriter, _ *http.Request) {
+	chosen := a.settings.Current()
+	days, place := specialDays(chosen), a.skyPlace(chosen)
+	report := struct {
+		Refusals map[special.Piece]string `json:"refusals"`
+	}{map[special.Piece]string{}}
+	for piece, isKept := range map[special.Piece]bool{
+		special.Anniversary: !days.Anniversary.IsZero(), special.Valentines: days.Valentines,
+	} {
+		if !isKept {
+			continue
+		}
+		if _, err := special.New(piece, days, place); err != nil {
+			report.Refusals[piece] = err.Error()
+		}
+	}
+	writeJSON(response, http.StatusOK, report)
+}
+
 // playSpecial plays a piece now, whatever day it is.
 func (a *App) playSpecial(response http.ResponseWriter, request *http.Request) {
 	var wanted struct {

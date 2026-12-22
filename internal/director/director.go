@@ -38,8 +38,8 @@ const (
 // specialScene stands for the piece for a special day, which is handed in ready made.
 const specialScene = "special"
 
-// betweenPhotos are the scenes that come between the photos, if the owner wants any, in their order.
-var betweenPhotos = []string{planetsScene, earthScene}
+// betweenPhotos are the layouts that come between the photos, if the owner wants any, in their order.
+var betweenPhotos = []string{Planets, Weather}
 
 // Config is what the director is built from. All of it is required.
 type Config struct {
@@ -64,6 +64,8 @@ type Status struct {
 	Paused bool
 	// PhotoID is the slideshow's current photo, empty while the display is not showing the slideshow.
 	PhotoID string
+	// Between is the layout that is taking its turn between two photos of the slideshow, or empty.
+	Between string
 	// Piece is the name of the piece for a special day that is playing, or empty.
 	Piece string
 	// MusicPresent is whether there is music that takes over every layout, if the owner lets it.
@@ -140,7 +142,8 @@ type Director struct {
 
 	scene     scene.Scene
 	sceneName string
-	// content is what the scene shows, where a change of it is a transition too: a photo, a notice, a cover.
+	// content is what the scene shows, where a change of it is a transition too: a photo, a notice, a cover, the
+	// kind of weather.
 	content any
 	// since is when the scene or its content came up.
 	since time.Time
@@ -149,7 +152,7 @@ type Director struct {
 	interrupted interruption
 
 	slide slide
-	// between are the scenes still to come before the next photo, the first of them on display; empty while a
+	// between are the layouts still to come before the next photo, the first of them on display; empty while a
 	// photo is.
 	between []string
 	// photosInARow counts the photos shown since another scene came between them, the one on display included.
@@ -360,13 +363,14 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 	// The slide can change here, and the notice can have changed since, so what the scene shows is set last
 	name := d.chooseScene(plan, now)
 	d.publish()
-	d.inputs.Photo, d.inputs.Notice = d.slide.picture, nil
+	mark := d.markNow(now)
+	d.inputs.Photo, d.inputs.Notice, d.inputs.HasMark = d.slide.picture, nil, mark != scene.MarkNone
 	if notice != nil {
 		d.inputs.Notice = notice.Picture
 	}
 	d.show(name, plan, now)
 	d.draw(f)
-	d.drawMark(f, now)
+	scene.DrawMark(f, mark, d.inputs.Tick-d.markSinceTick, d.inputs.TicksPerSecond)
 	return false
 }
 
@@ -544,9 +548,12 @@ func sceneOf(layout string, track *scene.Track) string {
 func (d *Director) chooseSlideshowScene(plan *Plan, now time.Time) string {
 	paused := d.slideshow.paused.Load()
 	switch {
+	case paused && len(d.between) > 0:
+		// Pause holds a photo, so it does not wait for the scenes between two of them
+		d.between = nil
 	case len(d.between) > 0:
 		d.moveOnBetween(plan, now)
-		if len(d.between) == 0 && !paused {
+		if len(d.between) == 0 {
 			d.nextPhoto(now)
 		}
 	case d.sceneName != photoScene:
@@ -562,18 +569,18 @@ func (d *Director) chooseSlideshowScene(plan *Plan, now time.Time) string {
 		}
 	}
 	if len(d.between) > 0 {
-		return d.between[0]
+		return sceneOf(d.between[0], d.track)
 	}
 	return photoScene
 }
 
-// moveOnBetween goes on to the next of the scenes between the photos when it is time.
+// moveOnBetween goes on to the next of the layouts between the photos when it is time.
 func (d *Director) moveOnBetween(plan *Plan, now time.Time) {
-	if d.sceneName == d.between[0] && now.Sub(d.since) >= plan.PhotoInterval {
+	if d.sceneName == sceneOf(d.between[0], d.track) && now.Sub(d.since) >= plan.PhotoInterval {
 		d.between = d.between[1:]
 	}
 	// The weather can also become too old while it is showing
-	if len(d.between) > 0 && d.between[0] == earthScene && d.inputs.Weather == nil {
+	if len(d.between) > 0 && d.between[0] == Weather && d.inputs.Weather == nil {
 		d.between = d.between[1:]
 	}
 	if plan.InfoEvery == 0 {
@@ -593,6 +600,8 @@ func (d *Director) show(name string, plan *Plan, now time.Time) {
 		content = d.inputs.Track.Cover
 	case specialScene:
 		content = d.special
+	case earthScene:
+		content = earthPictureOf(d.inputs.Weather)
 	}
 	isNeedleDrop := name == nowPlayingScene && d.musicBegan && name != d.sceneName
 	if name == nowPlayingScene {
@@ -603,7 +612,10 @@ func (d *Director) show(name string, plan *Plan, now time.Time) {
 	}
 
 	since := now
-	if d.sceneName == noticeScene && name == d.interrupted.sceneName && content == d.interrupted.content {
+	if name == earthScene && name == d.sceneName {
+		// Other weather is no other screen, whose turn between the photos would begin again
+		since = d.since
+	} else if d.sceneName == noticeScene && name == d.interrupted.sceneName && content == d.interrupted.content {
 		since = now.Add(-d.interrupted.shownFor)
 	}
 
@@ -634,6 +646,22 @@ func (d *Director) show(name string, plan *Plan, now time.Time) {
 	d.from.CopyFrom(&d.shown)
 }
 
+// earthPicture tells apart the pictures of the weather that differ over the whole globe. The small numbers fit
+// into an interface without an allocation.
+type earthPicture uint8
+
+// earthPictureOf returns 0 when there is no weather. The temperature is left out, for it changes a few LEDs only.
+func earthPictureOf(weather *scene.Weather) earthPicture {
+	if weather == nil {
+		return 0
+	}
+	picture := earthPicture(weather.Condition)*2 + 1
+	if weather.IsDay {
+		picture++
+	}
+	return picture
+}
+
 func (d *Director) draw(f *frame.Frame) {
 	if d.step < d.steps {
 		d.step++
@@ -645,15 +673,16 @@ func (d *Director) draw(f *frame.Frame) {
 	d.shown.CopyFrom(f)
 }
 
-func (d *Director) drawMark(f *frame.Frame, now time.Time) {
+// markNow returns the mark that this frame carries.
+func (d *Director) markNow(now time.Time) scene.Mark {
 	order := d.mark.Load()
 	if order != d.markShown {
 		d.markShown, d.markSince, d.markSinceTick = order, now, d.inputs.Tick
 	}
 	if order.lasting > 0 && now.Sub(d.markSince) >= order.lasting {
-		return
+		return scene.MarkNone
 	}
-	scene.DrawMark(f, order.mark, d.inputs.Tick-d.markSinceTick, d.inputs.TicksPerSecond)
+	return order.mark
 }
 
 // drawTip draws the next frame of the picture falling off the panel, and reports whether there was one left to
@@ -694,6 +723,9 @@ func (d *Director) publish() {
 	next := Status{Showing: d.view.showing, Because: d.view.because, MusicPresent: d.musicPresent}
 	if d.view.showing == Photos {
 		next.PhotoID = d.slide.id
+		if len(d.between) > 0 {
+			next.Between = d.between[0]
+		}
 	}
 	if d.view.showing == Special {
 		next.Piece = d.special.Name

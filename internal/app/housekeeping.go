@@ -112,6 +112,8 @@ func (a *App) noticePicture(wanted wifi.Notice) *frame.Frame {
 			a.config.Log.Printf("a QR code cannot be shown: %v", err)
 		}
 		return picture
+	case wanted.Message != "":
+		return scene.Message(wanted.Message)
 	}
 	return nil
 }
@@ -178,12 +180,9 @@ func (a *App) applySettings() {
 // a release only after a minute in which the panel is lit and shows its frames in time, and a panel that is
 // off proves neither: a good release installed late in the evening would be thrown away. So the display stays
 // lit for the minute or so of the trial, showing what it would otherwise, and goes dark when it is over.
-//
-// Nor does a switch that cannot be moved back, because the card has worn out and takes no more changes, keep
-// the display dark for good.
 func (a *App) planOf(chosen settings.Settings) director.Plan {
 	plan := director.Plan{
-		SwitchedOff:     chosen.Power == "off" && !a.settings.ReadOnly(),
+		SwitchedOff:     chosen.Power == "off",
 		StaysLit:        a.onTrial,
 		TestPattern:     chosen.TestPattern,
 		Layout:          chosen.Layout,

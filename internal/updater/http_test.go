@@ -165,8 +165,13 @@ func TestRevertGoesBackThroughTheSelector(t *testing.T) {
 	d.selector.status.Running = &Running{ID: idCurrent, Slot: "current", Directory: d.factory}
 	u := d.start()
 
-	code, _, raw := call(t, u, http.MethodPost, "/v1/revert", false)
+	code, body, raw := call(t, u, http.MethodPost, "/v1/revert", false)
 	u.Wait()
+
+	// The pages call it that, and not another install
+	if body["phase"] != "reverting" {
+		t.Errorf("the phase is %v while it goes back", body["phase"])
+	}
 
 	if code != http.StatusAccepted || !reflect.DeepEqual(d.selector.called(""), []string{"revert"}) {
 		t.Errorf("answered %d %s; selector calls %v", code, raw, d.selector.called(""))
@@ -228,6 +233,12 @@ func TestTheRecoveryPageIsServedWholeAndLockedDown(t *testing.T) {
 	u.Handler().ServeHTTP(recorder, request)
 
 	page := recorder.Body.String()
+	for _, phase := range []Phase{PhaseIdle, PhaseChecking, PhasePreparing, PhaseDownloading, PhaseVerifying, PhaseTesting,
+		PhaseSwitching, PhaseConfirming, PhaseReverting} {
+		if !strings.Contains(page, string(phase)+": \"") {
+			t.Errorf("the page has no words for %s", phase)
+		}
+	}
 	if recorder.Code != http.StatusOK || !strings.HasPrefix(recorder.Header().Get("Content-Type"), "text/html") {
 		t.Fatalf("answered %d as %s", recorder.Code, recorder.Header().Get("Content-Type"))
 	}

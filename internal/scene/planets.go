@@ -104,6 +104,10 @@ func (s *planets) Draw(f *frame.Frame, in *Inputs) {
 	drawSunDisc(f, breath(stepsIn(in.Tick, in), sunBreathSteps), flash)
 
 	for index, widget := range in.Planets.Corners {
+		if in.HasMark && corner(index) == topRight {
+			// The mark would cut off a part of it
+			continue
+		}
 		drawWidget(f, corner(index), widget, in)
 	}
 	now, c := timeNow(in), mixed(timeColor, gildedColor, gilding)

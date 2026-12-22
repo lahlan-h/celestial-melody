@@ -289,7 +289,7 @@ func TestANewScheduleEndsALayoutChosenByHand(t *testing.T) {
 	}
 }
 
-func TestALayoutThatCannotBeSavedStillLightsTheDisplay(t *testing.T) {
+func TestALayoutThatCannotBeSavedStillShows(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "data")
 	if err := os.Mkdir(directory, 0o755); err != nil {
 		t.Fatal(err)
@@ -305,8 +305,8 @@ func TestALayoutThatCannotBeSavedStillLightsTheDisplay(t *testing.T) {
 	if answer.Code != http.StatusInsufficientStorage {
 		t.Errorf("answered %d, want 507", answer.Code)
 	}
-	if got := a.shownAt(june(1, 12, 0, 0)); got != "planets" {
-		t.Errorf("%s shows, want the layout that is saved", got)
+	if got := a.shownAt(june(1, 12, 0, 0)); got != "weather" {
+		t.Errorf("%s shows, want the layout that was asked for", got)
 	}
 }
 

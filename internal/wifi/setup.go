@@ -64,9 +64,9 @@ const (
 	// How long after power on the codes light a display that has been set up before and is off. Later they would
 	// light a bedroom every few minutes all night because the router is off
 	offDisplayPatience = 30 * time.Minute
-	// How long after power on a phone that has only joined the hotspot can keep them. It may have been scanned in at
-	// the last moment. After that only the setup page in use counts, for a phone that remembers the hotspot joins it
-	// by itself every time it comes back
+	// How long after power on a phone that has only joined the hotspot counts as somebody in the middle of setup, on a
+	// display that has been set up before. It may have been scanned in at the last moment. After that only the setup
+	// page in use counts, for a phone that remembers the hotspot joins it by itself every time it comes back
 	joinedPhonePatience = offDisplayPatience + phonePatience
 
 	// The answer to the request that asked for it travels over the very network that is about to go
@@ -106,14 +106,23 @@ type Status struct {
 	SignalDBm int
 }
 
-// Notice is a picture for somebody who is setting the display up: a QR code, or the way in without one. The zero
-// Notice is none.
+// What the panel says while there is no code to scan, a line of it to a line
+const (
+	joiningMessage   = "JOINING\nYOUR WI-FI"
+	notJoinedMessage = "COULD NOT JOIN\nYOUR WI-FI"
+)
+
+// Notice is a picture for somebody who is setting the display up: a QR code, the way in without one, or a message. The
+// zero Notice is none.
 type Notice struct {
 	// QRText is what the QR code says: a page's address, or what a phone needs to join the hotspot.
 	QRText string
 	// Password is the hotspot's, to be written out in letters, HotspotName the network it is for, and PageAddress where
 	// the setup page is then found. They are set when it is the letters' turn, and QRText is not.
 	Password, HotspotName, PageAddress string
+	// Message is a few words, set while the details are tried: the hotspot's codes lead nowhere then, and the display's
+	// own address is not known yet.
+	Message string
 	// LightsOffDisplay is whether it is shown although the display is off, by hand or by the schedule.
 	LightsOffDisplay bool
 }
@@ -137,9 +146,6 @@ type state struct {
 	// pageAt is when a phone last used the setup page.
 	pageAt time.Time
 }
-
-// isAttended reports whether somebody is in the middle of setup, or a phone that remembers the hotspot has joined it.
-func (current *state) isAttended() bool { return isRecent(current.phoneAt) }
 
 // isPageInUse reports whether somebody is in the middle of setup for certain.
 func (current *state) isPageInUse() bool { return isRecent(current.pageAt) }
@@ -209,6 +215,12 @@ func (setup *Setup) Status() Status {
 	return current.Status
 }
 
+// isAttended reports whether somebody is in the middle of setup, as far as can be told.
+func (setup *Setup) isAttended(current *state) bool {
+	joiningCounts := !current.wasSetUp || time.Since(setup.poweredOn) < joinedPhonePatience
+	return current.isPageInUse() || joiningCounts && isRecent(current.phoneAt)
+}
+
 // IsUnderWay reports whether the display is being set up, or is about to be after a reset.
 func (setup *Setup) IsUnderWay() bool {
 	current := setup.state.Load()
@@ -222,8 +234,11 @@ func (setup *Setup) notice(current *state) Notice {
 	switch {
 	case current.Setup == SetupNeeded && current.password != "":
 		shown, began = setup.hotspotNotice(current)
+	case current.Setup == SetupJoining && current.DetailsWrong:
+		// The hotspot is on its way back
+		shown.Message = notJoinedMessage
 	case current.Setup == SetupJoining:
-		shown.QRText = setup.url(HotspotAddress.String())
+		shown.Message = joiningMessage
 	case current.Setup == SetupDone && current.Online && !setup.dashboardOpened.Load():
 		shown.QRText = setup.url(current.Address)
 	}
@@ -231,9 +246,8 @@ func (setup *Setup) notice(current *state) Notice {
 		return shown
 	}
 	// Whoever is in the middle of setup keeps the codes, and a round of them that has begun is shown to its end
-	shown.LightsOffDisplay = !current.wasSetUp || current.isPageInUse() ||
-		began.Sub(setup.poweredOn) < offDisplayPatience ||
-		current.isAttended() && time.Since(setup.poweredOn) < joinedPhonePatience
+	shown.LightsOffDisplay = !current.wasSetUp || setup.isAttended(current) ||
+		began.Sub(setup.poweredOn) < offDisplayPatience
 	return shown
 }
 
@@ -253,7 +267,8 @@ func (setup *Setup) hotspotNotice(current *state) (shown Notice, began time.Time
 			Password: current.password, HotspotName: name, PageAddress: strings.TrimPrefix(page, "http://"),
 		}, lettersLength},
 	}
-	if current.phones > 0 || current.isAttended() {
+	isAttended := setup.isAttended(current)
+	if current.phones > 0 || isAttended {
 		turns = slices.Insert(turns, 0, turn{Notice{QRText: page}, codeLength})
 	}
 	var round time.Duration
@@ -261,7 +276,7 @@ func (setup *Setup) hotspotNotice(current *state) (shown Notice, began time.Time
 		round += turn.length
 	}
 	interval := round
-	if current.wasSetUp && !current.isAttended() {
+	if current.wasSetUp && !isAttended {
 		interval = codeInterval
 	}
 
@@ -583,7 +598,7 @@ func (setup *Setup) countPhones() {
 
 func (setup *Setup) isRetryDue(nextRetry time.Time) bool {
 	late := time.Since(nextRetry)
-	return late >= longestPostponement || late >= 0 && !setup.state.Load().isAttended()
+	return late >= longestPostponement || late >= 0 && !setup.isAttended(setup.state.Load())
 }
 
 // joinSubmitted tries the details from the setup page and says whether they worked.
@@ -602,7 +617,6 @@ func (setup *Setup) joinSubmitted(ctx context.Context) bool {
 	setup.forgetting = false
 	submitted.joined()
 	setup.awaitDashboard()
-	// The panel goes from the one QR code straight to the other
 	setup.awaitHome(ctx, addressPatience)
 	return true
 }

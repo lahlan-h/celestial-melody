@@ -33,7 +33,7 @@ const (
 
 // install runs one install from the first check to the switch, and records how it ended.
 func (u *Updater) install(ctx context.Context) {
-	attempt := Attempt{StartedAt: u.timestamp(), Phase: PhaseChecking}
+	attempt := Attempt{StartedAt: u.timestamp(), Phase: PhasePreparing}
 	u.mutex.Lock()
 	if u.found != nil {
 		// What the owner was shown is the only release this may install

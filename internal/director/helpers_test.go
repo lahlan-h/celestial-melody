@@ -211,6 +211,13 @@ func (r *rig) wantView(moment, showing, because string) {
 }
 
 // wantPhoto checks what the photo scene was given as well as what the status says.
+func (r *rig) wantBetween(moment, layout string) {
+	r.t.Helper()
+	if got := r.Status().Between; got != layout {
+		r.t.Errorf("%s: %q is said to come between the photos, want %q", moment, got, layout)
+	}
+}
+
 func (r *rig) wantPhoto(moment, id string) {
 	r.t.Helper()
 	r.wantDrawn(moment, photoScene)

@@ -39,8 +39,10 @@ type Inputs struct {
 	PhotoOverlay Overlay
 	// Track is what is playing, nil when nothing is.
 	Track *Track
-	// Notice is a picture that takes the whole display: a QR code, or the hotspot's password in letters.
+	// Notice is a picture that takes the whole display: a QR code, the hotspot's password in letters, or a message.
 	Notice *frame.Frame
+	// HasMark is whether a mark is drawn over the top right corner afterwards, see DrawMark.
+	HasMark bool
 }
 
 // Weather is the weather as the panel shows it. Temperatures are in Celsius; a scene converts them.

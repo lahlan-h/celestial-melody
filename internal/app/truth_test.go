@@ -59,6 +59,32 @@ func TestACardThatStopsTakingWritesIsSaidToKeepNothing(t *testing.T) {
 	}
 }
 
+func TestADisplayWhoseCardHasFailedStillGoesDarkAndShowsAnotherScreen(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := startAppIn(t, directory, false, clockIsSet)
+	r.connectPanel()
+	r.shows("planets", "chosen")
+	r.set(`{"schedule":{"enabled":true,"entries":[{"from":"00:00","to":"23:59","show":"photos"},` +
+		`{"from":"23:59","to":"00:00","show":"photos"}]}}`)
+	if err := os.RemoveAll(directory); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct{ method, path, change, showing, because string }{
+		{http.MethodPost, "/api/display", `{"layout":"weather"}`, "weather", "chosen"},
+		{http.MethodPatch, "/api/settings", `{"power":"off"}`, "off", "power"},
+		{http.MethodPatch, "/api/settings", `{"power":"on"}`, "weather", "chosen"},
+	} {
+		if code, _ := r.change(test.method, test.path, test.change); code != http.StatusInsufficientStorage {
+			t.Errorf("%s answered %d, want to hear that it is not kept", test.change, code)
+		}
+		r.shows(test.showing, test.because)
+	}
+}
+
 func TestAChangeTheCardRefusesIsNoticedWithoutTheUpdater(t *testing.T) {
 	for _, test := range []struct {
 		what   string

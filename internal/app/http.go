@@ -56,6 +56,7 @@ func (a *App) Handler() http.Handler {
 	changing("POST /api/display/slideshow", a.controlSlideshow)
 	changing("POST /api/display/special", a.playSpecial)
 	changing("DELETE /api/display/special", a.stopSpecial)
+	locked("GET /api/special-days", a.serveSpecialDays)
 	locked("GET /api/settings", a.serveSettings)
 	changing("PATCH /api/settings", a.saving(a.changeSettings))
 

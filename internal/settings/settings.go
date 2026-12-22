@@ -194,7 +194,7 @@ type Store struct {
 
 	// updating serialises Patch and guards unsaved and stored.
 	updating sync.Mutex
-	// unsaved is true while the panel is on although the disk still says that it is off.
+	// unsaved is true while the disk may say something else than the current settings, after a save that failed.
 	unsaved bool
 	// stored is the file as it was read, with the fields this version does not know. A newer version wrote
 	// those, and they are written back so that rolling back and updating again loses nothing.
@@ -213,6 +213,13 @@ func Load(directory string) *Store {
 	if err := ProbeWritable(directory); err != nil {
 		store.readOnly = true
 		store.warn("settings cannot be saved: %v", err)
+		if settings.Power == "off" {
+			// Nobody could change what the card says, so it would keep the panel dark at every start
+			settings.Power = "on"
+			store.current.Store(&settings)
+			// The card still says off, so switching on has to be written once it takes writes again
+			store.unsaved = true
+		}
 	}
 	return store
 }
@@ -236,9 +243,9 @@ func (store *Store) Warnings() []string {
 // Patch changes the settings that the JSON object names and saves the result. Groups are merged; the place
 // and the schedule's entries are replaced whole. A change becomes current only once it is safely on the
 // disk: an *InvalidError says which setting is wrong, ErrScheduleChanged that "schedule.was" is not what the entries
-// are, any other error that the change could not be saved, and in every case the settings stay as they were. Only
-// switching the panel on needs no disk: it is current even when it could not be saved, or a card that fails while the
-// panel is off would keep it dark for good.
+// are, any other error that the change could not be saved, and the settings stay as they were. Only what the panel shows
+// needs no disk: the power, the brightness, the layout and the test pattern are current until the next start even when
+// they could not be saved, or a card that fails would keep a bedroom bright, or the panel dark, for good.
 func (store *Store) Patch(patch []byte) error {
 	changes, err := parseDocument(patch)
 	if err != nil {
@@ -288,12 +295,11 @@ func (store *Store) Patch(patch []byte) error {
 		return nil
 	}
 	if err := store.save(next); err != nil {
-		if next.Power == "on" {
-			lit := previous
-			lit.Power = "on"
-			store.current.Store(&lit)
-			store.unsaved = true
-		}
+		shown := previous
+		shown.Power, shown.SwitchedOffAt = next.Power, next.SwitchedOffAt
+		shown.Brightness, shown.Layout, shown.TestPattern = next.Brightness, next.Layout, next.TestPattern
+		store.current.Store(&shown)
+		store.unsaved = true
 		return fmt.Errorf("settings not saved: %w", err)
 	}
 	store.current.Store(&next)

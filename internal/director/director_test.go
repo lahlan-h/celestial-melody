@@ -8,6 +8,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
+	"github.com/lahlan-h/celestial-melody/internal/sky"
 )
 
 func TestWhatIsShowingFollowsTheOrderOfPrecedence(t *testing.T) {
@@ -347,15 +348,18 @@ func TestThePlanetsAndTheWeatherComeBetweenThePhotos(t *testing.T) {
 		for range 2 {
 			for range 3 {
 				r.wantPhoto("a photo", string(rune('a'+photo)))
+				r.wantBetween("a photo", "")
 				photo++
 				r.after(photoInterval)
 			}
 			r.wantDrawn("after three photos", planetsScene)
 			r.wantView("between the photos", Photos, BecauseChosen)
+			r.wantBetween("after three photos", Planets)
 			r.after(photoInterval - time.Second)
 			r.wantDrawn("just before its time is up", planetsScene)
 			r.after(time.Second)
 			r.wantDrawn("second", earthScene)
+			r.wantBetween("second", Weather)
 			r.after(photoInterval - time.Second)
 			r.wantDrawn("just before its time is up", earthScene)
 			r.after(time.Second)
@@ -431,6 +435,106 @@ func TestScenesAreGivenWhatWasHandedIn(t *testing.T) {
 		r.frame()
 		if r.given.Notice != notice.Picture {
 			t.Error("the notice scene was not given the notice")
+		}
+	})
+}
+
+func TestOtherWeatherFadesInAndAnotherTemperatureDoesNot(t *testing.T) {
+	clear := scene.Weather{Condition: sky.Clear, IsDay: true, Temperature: 20}
+	night, storm, warmer := clear, clear, clear
+	night.IsDay = false
+	storm.Condition = sky.Thunderstorm
+	warmer.Temperature = 21
+	for _, test := range []struct {
+		name          string
+		before, after *scene.Weather
+		fades         bool
+	}{
+		{"the sun sets", &clear, &night, true},
+		{"the sun rises", &night, &clear, true},
+		{"a storm passes", &storm, &clear, true},
+		{"the forecast is lost", &clear, nil, true},
+		{"the forecast is back", nil, &clear, true},
+		{"it gets warmer", &clear, &warmer, false},
+		{"it stays the same", &clear, &scene.Weather{Condition: sky.Clear, IsDay: true, Temperature: 20}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			plan := basicPlan()
+			plan.Layout = Weather
+			inBubble(t, plan, nil, func(t *testing.T, r *rig) {
+				r.SetWeather(test.before)
+				r.frames(2 * ticksPerSecond)
+				if r.isFading() {
+					t.Fatal("still fading before the weather changes")
+				}
+				r.SetWeather(test.after)
+				r.frame()
+				r.wantDrawn("afterwards", earthScene)
+				if r.isFading() != test.fades {
+					t.Errorf("fades: %t", !test.fades)
+				}
+				r.frames(2 * ticksPerSecond)
+				if r.isFading() {
+					t.Error("the transition does not end")
+				}
+			})
+		})
+	}
+}
+
+// isFading reports whether the last frame was one of a transition.
+func (r *rig) isFading() bool { return r.step < r.steps }
+
+func TestOtherWeatherDoesNotKeepTheNextPhotoWaiting(t *testing.T) {
+	inBubble(t, photosWithOthers(1), []string{"a", "b"}, func(t *testing.T, r *rig) {
+		r.SetWeather(&scene.Weather{IsDay: true})
+		r.after(photoInterval)
+		r.after(photoInterval)
+		r.wantDrawn("after the planets", earthScene)
+		r.after(photoInterval - time.Second)
+		r.SetWeather(&scene.Weather{IsDay: false})
+		r.frame()
+		r.wantDrawn("at night", earthScene)
+		r.after(time.Second)
+		r.wantDrawn("after a whole interval", photoScene)
+	})
+}
+
+func TestPauseHoldsAPhotoAlsoFromBetweenTwoOfThem(t *testing.T) {
+	for _, between := range []string{planetsScene, earthScene} {
+		inBubble(t, photosWithOthers(1), []string{"a", "b"}, func(t *testing.T, r *rig) {
+			r.SetWeather(&scene.Weather{})
+			for r.drawn != between {
+				r.after(photoInterval)
+			}
+			r.Pause()
+			held := r.Status().PhotoID
+			for range 10 {
+				r.frame()
+				r.wantPhoto("paused", held)
+				r.after(photoInterval)
+			}
+			r.Resume()
+			r.after(photoInterval)
+			r.after(photoInterval)
+			if r.Status().PhotoID == held {
+				t.Error("the slideshow does not go on")
+			}
+		})
+	}
+}
+
+func TestTheScenesAreToldOfAMarkWhileItShows(t *testing.T) {
+	inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+		for _, want := range []bool{false, true, false} {
+			if want {
+				r.ShowMark(scene.MarkUpdated, 5*time.Second)
+			}
+			r.frame()
+			if r.given.HasMark != want {
+				t.Errorf("told of a mark: %t, want %t", r.given.HasMark, want)
+			}
+			r.after(5 * time.Second)
 		}
 	})
 }

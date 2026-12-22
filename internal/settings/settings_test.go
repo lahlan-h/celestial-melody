@@ -598,7 +598,7 @@ func TestAFailedSaveLeavesTheOldSettingsCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := Load(directory)
-	if err := store.Patch([]byte(`{"brightness": 35}`)); err != nil {
+	if err := store.Patch([]byte(`{"clock": {"twenty_four_hour": true}}`)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -606,21 +606,23 @@ func TestAFailedSaveLeavesTheOldSettingsCurrent(t *testing.T) {
 	if err := os.RemoveAll(directory); err != nil {
 		t.Fatal(err)
 	}
-	err := store.Patch([]byte(`{"brightness": 90}`))
+	err := store.Patch([]byte(`{"music": {"takes_over": false}}`))
 
 	if err == nil {
 		t.Fatal("Update reported success although nothing could be written")
 	}
-	expect(t, store.Current(), with(func(settings *Settings) { settings.Brightness = 35 }))
+	expect(t, store.Current(), with(func(settings *Settings) { settings.Clock.TwentyFourHour = true }))
 
 	// Once the storage is back the same update goes through
 	if err := os.Mkdir(directory, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Patch([]byte(`{"brightness": 90}`)); err != nil {
+	if err := store.Patch([]byte(`{"music": {"takes_over": false}}`)); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, Load(directory).Current(), with(func(settings *Settings) { settings.Brightness = 90 }))
+	expect(t, Load(directory).Current(), with(func(settings *Settings) {
+		settings.Clock.TwentyFourHour, settings.Music.TakesOver = true, false
+	}))
 }
 
 func TestADirectoryThatCannotBeWrittenStillLoadsAndReportsReadOnly(t *testing.T) {
@@ -646,7 +648,7 @@ func TestADirectoryThatCannotBeWrittenStillLoadsAndReportsReadOnly(t *testing.T)
 			if len(store.Warnings()) == 0 {
 				t.Fatal("no warning says that settings cannot be saved")
 			}
-			if err := store.Patch([]byte(`{"brightness": 20}`)); err == nil {
+			if err := store.Patch([]byte(`{"music": {"takes_over": false}}`)); err == nil {
 				t.Fatal("Update reported success although nothing could be written")
 			}
 			if got := store.Current(); !reflect.DeepEqual(got, Defaults()) {
@@ -674,7 +676,7 @@ func TestAReadOnlyDirectoryStillGivesItsStoredSettings(t *testing.T) {
 	if !store.ReadOnly() {
 		t.Fatal("ReadOnly() = false for a directory without write permission")
 	}
-	if err := store.Patch([]byte(`{"brightness": 20}`)); err == nil {
+	if err := store.Patch([]byte(`{"music": {"takes_over": false}}`)); err == nil {
 		t.Fatal("Update reported success although nothing could be written")
 	}
 	expect(t, store.Current(), stored)
@@ -808,7 +810,7 @@ func FuzzLoadNeverFailsWhateverTheFileHolds(f *testing.F) {
 	})
 }
 
-func TestSwitchingOnTakesEffectOnACardThatHasStoppedTakingWrites(t *testing.T) {
+func TestWhatThePanelShowsChangesOnACardThatHasStoppedTakingWrites(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "data")
 	if err := os.Mkdir(directory, 0o755); err != nil {
 		t.Fatal(err)
@@ -819,18 +821,42 @@ func TestSwitchingOnTakesEffectOnACardThatHasStoppedTakingWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := store.Patch([]byte(`{"brightness": 20}`)); err == nil {
-		t.Fatal("Patch reported success although nothing could be written")
+	want := with(func(settings *Settings) { settings.Power = "off" })
+	for _, step := range []struct {
+		change string
+		follow func()
+	}{
+		{`{"power": "on"}`, func() { want.Power = "on" }},
+		{`{"brightness": 20}`, func() { want.Brightness = 20 }},
+		{`{"layout": "weather", "power": "on"}`, func() { want.Layout = "weather" }},
+		{`{"test_pattern": "grey"}`, func() { want.TestPattern = "grey" }},
+		{`{"power": "off"}`, func() { want.Power = "off" }},
+		{`{"clock": {"twenty_four_hour": true}}`, func() {}},
+	} {
+		// Twice, because the second time nothing changes and it is still not saved
+		for range 2 {
+			if err := store.Patch([]byte(step.change)); err == nil {
+				t.Fatalf("%s: Patch reported success although nothing could be written", step.change)
+			}
+		}
+		step.follow()
+		expect(t, store.Current(), want)
 	}
-	expect(t, store.Current(), with(func(settings *Settings) { settings.Power = "off" }))
-	if err := store.Patch([]byte(`{"power": "on", "brightness": 20}`)); err == nil {
-		t.Fatal("Patch reported success although nothing could be written")
-	}
-	expect(t, store.Current(), Defaults())
-	if err := store.Patch([]byte(`{"power": "off"}`)); err == nil {
-		t.Fatal("Patch reported success although nothing could be written")
-	}
-	expect(t, store.Current(), Defaults())
+}
+
+func TestACardThatTakesNoChangesDoesNotKeepThePanelDarkAtEveryStart(t *testing.T) {
+	directory := t.TempDir()
+	patch(t, Load(directory), `{"power": "off", "brightness": 35}`)
+	expect(t, loadWithoutWriting(t, directory).Current(), with(func(settings *Settings) { settings.Brightness = 35 }))
+}
+
+func TestSwitchingOnAStoredOffIsSavedOnceTheCardTakesWritesAgain(t *testing.T) {
+	directory := t.TempDir()
+	patch(t, Load(directory), `{"power": "off"}`)
+	store := loadWithoutWriting(t, directory)
+
+	patch(t, store, `{"power": "on"}`)
+	expect(t, Load(directory).Current(), Defaults())
 }
 
 func TestSwitchingOnAgainSavesWhatCouldNotBeSavedTheFirstTime(t *testing.T) {
@@ -883,9 +909,10 @@ func TestAScheduleThatChangedMeanwhileIsNotReplaced(t *testing.T) {
 	}
 }
 
-// A limit on the size of files stands in for a full disk: a new file can be made, and nothing written to it.
-func TestADirectoryThatOnlyTakesEmptyFilesIsReportedReadOnly(t *testing.T) {
-	directory := t.TempDir()
+// loadWithoutWriting loads the settings while a limit on the size of files stands in for a full disk: a new file can be
+// made, and nothing written to it. That stops root as well.
+func loadWithoutWriting(t *testing.T, directory string) *Store {
+	t.Helper()
 	var usual syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &usual); err != nil {
 		t.Fatal(err)
@@ -899,6 +926,12 @@ func TestADirectoryThatOnlyTakesEmptyFilesIsReportedReadOnly(t *testing.T) {
 	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &usual); err != nil {
 		t.Fatal(err)
 	}
+	return store
+}
+
+func TestADirectoryThatOnlyTakesEmptyFilesIsReportedReadOnly(t *testing.T) {
+	directory := t.TempDir()
+	store := loadWithoutWriting(t, directory)
 
 	if !store.ReadOnly() {
 		t.Error("ReadOnly() = false for a directory that takes nothing but empty files")

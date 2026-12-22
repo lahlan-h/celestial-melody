@@ -44,9 +44,11 @@
 <script>
 "use strict";
 const doing = {
-  idle: "Nothing", checking: "Checking the registry", downloading: "Downloading", verifying: "Verifying the download",
+  idle: "Nothing", checking: "Checking the registry", preparing: "Getting the update ready",
+  downloading: "Downloading", verifying: "Verifying the download",
   testing: "Testing the new version", switching: "Switching; everything restarts in a moment",
   confirming: "Watching the new version for a minute before keeping it",
+  reverting: "Going back; everything restarts in a moment",
 };
 const results = { installed: "Installed", rolled_back: "Went back", refused: "Not installed", interrupted: "Interrupted" };
 const buttons = ["check", "install", "revert", "erase"].map((id) => document.getElementById(id));

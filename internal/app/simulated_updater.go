@@ -29,13 +29,14 @@ func isUpdateState(name string) bool {
 // the start of the last phase on.
 var (
 	simulatedInstall = []simulatedPhase{
+		{updater.PhasePreparing, 2 * time.Second},
 		{updater.PhaseDownloading, 8 * time.Second},
 		{updater.PhaseVerifying, 2 * time.Second},
 		{updater.PhaseTesting, 3 * time.Second},
 		{updater.PhaseSwitching, 3 * time.Second},
 		{updater.PhaseConfirming, 6 * time.Second},
 	}
-	simulatedRevert = []simulatedPhase{{updater.PhaseSwitching, 3 * time.Second}}
+	simulatedRevert = []simulatedPhase{{updater.PhaseReverting, 3 * time.Second}}
 )
 
 type simulatedPhase struct {

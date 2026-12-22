@@ -26,6 +26,8 @@
 <h1>Celestial Melody: test console</h1>
 <canvas id="preview" width="64" height="64"></canvas>
 <p id="message" role="status"></p>
+<p id="locked" hidden>This page is locked. <a href="/">Open the dashboard</a> in this browser and enter the PIN there
+  first.</p>
 
 <h2>Display</h2>
 <label for="scene">Test pattern</label>
@@ -85,8 +87,9 @@ let adjusting = false;
 // The preview: each event is one frame, 64 rows of 64 pixels, R G B, in base64
 const context = element("preview").getContext("2d");
 const picture = context.createImageData(64, 64);
+let frames = null;
 function listen() {
-  const frames = new EventSource("/api/preview");
+  frames = new EventSource("/api/preview");
   frames.addEventListener("frame", (event) => {
     const bytes = atob(event.data);
     for (let pixel = 0; pixel < 4096; pixel++) {
@@ -163,6 +166,11 @@ function renderUpdater(updater) {
 async function refresh() {
   try {
     const response = await fetch("/api/status", { cache: "no-store" });
+    const isLocked = response.status === 401;
+    element("locked").hidden = !isLocked;
+    if (isLocked) return;
+    // A stream that was refused, as it is without the PIN, does not come back by itself
+    if (!frames || frames.readyState === EventSource.CLOSED) listen();
     if (!response.ok) throw new Error("status " + response.status);
     const status = await response.json();
     if (loadedVersion === null) loadedVersion = status.version;
@@ -188,7 +196,8 @@ async function post(path, body) {
     const text = await response.text();
     let answer = {};
     try { answer = JSON.parse(text); } catch (error) { answer = { error: text.trim() }; }
-    if (!response.ok) fail(answer.error || "That did not work (" + response.status + ").");
+    // A page that is locked says so, see refresh
+    if (!response.ok && response.status !== 401) fail(answer.error || "That did not work (" + response.status + ").");
     return response.ok;
   } catch (error) {
     fail("The device did not answer; it may be restarting.");
@@ -214,7 +223,6 @@ element("install").onclick = () =>
 element("revert").onclick = () =>
   confirm("Go back to the version before this one? The display restarts.") && post("/api/update/revert", {});
 
-listen();
 refresh();
 setInterval(refresh, 2000);
 </script>

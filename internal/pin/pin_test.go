@@ -105,13 +105,17 @@ func TestTheFifthWrongPINLocksItsAddressOutForAMinute(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		guard, session := loadWithPIN(t, t.TempDir(), "1234")
 
-		for range 5 {
-			if _, err := guard.Unlock(phone, "0000"); !errors.Is(err, ErrWrongPIN) {
+		var locked *LockedOutError
+		for try := range 5 {
+			_, err := guard.Unlock(phone, "0000")
+			if !errors.Is(err, ErrWrongPIN) {
 				t.Fatalf("a try before the lockout = %v, want ErrWrongPIN", err)
+			}
+			if isLast := try == 4; errors.As(err, &locked) != isLast || isLast && locked.RetryAfterSeconds() != 60 {
+				t.Fatalf("wrong PIN %d = %v, want the fifth to name the wait", try+1, err)
 			}
 		}
 
-		var locked *LockedOutError
 		if _, err := guard.Unlock(phone, "1234"); !errors.As(err, &locked) || locked.RetryAfterSeconds() != 60 {
 			t.Fatalf("the right PIN after five wrong ones = %v, want to be locked out for 60 s", err)
 		}

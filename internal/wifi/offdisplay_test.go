@@ -48,7 +48,7 @@ func TestWhenTheCodesLightADisplayThatIsOff(t *testing.T) {
 					current.pageAt = time.Now()
 				}
 				shown := setup.notice(&current)
-				if shown.QRText == "" {
+				if shown == (Notice{LightsOffDisplay: shown.LightsOffDisplay}) {
 					t.Fatalf("%s: nothing is shown", name)
 				}
 				if shown.LightsOffDisplay != test.want {

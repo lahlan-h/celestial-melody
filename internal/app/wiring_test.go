@@ -79,6 +79,13 @@ func TestAnUploadedPhotoComesToThePanelAndCanBeSteered(t *testing.T) {
 	r.statusBecomes("the other photo", "display", func(display map[string]any) bool {
 		return photoOf(display) != "" && photoOf(display) != first
 	})
+	// A test pattern ends the start-up, which would hold the first photo for nine seconds more
+	r.set(`{"test_pattern":"grey","photos":{"interval_seconds":5,"info_every":1}}`)
+	r.shows("test", "test")
+	r.set(`{"test_pattern":""}`)
+	r.statusBecomes("the planets between two photos", "display", func(display map[string]any) bool {
+		return display["showing"] == "photos" && display["between"] == "planets"
+	})
 	r.post("/api/display/slideshow", `{"action":"pause"}`)
 	r.statusBecomes("a pause", "display", func(display map[string]any) bool { return display["paused"] == true })
 	if code, _ := r.post("/api/display/slideshow", `{"action":"explode"}`); code != http.StatusBadRequest {
@@ -209,7 +216,7 @@ func TestMarksBeginOncePerCause(t *testing.T) {
 	for name, steps := range map[string][]step{
 		"an install seen from its start": {
 			{false, report("idle", "", 0), nothing}, {false, report("checking", "", 0), nothing},
-			{false, report("downloading", "", 0), updating}, {false, report("testing", "", 0), nothing},
+			{false, report("preparing", "", 0), updating}, {false, report("downloading", "", 0), nothing}, {false, report("testing", "", 0), nothing},
 			{false, report("idle", "refused", 0), failed}, {false, report("idle", "refused", 0), nothing},
 		},
 		"the new release's own view": {

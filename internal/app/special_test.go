@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"io"
 	"log"
 	"net/http"
@@ -85,6 +86,36 @@ func TestAPieceEndsWhenItIsStoppedAndWhenAnotherScreenIsAskedFor(t *testing.T) {
 	r.plays("new-year")
 	r.post("/api/display", `{"layout":"weather"}`)
 	r.shows("weather", "chosen")
+}
+
+// The date and the place are taken as they are, so the person has to hear at once that the day will pass without a piece.
+func TestTheDaysThatHaveNoPieceAreNamedWithTheReason(t *testing.T) {
+	r := startApp(t, false, nil)
+	const inTheNorth = `"weather":{"place":{"name":"Nowhere","latitude":50,"longitude":10,"timezone":"Europe/Berlin"}}`
+	for _, test := range []struct {
+		change                  string
+		anniversary, valentines string
+	}{
+		{`{}`, "", "Choose a place"},
+		{`{"special_days":{"anniversary":"2024-03-09"}}`, "Choose a place", "Choose a place"},
+		{"{" + inTheNorth + "}", "Southern Cross", "between the equator"},
+		{"{" + aPlaceInTheSouth + "}", "", ""},
+		{`{"weather":{"place":{"name":"Nowhere","latitude":-16,"longitude":145,"timezone":"Australia/Brisbane"}},` +
+			`"special_days":{"anniversary":"2024-09-09"}}`, "Southern Cross", ""},
+		{`{"special_days":{"anniversary":null}}`, "", ""},
+		{"{" + inTheNorth + `,"special_days":{"valentines":false}}`, "", ""},
+	} {
+		r.set(test.change)
+		var report struct{ Refusals map[string]string }
+		if code, body := r.get("/api/special-days"); code != http.StatusOK || json.Unmarshal(body, &report) != nil {
+			t.Fatalf("answered %d %s", code, body)
+		}
+		for piece, want := range map[string]string{"anniversary": test.anniversary, "valentines": test.valentines} {
+			if got := report.Refusals[piece]; (got == "") != (want == "") || !strings.Contains(got, want) {
+				t.Errorf("after %s: %s: %q, want %q", test.change, piece, got, want)
+			}
+		}
+	}
 }
 
 func TestAPieceIsRefusedWhileNobodyKnowsTheDate(t *testing.T) {
