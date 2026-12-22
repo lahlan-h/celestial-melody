@@ -250,3 +250,35 @@ func TestDrawingDoesNotAllocate(t *testing.T) {
 		t.Fatalf("drawing allocated %v times a run, want 0", allocations)
 	}
 }
+
+func TestMixIsExactAtBothEndsAndRoundsBetween(t *testing.T) {
+	from, to := Color{0, 100, 255}, Color{255, 100, 10}
+
+	cases := []struct {
+		alpha uint8
+		want  Color
+	}{
+		{0, from},
+		{255, to},
+		{128, Color{128, 100, 132}},
+	}
+	for _, test := range cases {
+		if got := Mix(from, to, test.alpha); got != test.want {
+			t.Errorf("Mix at %d = %v, want %v", test.alpha, got, test.want)
+		}
+	}
+}
+
+func TestScaledDimsTowardsBlack(t *testing.T) {
+	bright := Color{255, 128, 1}
+
+	if got := bright.Scaled(255); got != bright {
+		t.Errorf("Scaled(255) = %v, want %v", got, bright)
+	}
+	if got := bright.Scaled(0); got != (Color{}) {
+		t.Errorf("Scaled(0) = %v, want black", got)
+	}
+	if got, want := bright.Scaled(128), (Color{128, 64, 1}); got != want {
+		t.Errorf("Scaled(128) = %v, want %v", got, want)
+	}
+}

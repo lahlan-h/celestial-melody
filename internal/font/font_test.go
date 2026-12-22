@@ -59,10 +59,10 @@ func TestWidthIsWhatDrawAdvances(t *testing.T) {
 }
 
 func TestEveryPrintableASCIICharacterHasItsOwnGlyph(t *testing.T) {
-	seen := map[glyph]rune{fallback: '\uFFFD'}
+	seen := map[glyph]rune{Small.fallback: '\uFFFD'}
 
 	for character := rune(' '); character <= '~'; character++ {
-		shape := glyphs[character]
+		shape := Small.ascii[character]
 		if shape.width == 0 {
 			t.Errorf("%q has no glyph", character)
 			continue
@@ -95,13 +95,63 @@ func TestACharacterWithoutAGlyphIsDrawnAsASolidBlock(t *testing.T) {
 ....
 `, "\n")
 
-	for _, character := range []rune{'°', 'é', '\n', '\x7f', '\x00', '★', '\U0001F600'} {
+	for _, character := range []rune{'é', '\n', '\x7f', '\x00', '★', '\U0001F600'} {
 		var picture frame.Frame
 		advance := Draw(&picture, 0, 0, string(character), lit)
 
 		if got := grid(&picture, advance, Height); got != want {
 			t.Errorf("%q drew\n%s\nwant\n%s", character, got, want)
 		}
+	}
+}
+
+func TestReadingDrawsWhatAQuoteCanHoldEachInItsOwnShape(t *testing.T) {
+	const alphabet = " !?&%+/-.,:;()0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'\"–—…°" +
+		"àáâãäçèéêëìíîïñòóôõöùúûü"
+
+	seen := map[glyph]rune{}
+	for _, character := range alphabet {
+		if !Reading.Has(character) {
+			t.Errorf("%q has no glyph", character)
+		}
+		shape := Reading.lookUp(character)
+		if other, taken := seen[shape]; taken {
+			t.Errorf("%q and %q are drawn the same", character, other)
+		}
+		seen[shape] = character
+	}
+	for _, curled := range "‘’“”" {
+		if !Reading.Has(curled) {
+			t.Errorf("%q has no glyph", curled)
+		}
+	}
+	if Reading.Has('★') {
+		t.Error("Has claims a character that is drawn as a block")
+	}
+}
+
+func TestReadingTextLooksLikeThis(t *testing.T) {
+	const text = "Joy 12"
+	want := strings.TrimPrefix(`
+...#...............#...##.
+...#..............##..#..#
+...#..##..#..#.....#.....#
+...#.#..#.#..#.....#....#.
+...#.#..#.#..#.....#...#..
+#..#.#..#.#..#.....#..#...
+.##...##...###....###.####
+.............#............
+...........##.............
+`, "\n")
+
+	var picture frame.Frame
+	advance := Reading.Draw(&picture, 0, 0, text, lit)
+
+	if width := Reading.Width(text); advance != width {
+		t.Fatalf("Draw advanced %d, Width says %d", advance, width)
+	}
+	if got := grid(&picture, advance-Gap, ReadingHeight); got != want {
+		t.Fatalf("%q drew\n%s\nwant\n%s", text, got, want)
 	}
 }
 
@@ -159,11 +209,12 @@ func TestDrawUsesTheGivenColourAndLeavesOtherPixelsAlone(t *testing.T) {
 
 func TestDrawAndWidthDoNotAllocate(t *testing.T) {
 	var picture frame.Frame
-	const text = "Scrolling text, 0123456789, with a ° it cannot draw"
+	const text = "Scrolling text, 0123456789, with a ★ it cannot draw"
 
 	allocations := testing.AllocsPerRun(50, func() {
 		Draw(&picture, -20, 30, text, lit)
 		_ = Width(text)
+		Reading.Draw(&picture, -20, 30, "Brontë, and a ★ it cannot draw", lit)
 	})
 
 	if allocations != 0 {
@@ -187,7 +238,7 @@ func TestMalformedArtIsRefused(t *testing.T) {
 					t.Fatalf("art %q was accepted", test.art)
 				}
 			}()
-			mustParse('A', test.art)
+			mustParse('A', test.art, Height)
 		})
 	}
 }

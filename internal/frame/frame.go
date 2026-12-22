@@ -14,6 +14,26 @@ const (
 // Color is one pixel's red, green and blue, each over the full range.
 type Color struct{ R, G, B uint8 }
 
+// Scaled returns the colour dimmed to level parts of 255.
+func (c Color) Scaled(level uint8) Color {
+	return Mix(Color{}, c, level)
+}
+
+// Mix returns the colour between two others: alpha 0 is from, 255 is to.
+func Mix(from, to Color, alpha uint8) Color {
+	return Color{
+		mixLevels(from.R, to.R, alpha),
+		mixLevels(from.G, to.G, alpha),
+		mixLevels(from.B, to.B, alpha),
+	}
+}
+
+func mixLevels(from, to, alpha uint8) uint8 {
+	mixed := uint32(from)*uint32(255-alpha) + uint32(to)*uint32(alpha)
+	// Adding 127 rounds to the nearest level, so both ends are exact
+	return uint8((mixed + 127) / 255)
+}
+
 // Frame is one picture: rows from the top, pixels from the left, three bytes (R G B) per pixel.
 type Frame struct {
 	Pix [Width * Height * bytesPerPixel]uint8

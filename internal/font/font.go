@@ -1,5 +1,6 @@
-// Package font is the display's one pixel font: capitals five pixels tall and mostly three wide, with
-// a sixth row for descenders, so sixteen or so characters fit across the 64-pixel panel.
+// Package font is the display's lettering, drawn by hand for its pixels. Small has capitals five pixels tall
+// and mostly three wide, so sixteen or so characters fit across the panel; Reading has them seven tall and
+// mostly four wide, about twelve to a line, for words that are read from across a room.
 package font
 
 import (
@@ -10,18 +11,33 @@ import (
 )
 
 const (
-	// Height is the rows a line of text can touch: five down to the baseline and one for descenders.
+	// Height is the rows a line of Small can touch: five down to the baseline and one for descenders.
 	Height = 6
 	// Gap is the blank columns after every glyph. Draw's advance and Width include the last one, so
 	// the lit part of a text is Width(text) - Gap columns wide.
 	Gap = 1
 
-	maxGlyphWidth = 5
+	maxGlyphWidth  = 5
+	maxGlyphHeight = ReadingHeight
 )
 
-// art draws every glyph as its six rows from the top, '#' for a lit pixel. A glyph is as wide as its
+// Face is one size of lettering.
+type Face struct {
+	// ascii is indexed by character code. A width of zero marks a character without a glyph.
+	ascii    [128]glyph
+	others   map[rune]glyph
+	fallback glyph
+}
+
+// Small is for labels, and Reading for anything longer.
+var (
+	Small   = newFace(Height, smallArt, smallFallbackArt)
+	Reading = newFace(ReadingHeight, readingArt, readingFallbackArt)
+)
+
+// smallArt draws every glyph as its six rows from the top, '#' for a lit pixel. A glyph is as wide as its
 // rows are long: narrow letters take less room and M and W get the five columns they need.
-var art = map[rune]string{
+var smallArt = map[rune]string{
 	' ':  ".. .. .. .. .. ..",
 	'!':  "# # # . # .",
 	'"':  "#.# #.# ... ... ... ...",
@@ -124,29 +140,35 @@ var art = map[rune]string{
 	'|': "# # # # # #",
 	'}': "##. .#. ..# .#. ##. ...",
 	'~': ".... .#.# #.#. .... .... ....",
+
+	'°': ".#. #.# .#. ... ... ...",
 }
 
-// fallbackArt is drawn for every rune the font has no glyph for: a solid block, which no real glyph
+// smallFallbackArt is drawn for every rune the font has no glyph for: a solid block, which no real glyph
 // looks like, so a missing character is seen rather than silently dropped.
-const fallbackArt = "### ### ### ### ### ..."
+const smallFallbackArt = "### ### ### ### ### ..."
 
 // glyph is one character's pixels: bit 0 of a row is its leftmost column.
 type glyph struct {
 	width uint8
-	rows  [Height]uint8
+	rows  [maxGlyphHeight]uint8
 }
 
-var (
-	// glyphs is indexed by ASCII code. A width of zero marks a rune without a glyph.
-	glyphs   = parseAll(art)
-	fallback = mustParse('\uFFFD', fallbackArt)
-)
-
-// Draw writes text with the top left of its first glyph at (x, y) and returns how far the pen moved,
-// which is Width(text). Pixels outside the frame are skipped, so text may start or end off-screen.
+// Draw writes text in Small with the top left of its first glyph at (x, y) and returns how far the pen
+// moved, which is Width(text). Pixels outside the frame are skipped, so text may start or end off-screen.
 func Draw(f *frame.Frame, x, y int, text string, c frame.Color) (advance int) {
+	return Small.Draw(f, x, y, text, c)
+}
+
+// Width returns how many columns text takes in Small, counting the Gap after its last glyph.
+func Width(text string) int {
+	return Small.Width(text)
+}
+
+// Draw writes text as the function Draw does, in this face.
+func (face *Face) Draw(f *frame.Frame, x, y int, text string, c frame.Color) (advance int) {
 	for _, character := range text {
-		shape := lookUp(character)
+		shape := face.lookUp(character)
 		left := x + advance
 		advance += int(shape.width) + Gap
 
@@ -165,36 +187,52 @@ func Draw(f *frame.Frame, x, y int, text string, c frame.Color) (advance int) {
 	return advance
 }
 
-// Width returns how many columns text takes, counting the Gap after its last glyph.
-func Width(text string) int {
+// Width returns how many columns text takes in this face, counting the Gap after its last glyph.
+func (face *Face) Width(text string) int {
 	width := 0
 	for _, character := range text {
-		width += int(lookUp(character).width) + Gap
+		width += int(face.lookUp(character).width) + Gap
 	}
 	return width
 }
 
-func lookUp(character rune) *glyph {
-	if character >= 0 && int(character) < len(glyphs) && glyphs[character].width != 0 {
-		return &glyphs[character]
-	}
-	return &fallback
+// Has reports whether the face can draw a character as itself.
+func (face *Face) Has(character rune) bool {
+	return face.lookUp(character) != face.fallback
 }
 
-func parseAll(art map[rune]string) [128]glyph {
-	var parsed [128]glyph
+func (face *Face) lookUp(character rune) glyph {
+	if character >= 0 && int(character) < len(face.ascii) {
+		if shape := face.ascii[character]; shape.width != 0 {
+			return shape
+		}
+		return face.fallback
+	}
+	if shape, known := face.others[character]; known {
+		return shape
+	}
+	return face.fallback
+}
+
+func newFace(height int, art map[rune]string, fallbackArt string) *Face {
+	face := &Face{others: map[rune]glyph{}, fallback: mustParse('\uFFFD', fallbackArt, height)}
 	for character, rows := range art {
-		parsed[character] = mustParse(character, rows)
+		shape := mustParse(character, rows, height)
+		if int(character) < len(face.ascii) {
+			face.ascii[character] = shape
+		} else {
+			face.others[character] = shape
+		}
 	}
-	return parsed
+	return face
 }
 
-// mustParse panics on malformed art: the art is part of this source file, so that is a mistake in the
+// mustParse panics on malformed art: the art is part of this package's source, so that is a mistake in the
 // program, caught by the first test that loads the package.
-func mustParse(character rune, art string) glyph {
+func mustParse(character rune, art string, height int) glyph {
 	rows := strings.Fields(art)
-	if len(rows) != Height {
-		panic(fmt.Sprintf("font: glyph %q has %d rows, want %d", character, len(rows), Height))
+	if len(rows) != height {
+		panic(fmt.Sprintf("font: glyph %q has %d rows, want %d", character, len(rows), height))
 	}
 
 	width := len(rows[0])

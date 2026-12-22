@@ -21,7 +21,8 @@ var update = flag.Bool("update", false, "rewrite the golden frames under testdat
 
 const testTicksPerSecond = 30
 
-// goldenTicks names the frames kept under testdata, as ticks since the scene began. At 30 ticks a
+// goldenTicks names the frames of the test patterns and the startup kept under testdata, as ticks since the
+// scene began. The scenes that show something of the day have theirs in shows_test.go. At 30 ticks a
 // second the startup holds its dot until 15, grows it until 45 and fades until 60.
 var goldenTicks = []struct {
 	scene string
@@ -79,17 +80,26 @@ func TestEveryNamedSceneHasGoldenFrames(t *testing.T) {
 	for _, golden := range goldenTicks {
 		covered = append(covered, golden.scene)
 	}
+	for _, golden := range goldenMoments {
+		covered = append(covered, golden.scene)
+	}
 
 	if names := Names(); !slices.Equal(covered, names) {
 		t.Fatalf("golden frames cover %v, the scenes are %v", covered, names)
 	}
 }
 
-func TestNamesListsTheAcceptanceRunPatterns(t *testing.T) {
-	want := []string{"grey", "white", "gradient", "checker", "bars", "sweep", "scroll", "startup"}
+func TestNamesListsTheAcceptanceRunPatternsAndThenWhatTheDisplayShows(t *testing.T) {
+	want := []string{
+		"grey", "white", "gradient", "checker", "bars", "sweep", "scroll", "startup",
+		"clock-weather", "clock", "weather", "quote", "sun", "photo", "now-playing", "rest", "notice",
+	}
 
 	if got := Names(); !slices.Equal(got, want) {
 		t.Fatalf("Names() = %v, want %v", got, want)
+	}
+	if got := TestPatterns(); !slices.Equal(got, want[:8]) {
+		t.Fatalf("TestPatterns() = %v, want %v", got, want[:8])
 	}
 }
 
@@ -147,8 +157,9 @@ func TestScenesPaintOverWhateverTheFrameHeld(t *testing.T) {
 	}
 }
 
-func TestScenesTakeNothingFromTheWallClock(t *testing.T) {
-	for _, name := range Names() {
+func TestPatternsAndStartupTakeNothingFromTheWallClock(t *testing.T) {
+	for _, golden := range goldenTicks {
+		name := golden.scene
 		scene, err := New(name)
 		if err != nil {
 			t.Fatal(err)

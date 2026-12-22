@@ -111,6 +111,15 @@ var scenes = []struct {
 	{"sweep", func() Scene { return sweep{} }},
 	{"scroll", func() Scene { return scroll{} }},
 	{"startup", newStartup},
+	{"clock-weather", func() Scene { return clockWeather{} }},
+	{"clock", func() Scene { return clock{} }},
+	{"weather", func() Scene { return weather{} }},
+	{"quote", func() Scene { return &quote{} }},
+	{"sun", newSun},
+	{"photo", func() Scene { return &photo{} }},
+	{"now-playing", func() Scene { return &nowPlaying{} }},
+	{"rest", func() Scene { return rest{} }},
+	{"notice", func() Scene { return notice{} }},
 }
 
 // Names returns every scene's name, in the order the dashboard lists them.
@@ -120,6 +129,14 @@ func Names() []string {
 		names[index] = entry.name
 	}
 	return names
+}
+
+// testPatternCount is how many of the scenes above, from the first, are test patterns.
+const testPatternCount = 8
+
+// TestPatterns returns the names of the scenes that exist to judge the panel by.
+func TestPatterns() []string {
+	return Names()[:testPatternCount]
 }
 
 // New makes a scene that starts from its beginning.
