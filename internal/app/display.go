@@ -13,6 +13,14 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/thermal"
 )
 
+// panelOffAfter is how long the display is dark before the panel is switched off for it. Until then it is given
+// black frames, which look the same.
+//
+// Only a restart lights a panel that is off, and systemd takes one that is started ten times in two minutes for
+// broken, for which the selector gives up a good release for ever. This keeps such restarts so far apart that
+// nobody who plays with the on/off switch can cause that.
+const panelOffAfter = 30 * time.Second
+
 // display is the render loop. render and panelEvent run on the one goroutine that feeds the panel,
 // and that goroutine must never wait for another: a frame that is late is a visible pause. So nothing
 // here opens a file or a socket or takes a lock. What other goroutines hand in or read out goes
@@ -33,6 +41,10 @@ type display struct {
 	hasStarted     bool
 	statsToSkip    int
 	dark           frame.Frame
+	// darkSince is when the panel last went dark, and zero while it is lit
+	darkSince time.Time
+	// isPanelOff is true once the panel has been told to switch off, until it is lit again
+	isPanelOff bool
 
 	// Read out by the HTTP handlers and the watchdog
 	signsOfLife   atomic.Uint64
@@ -68,12 +80,28 @@ func newDisplay(store *settings.Store, director *director.Director, hub *preview
 func (d *display) render(f *frame.Frame) (brightness uint8, off bool) {
 	d.signsOfLife.Add(1)
 
+	now := d.now()
 	governed := d.governed.Load()
-	if governed.PanelOff || d.director.Render(f, d.now(), d.clockSynced.Load(), d.ticksPerSecond) {
+	if governed.PanelOff {
+		d.director.GoDark()
+	}
+	if governed.PanelOff || d.director.Render(f, now, d.clockSynced.Load(), d.ticksPerSecond) {
 		// The preview would otherwise go on showing the last picture the panel had
 		d.hub.Publish(&d.dark)
-		return 0, true
+		if d.darkSince.IsZero() {
+			d.darkSince = now
+		}
+		// Heat does not wait: black frames keep a processor core busy
+		if governed.PanelOff || now.Sub(d.darkSince) >= panelOffAfter {
+			d.isPanelOff = true
+		}
+		if d.isPanelOff {
+			return 0, true
+		}
+		f.Clear()
+		return 1, false
 	}
+	d.darkSince, d.isPanelOff = time.Time{}, false
 
 	if !d.lit.Load() && !f.IsBlack() {
 		d.lit.Store(true)

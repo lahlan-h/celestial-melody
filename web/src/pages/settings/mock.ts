@@ -1,4 +1,4 @@
-import type { DevSwitches, Settings, Spotify, UpdaterStatus, UpdatePhase } from "../../api/types.ts";
+import type { DevSwitches, Piece, Settings, Spotify, UpdaterStatus, UpdatePhase } from "../../api/types.ts";
 import { image, json, Refusal, type Route } from "../../../mock/http.ts";
 import { paintCover, toPNG } from "../../../mock/picture.ts";
 import type { Scenario } from "../../../mock/scenarios.ts";
@@ -16,6 +16,10 @@ export interface SettingsWorld {
   settings: Settings;
   dev: DevSwitches;
   spotify: { linked: boolean };
+  /** Switched on while the schedule has it off. */
+  isLitByHand: boolean;
+  /** The piece for a special day that is playing, until it is over. */
+  special: { piece: Piece; until: number } | null;
   update: {
     version: string;
     /** When the install that is under way began, or 0. */
@@ -31,11 +35,13 @@ export interface SettingsWorld {
 const DEFAULTS: Settings = {
   brightness: 60,
   layout: "clock-weather",
+  power: "on",
   photos: { overlay: "none", interval_seconds: 30, order: "ordered", transition: "crossfade", info_every: 5 },
-  clock: { twenty_four_hour: false, quote: true },
+  clock: { twenty_four_hour: false },
   weather: { place: null, units: "celsius" },
   music: { takes_over: true },
   schedule: { enabled: false, entries: [] },
+  special_days: { birthday: null, anniversary: null, valentines: true, new_year: true },
   test_pattern: "",
 };
 
@@ -69,6 +75,8 @@ export const createSettings = (scenario: Scenario): SettingsWorld => ({
     setup: scenario.setup ?? "done",
     update: scenario.update ?? "none",
   },
+  isLitByHand: false,
+  special: null,
   spotify: { linked: !scenario.isFresh && !scenario.isSpotifyMissing },
   update: {
     version: VERSION,
@@ -158,15 +166,17 @@ const requireIdle = (world: World) => {
 };
 
 const LAYOUTS = ["photos", "photos-info", "clock-weather", "now-playing"];
+const DATE = /^\d{4}-\d\d-\d\d$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const isWhole = (value: unknown, from: number, to: number) =>
   Number.isInteger(value) && Number(value) >= from && Number(value) <= to;
 
 /** The name of the first field that is wrong, or null. */
-const findWrongField = ({ brightness, layout, photos, weather, schedule }: Settings): string | null => {
+const findWrongField = ({ brightness, layout, power, photos, weather, schedule, special_days }: Settings): string | null => {
   if (!isWhole(brightness, 1, 100)) return "brightness must be a whole number from 1 to 100";
   if (!LAYOUTS.includes(layout)) return "layout is not one the display has";
+  if (!["on", "off"].includes(power)) return "power is not one of its choices";
   if (!["none", "clock", "clock-weather"].includes(photos.overlay)) return "photos.overlay is not one of its choices";
   if (!isWhole(photos.interval_seconds, 5, 3_600)) return "photos.interval_seconds must be from 5 to 3600";
   if (!["ordered", "shuffled"].includes(photos.order)) return "photos.order is not one of its choices";
@@ -174,6 +184,13 @@ const findWrongField = ({ brightness, layout, photos, weather, schedule }: Setti
   if (!isWhole(photos.info_every, 1, 100)) return "photos.info_every must be from 1 to 100";
   if (!["celsius", "fahrenheit"].includes(weather.units)) return "weather.units is not one of its choices";
   if (schedule.entries.length > 12) return "schedule.entries holds at most 12";
+  for (const name of ["birthday", "anniversary"] as const) {
+    const date = special_days[name];
+    if (date === null) continue;
+    if (!DATE.test(date) || Number.isNaN(Date.parse(date))) return `special_days.${name} must be a date or null`;
+    if (date < "1900") return `special_days.${name} must be in the year 1900 or later`;
+    if (Date.parse(date) > Date.now()) return `special_days.${name} must not be in the future`;
+  }
   const wrong = schedule.entries.findIndex(
     ({ from, to, show }) => !TIME.test(from) || !TIME.test(to) || ![...LAYOUTS, "off"].includes(show),
   );
@@ -197,6 +214,7 @@ const patchSettings = (world: World, patch: Record<string, unknown>): Settings =
   const wrongField = findWrongField(patched as unknown as Settings);
   if (wrongField !== null) throw new Refusal(400, wrongField);
   world.settings.settings = patched as unknown as Settings;
+  if (patch.power !== undefined) world.settings.isLitByHand = patch.power === "on";
   if (isPlaceChosen(patch)) world.weather.awaitedUntil = Date.now() + 4_000;
   return world.settings.settings;
 };

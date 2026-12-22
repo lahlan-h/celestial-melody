@@ -10,7 +10,8 @@ PartOf=celestial-select.service
 Conflicts=shutdown.target
 Before=shutdown.target
 # Ten starts in two minutes is a panel that cannot run. The limit is generous because the panel also
-# exits on purpose, with status 0, each time the display is switched back on after being off.
+# exits on purpose, with status 0, when the display is lit again after it was off. The app keeps such exits
+# at least half a minute apart: panelOffAfter in internal/app/display.go.
 StartLimitIntervalSec=120
 StartLimitBurst=10
 OnFailure=celestial-fallback@%n.service

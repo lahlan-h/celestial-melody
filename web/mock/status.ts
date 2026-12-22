@@ -1,4 +1,4 @@
-import type { DisplayStatus, Settings, Status } from "../src/api/types.ts";
+import type { DisplayStatus, Piece, Settings, Status } from "../src/api/types.ts";
 import type { MockPhoto } from "../src/pages/photos/mock.ts";
 import { updaterStatus } from "../src/pages/settings/mock.ts";
 import { json, Refusal, type Route } from "./http.ts";
@@ -42,7 +42,7 @@ export const rotation = (world: World): { photos: (MockPhoto & { albumId: string
 const isPhotoLayout = (layout: Settings["layout"]) => layout === "photos" || layout === "photos-info";
 
 const chooseShowing = (world: World): Pick<DisplayStatus, "showing" | "because"> => {
-  const { settings, dev } = world.settings;
+  const { settings, dev, isLitByHand, special } = world.settings;
   if (dev.temperature_c >= 80) return { showing: "off", because: "heat" };
   if (settings.test_pattern !== "") return { showing: "test", because: "test" };
 
@@ -51,14 +51,16 @@ const chooseShowing = (world: World): Pick<DisplayStatus, "showing" | "because">
     ? settings.schedule.entries.find(({ from, to }) =>
         from < to ? from <= time && time < to : time >= from || time < to)
     : undefined;
-  if (entry?.show === "off") return { showing: "off", because: "schedule" };
+  if (settings.power === "off") return { showing: "off", because: "power" };
+  if (entry?.show === "off" && !isLitByHand) return { showing: "off", because: "schedule" };
+  if (special && Date.now() < special.until) return { showing: "special", because: "special" };
   if (dev.music && settings.music.takes_over) return { showing: "now-playing", because: "music" };
 
-  const layout = entry?.show ?? settings.layout;
+  const layout = !entry || entry.show === "off" ? settings.layout : entry.show;
   if (isPhotoLayout(layout) && rotation(world).photos.length === 0) {
     return { showing: "clock-weather", because: "no-photos" };
   }
-  return { showing: layout, because: entry ? "schedule" : "chosen" };
+  return { showing: layout, because: entry && entry.show !== "off" ? "schedule" : "chosen" };
 };
 
 export const displayStatus = (world: World): DisplayStatus => {
@@ -77,6 +79,7 @@ export const displayStatus = (world: World): DisplayStatus => {
           album_name: world.photos.albums.find((album) => album.id === photo.albumId)!.name,
         }
       : null,
+    piece: what.showing === "special" ? world.settings.special!.piece : "",
     brightness: settings.brightness,
     scene: settings.test_pattern,
     scenes: SCENES,
@@ -154,9 +157,31 @@ const steerSlideshow = (world: World, action: unknown): DisplayStatus => {
   return displayStatus(world);
 };
 
+const PIECE_LASTS_MS = 15_000;
+const isPiece = (value: unknown): value is Piece =>
+  ["birthday", "anniversary", "valentines", "new-year"].includes(value as string);
+
+const playPiece = (world: World, piece: unknown): DisplayStatus => {
+  const { settings, dev } = world.settings;
+  if (!isPiece(piece)) throw new Refusal(400, "piece must be one of birthday, anniversary, valentines or new-year.");
+  const { showing } = chooseShowing(world);
+  if (showing === "off") throw new Refusal(409, "The display is off. Switch it on first.");
+  if (showing === "test") throw new Refusal(409, "The display is showing a test pattern. End that first.");
+  if (!dev.clock_synced) throw new Refusal(409, "The display doesn't know the date yet. It asks the internet for it.");
+  if ((piece === "birthday" || piece === "anniversary") && settings.special_days[piece] === null) {
+    throw new Refusal(409, `Set the date of the ${piece} first.`);
+  }
+  if ((piece === "anniversary" || piece === "valentines") && settings.weather.place === null) {
+    throw new Refusal(409, "Choose a place for the weather first: this piece shows the sky above it.");
+  }
+  world.settings.special = { piece, until: Date.now() + PIECE_LASTS_MS };
+  return displayStatus(world);
+};
+
 export const statusRoutes: Route[] = [
   json("GET", "/api/status", ({ world }) => fullStatus(world)),
   json("POST", "/api/display/slideshow", ({ world, body }) => steerSlideshow(world, body.action)),
+  json("POST", "/api/display/special", ({ world, body }) => playPiece(world, body.piece)),
   json("POST", "/api/display", ({ world, body }) => {
     const { settings } = world.settings;
     if (typeof body.scene === "string") settings.test_pattern = body.scene;

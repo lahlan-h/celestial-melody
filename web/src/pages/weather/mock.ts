@@ -166,8 +166,4 @@ export const weatherRoutes: Route[] = [
     if (condition === undefined || !(condition in DESCRIPTIONS)) throw new Refusal(404, "There is no such picture.");
     return { type: "image/png", bytes: toPNG(paintIcon(condition as Condition, time === "day"), ICON_SIZE, ICON_SIZE) };
   }),
-  json("GET", "/api/quote", () => ({
-    text: "Somewhere, something incredible is waiting to be known.",
-    author: "Carl Sagan",
-  })),
 ];

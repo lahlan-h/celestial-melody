@@ -18,6 +18,10 @@ const (
 
 	// One missed poll is Wi-Fi or Spotify dropping out for a moment; this many in a row is worth saying.
 	missesBeforeTrouble = 3
+
+	// knownFor is how long the last known track counts without an answer from Spotify. After that nobody can
+	// say that it still plays, and it must not hold the display.
+	knownFor = 10 * time.Minute
 )
 
 const (
@@ -41,6 +45,8 @@ type login struct {
 	saved   bool
 	account string
 	playing *playback
+	// answeredAt is when Spotify last said what is playing.
+	answeredAt time.Time
 	// art is the last cover fetched. It may belong to an earlier track.
 	art     *art
 	misses  int
@@ -100,7 +106,7 @@ func (s *Service) Run(ctx context.Context) {
 				wait, pause = s.poll(ctx, login)
 				pausedUntil = time.Now().Add(pause)
 			}
-			next = time.After(wait)
+			next = time.After(min(wait, s.forgetOldTrack(login)))
 		}
 
 		select {
@@ -109,6 +115,24 @@ func (s *Service) Run(ctx context.Context) {
 		case <-next:
 		}
 	}
+}
+
+// forgetOldTrack drops a track that Spotify has not confirmed for too long. It returns how long to wait before
+// asking again.
+func (s *Service) forgetOldTrack(login *login) (wait time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if login.playing == nil {
+		return knownFor
+	}
+	if left := time.Until(login.answeredAt.Add(knownFor)); left > 0 {
+		return left
+	}
+	login.playing = nil
+	if s.login == login {
+		s.publish()
+	}
+	return knownFor
 }
 
 func (s *Service) loginToPoll() *login {
@@ -135,7 +159,7 @@ func (s *Service) poll(ctx context.Context, login *login) (wait, pause time.Dura
 	art := s.fetchCover(ctx, login, playing)
 
 	s.mu.Lock()
-	login.playing = playing
+	login.playing, login.answeredAt = playing, time.Now()
 	if art != nil {
 		login.art = art
 	}
@@ -153,7 +177,7 @@ func (s *Service) poll(ctx context.Context, login *login) (wait, pause time.Dura
 	return max(wait, pause), pause
 }
 
-// missed notes a poll that failed. What was last known stays on show.
+// missed notes a poll that failed. What was last known stays on show for a while: see forgetOldTrack.
 func (s *Service) missed(ctx context.Context, login *login, err error) (wait, pause time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

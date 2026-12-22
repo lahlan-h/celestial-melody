@@ -201,7 +201,7 @@ func TestStatusHasEverySectionAndThePanelsOwnFieldNames(t *testing.T) {
 	display := report["display"].(map[string]any)
 	delete(display, "scenes")
 	wantDisplay := map[string]any{"showing": "clock-weather", "because": "chosen", "layout": "clock-weather",
-		"paused": false, "photo": nil, "brightness": 60.0, "scene": ""}
+		"paused": false, "photo": nil, "brightness": 60.0, "scene": "", "piece": ""}
 	if !reflect.DeepEqual(display, wantDisplay) {
 		t.Errorf("display = %v\nwant %v", display, wantDisplay)
 	}

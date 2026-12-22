@@ -375,6 +375,41 @@ func TestARefreshThatFailsForAnotherReasonKeepsTheLogin(t *testing.T) {
 	}
 }
 
+func TestTheLastTrackIsForgottenAfterTenMinutesWithoutAnAnswer(t *testing.T) {
+	refuseFor := func(seconds string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Retry-After", seconds)
+			w.WriteHeader(http.StatusTooManyRequests)
+		}
+	}
+	for name, failure := range map[string]http.HandlerFunc{
+		"Spotify is down": answerJSON(503, ""), "Spotify asks for an hour": refuseFor("3600"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newLinkedHarness(t)
+			running(t, h, func(t *testing.T) {
+				if h.Track() == nil {
+					t.Fatal("nothing plays to begin with")
+				}
+				h.fake.playing = failure
+				pass(9*time.Minute + 50*time.Second)
+				if h.Track() == nil {
+					t.Error("the track was forgotten too early")
+				}
+				pass(15 * time.Second)
+				if h.Track() != nil || h.View().Playing != nil {
+					t.Error("after ten minutes the track still plays")
+				}
+				h.fake.playing = answerJSON(200, trackJSON("Song", "https://i.scdn.co/cover-1", true))
+				pass(time.Hour)
+				if track := h.Track(); track == nil || track.Cover == nil {
+					t.Errorf("when Spotify answers again the track is %+v", track)
+				}
+			})
+		})
+	}
+}
+
 func TestAnAccountSpotifyRefusesIsSaidAtOnce(t *testing.T) {
 	h := newLinkedHarness(t)
 	h.fake.playing = answerJSON(403, `{"error":{"status":403}}`)

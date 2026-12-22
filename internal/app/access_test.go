@@ -53,7 +53,7 @@ var lockedRoutes = []string{
 	"POST /api/albums", "GET /api/albums/x", "PATCH /api/albums/x", "DELETE /api/albums/x",
 	"POST /api/albums/x/photos", "DELETE /api/albums/x/photos/y", "PUT /api/albums/x/order",
 	"GET /api/photos/x/image", "GET /api/photos/x/thumb", "GET /api/weather", "GET /api/weather/places",
-	"GET /api/art/weather/clear-day.png", "GET /api/quote", "GET /api/spotify", "POST /api/spotify/login",
+	"GET /api/art/weather/clear-day.png", "POST /api/display/special", "GET /api/spotify", "POST /api/spotify/login",
 	"POST /api/spotify/unlink", "GET /api/spotify/cover", "POST /api/update/check", "POST /api/update/install",
 	"POST /api/update/revert", "GET /api/dev", "PATCH /api/dev", "GET /api/anything-else",
 }

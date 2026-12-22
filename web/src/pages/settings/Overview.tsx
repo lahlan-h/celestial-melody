@@ -55,6 +55,7 @@ const Overview = () => {
       <Group>
         <Row label="Display" value={settings && LAYOUT_NAMES[settings.layout]} href={link("display")} />
         <Row label="Schedule" value={settings && describeSchedule(settings.schedule)} href={link("schedule")} />
+        <Row label="Special days" detail="Birthday, anniversary and two more" href={link("special-days")} />
         <Row
           label="Clock"
           value={settings && (settings.clock.twenty_four_hour ? "24-hour" : "12-hour")}

@@ -9,11 +9,19 @@ A 64x64 LED display that runs by itself: a Raspberry Pi Zero 2 W driving an Adaf
 ## What it does
 
 - **Photos.** Albums, added from a phone and shown as a slideshow, with the time and weather on top if wanted.
-- **Photos and info.** The same, with a clock, the weather, a quote of the day and sunrise and sunset in between.
+- **Photos and info.** The same, with a clock, the weather, and sunrise and sunset in between.
 - **Clock and weather.** The time, the date and the weather on one screen. The weather comes from
   [Open-Meteo](https://open-meteo.com) and needs no account. The clock follows the place chosen for it.
 - **Now playing.** What is on Spotify, as a turning record. By default music takes over whatever else is showing.
 - **A schedule.** Another layout, or nothing at all, at set times of day.
+- **An on/off switch.** What is switched by hand holds until the schedule's next change, or for good without a
+  schedule.
+- **Special days.** Four short pieces that take the display over and give it back: the planets wound back to the
+  day of birth on a birthday, the sky of that night on an anniversary, a heart in the summer sky on 14 February,
+  and an hourglass for the last ten seconds of the year. They play at 8:00 and 20:00 (the anniversary at midnight
+  too); one that falls while the display is dark plays when it is next lit that day, except the end of the year.
+  The two dates are kept on the device and nowhere else. The two sky pieces need a place for the weather, in the
+  southern hemisphere.
 
 Everything is chosen on a dashboard that the display serves itself, at `http://celestial.local`: from a phone on
 the same Wi-Fi, behind a 4-digit PIN. The first time, the display opens a hotspot and shows a QR code that leads to
@@ -58,8 +66,8 @@ names, and installs exactly that when told to:
    Then the release is kept. If not, or if it says nothing for three minutes, or if it crashes over and over,
    the previous release comes back and the page says why.
 
-A display that the schedule has switched off still proves itself: it stays lit during step 3 and goes dark when
-the release has been kept.
+A display that is switched off, by hand or by the schedule, still proves itself: it stays lit during step 3 and
+goes dark when the release has been kept.
 
 "Go back" on the page does the same by hand: to the release before, or to the factory copy when there is none.
 
@@ -79,7 +87,7 @@ builds the dashboard and starts the app without a panel at <http://localhost:808
 the panel would get. The first time it has a few drawn photos and, if it can reach the internet, Melbourne's
 weather; what is changed is kept in `build/dev-data`, and deleting that starts afresh. Settings has a "Preview"
 section with switches for what only the device can do: music, no internet, an unset clock, a full memory card, heat,
-first-time setup and the stages of an update.
+first-time setup and the stages of an update. "Special days" plays each of the four pieces on any day.
 
 The preview is for content: it cannot show flicker, brightness or smoothness, which belong to the real panel. To
 work on the dashboard alone, see [web/README.md](web/README.md).
@@ -108,6 +116,9 @@ A scene is one picture, moving or not. It is a type with one method, which paint
 3. Add it to the golden frames in `scene_test.go`, and make them with
    `dev/go test ./internal/scene/ -update`. Look at the PNGs in `internal/scene/testdata` before keeping them.
 
+The pieces for special days (`internal/special`) and the transitions (`internal/director`) have golden frames of
+the same kind. Adding `-look /src/build/look` to any of the three writes contact sheets there instead.
+
 ### Where things are
 
 ```
@@ -115,8 +126,10 @@ panel/      the panel program, and the protocol it speaks
 cmd/        app, updater, selector: flags and start-up only
 internal/   what they are made of
   frame, font, scene      pictures
+  special, orbit          the pieces for special days and when they are due, and where the planets are
+  frametest               golden frames and contact sheets, for tests
   director                which scene is on, and how one gives way to the next
-  library, quotes, qr     photos, the quote of the day, QR codes
+  library, qr             photos and QR codes
   weather, sky, spotify   what comes from the internet
   wifi, pin, httpguard    first-time setup, and who may change things
   panelclient, preview    getting frames to the panel and to the dashboard

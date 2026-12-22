@@ -100,14 +100,6 @@ func TestWeatherArtIsThePanelsIconOnNothing(t *testing.T) {
 	}
 }
 
-func TestTheQuoteOfTheDayHasAnAuthor(t *testing.T) {
-	r := startApp(t, false, nil)
-	quote := decode[map[string]string](t, r.jsonFrom(http.MethodGet, "/api/quote", "", nil), http.StatusOK)
-	if quote["text"] == "" || quote["author"] == "" {
-		t.Errorf("the quote is %v", quote)
-	}
-}
-
 func spotifyApp(name string) string {
 	return map[string]string{"SPOTIFY_CLIENT_ID": "test-id", "SPOTIFY_CLIENT_SECRET": "test-secret",
 		"SPOTIFY_REDIRECT_URI": "https://relay.test/callback"}[name]

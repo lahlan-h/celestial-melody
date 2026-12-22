@@ -14,11 +14,13 @@ import Settings from ".";
 const SETTINGS: AllSettings = {
   brightness: 60,
   layout: "photos",
+  power: "on",
   photos: { overlay: "none", interval_seconds: 30, order: "ordered", transition: "crossfade", info_every: 5 },
-  clock: { twenty_four_hour: true, quote: true },
+  clock: { twenty_four_hour: true },
   weather: { place: null, units: "celsius" },
   music: { takes_over: true },
   schedule: { enabled: true, entries: [{ from: "22:30", to: "07:00", show: "off" }] },
+  special_days: { birthday: null, anniversary: null, valentines: true, new_year: true },
   test_pattern: "",
 };
 const HOBART = { name: "Hobart", region: "Tasmania", country: "Australia", latitude: -42.9, longitude: 147.3, timezone: "Australia/Hobart" };
@@ -76,10 +78,10 @@ beforeEach(() => {
 
 test("a refused change goes back to what it was and says why", async () => {
   isFull = true;
-  await open("display");
-  await click("Quote of the day");
+  await open("special-days");
+  await click("On 14 February");
   await settle();
-  expect(document.querySelector('[aria-label="Quote of the day"][role="switch"]')!.getAttribute("aria-checked")).toBe("true");
+  expect(document.querySelector('[aria-label="On 14 February"][role="switch"]')!.getAttribute("aria-checked")).toBe("true");
   expect(pageText()).toContain(FULL);
 });
 
@@ -105,6 +107,61 @@ test("a schedule entry that is refused stays open with what was typed, and is sa
     { from: "18:15", to: "07:00", show: "off" },
   ]);
   expect(pageText()).toContain("Not used from 22:30 to 07:00");
+});
+
+test("a date is kept when its box is left, and taken away when it is emptied", async () => {
+  const requests = await open("special-days");
+  const sent = () => requests.filter(({ method }) => method === "PATCH").map(({ body }) => body);
+  const leave = () => act(async () => document.querySelector('input[aria-label="Birthday"]')!
+    .dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+
+  await type("Birthday", "2001-02-28");
+  expect(sent()).toEqual([]);
+  await leave();
+  await settle();
+  expect(kept.special_days).toEqual({ ...SETTINGS.special_days, birthday: "2001-02-28" });
+
+  await leave();
+  expect(sent()).toHaveLength(1);
+  await type("Birthday", "");
+  await leave();
+  await settle();
+  expect(kept.special_days.birthday).toBeNull();
+});
+
+test("a date the display refuses goes back to the one before, with the reason", async () => {
+  kept = { ...SETTINGS, special_days: { ...SETTINGS.special_days, birthday: "2001-02-28" } };
+  answers["PATCH /api/settings"] = { status: 400, body: { error: "special_days.birthday must not be in the future" } };
+  await open("special-days");
+  await type("Birthday", "2999-01-31");
+  await submit();
+  await settle();
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Birthday"]')!.value).toBe("2001-02-28");
+  expect(pageText()).toContain("must not be in the future");
+});
+
+test("each switch of the special days changes its own day", async () => {
+  await open("special-days");
+  await click("On 31 December");
+  await settle();
+  expect(kept.special_days).toEqual({ ...SETTINGS.special_days, new_year: false });
+});
+
+test("a piece is played on request, or the display says beside it why it cannot", async () => {
+  const REFUSED = "Set the date of the birthday first.";
+  answers["POST /api/display/special"] = { status: 409, body: { error: REFUSED } };
+  const requests = await open("special-days");
+  const played = () => requests.filter(({ method }) => method === "POST").map(({ body }) => body);
+  await click("Play it now");
+  await settle();
+  expect(played()).toEqual([{ piece: "birthday" }]);
+  expect(document.querySelector('[role="alert"]')!.textContent).toBe(REFUSED);
+
+  answers["POST /api/display/special"] = { body: {} };
+  await click("Play it now");
+  await settle();
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(pageText()).toContain("Birthday rewind is on the display.");
 });
 
 test("removing an entry leaves the others", async () => {

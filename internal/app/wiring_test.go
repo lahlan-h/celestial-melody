@@ -33,9 +33,9 @@ func (r *running) set(patch string) {
 func TestSettingsAreReadAndPatchedAndRefusedByName(t *testing.T) {
 	r := startApp(t, false, nil)
 	r.connectPanel()
-	r.set(`{"layout":"photos","clock":{"quote":false}}`)
+	r.set(`{"layout":"photos","clock":{"twenty_four_hour":true}}`)
 	if code, body := r.get("/api/settings"); code != http.StatusOK ||
-		!strings.Contains(string(body), `"layout":"photos"`) || !strings.Contains(string(body), `"quote":false`) {
+		!strings.Contains(string(body), `"layout":"photos"`) || !strings.Contains(string(body), `"twenty_four_hour":true`) {
 		t.Errorf("the settings are %d %s", code, body)
 	}
 	for _, bad := range []string{`{"brightness":0}`, `{"layout":"party"}`, `{"colour":1}`, `nonsense`} {
@@ -152,14 +152,16 @@ func TestPlanLeavesOutOnlyTheDarkHoursOfARelease(t *testing.T) {
 	night := director.ScheduleEntry{From: 22*60 + 30, To: 6*60 + 15, Show: "off"}
 	morning := director.ScheduleEntry{From: 7 * 60, To: 9 * 60, Show: "photos"}
 
-	if got := planOf(chosen, false).Schedule; !slices.Equal(got, []director.ScheduleEntry{night, morning}) {
+	a := &App{settings: settings.Load(t.TempDir())}
+	if got := a.planOf(chosen).Schedule; !slices.Equal(got, []director.ScheduleEntry{night, morning}) {
 		t.Errorf("the schedule is %v", got)
 	}
-	if got := planOf(chosen, true).Schedule; !slices.Equal(got, []director.ScheduleEntry{morning}) {
+	a.onTrial = true
+	if got := a.planOf(chosen).Schedule; !slices.Equal(got, []director.ScheduleEntry{morning}) {
 		t.Errorf("on trial the schedule is %v", got)
 	}
-	chosen.Schedule.Enabled = false
-	if got := planOf(chosen, false).Schedule; len(got) != 0 {
+	a.onTrial, chosen.Schedule.Enabled = false, false
+	if got := a.planOf(chosen).Schedule; len(got) != 0 {
 		t.Errorf("a schedule that is off is %v", got)
 	}
 }

@@ -13,8 +13,19 @@ export interface Session {
 }
 
 export type Layout = "photos" | "photos-info" | "clock-weather" | "now-playing";
-export type Showing = Layout | "off" | "setup" | "test";
-export type Because = "chosen" | "schedule" | "music" | "no-photos" | "heat" | "setup" | "test";
+/** A piece for a special day. */
+export type Piece = "birthday" | "anniversary" | "valentines" | "new-year";
+export type Showing = Layout | "off" | "setup" | "test" | "special";
+export type Because =
+  | "chosen"
+  | "schedule"
+  | "music"
+  | "no-photos"
+  | "power"
+  | "heat"
+  | "special"
+  | "setup"
+  | "test";
 
 export interface DisplayStatus {
   showing: Showing;
@@ -23,6 +34,8 @@ export interface DisplayStatus {
   layout: Layout;
   paused: boolean;
   photo: { id: string; album_id: string; album_name: string } | null;
+  /** The piece for a special day that is playing, or empty. */
+  piece: Piece | "";
   brightness: number;
   /** A test pattern's name, or empty. */
   scene: string;
@@ -127,6 +140,8 @@ export interface ScheduleEntry {
 export interface Settings {
   brightness: number;
   layout: Layout;
+  /** The on/off switch. "off" goes back to "on" at the schedule's next change. */
+  power: "on" | "off";
   photos: {
     overlay: "none" | "clock" | "clock-weather";
     interval_seconds: number;
@@ -134,10 +149,12 @@ export interface Settings {
     transition: "crossfade" | "fade" | "cut";
     info_every: number;
   };
-  clock: { twenty_four_hour: boolean; quote: boolean };
+  clock: { twenty_four_hour: boolean };
   weather: { place: Place | null; units: "celsius" | "fahrenheit" };
   music: { takes_over: boolean };
   schedule: { enabled: boolean; entries: ScheduleEntry[] };
+  /** The dates are "YYYY-MM-DD", or null while none is set. */
+  special_days: { birthday: string | null; anniversary: string | null; valentines: boolean; new_year: boolean };
   test_pattern: string;
 }
 
@@ -218,11 +235,6 @@ export interface Weather {
   current: CurrentWeather | null;
   hourly: HourlyWeather[];
   daily: DailyWeather[];
-}
-
-export interface Quote {
-  text: string;
-  author: string;
 }
 
 export interface Spotify {

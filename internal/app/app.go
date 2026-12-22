@@ -27,6 +27,7 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/sdnotify"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
+	"github.com/lahlan-h/celestial-melody/internal/special"
 	"github.com/lahlan-h/celestial-melody/internal/spotify"
 	"github.com/lahlan-h/celestial-melody/internal/thermal"
 	"github.com/lahlan-h/celestial-melody/internal/updater"
@@ -109,15 +110,22 @@ type App struct {
 	updaterSeen atomic.Pointer[updater.Status]
 
 	// planning keeps two changes of the settings from being handed to the display in the wrong order. It
-	// guards onTrial.
+	// guards onTrial, litByHand and heldSince.
 	planning sync.Mutex
 	// onTrial is true while the updater has yet to decide whether this release works. See planOf.
 	onTrial bool
+	// litByHand is true once somebody has switched the display on, which beats a schedule that has it off. The
+	// schedule's next change ends that, and so do a new schedule and a restart.
+	litByHand bool
+	// heldSince is the moment after which a change of the schedule ends what was switched by hand. It is zero
+	// until housekeeping has seen the switch and knows the time.
+	heldSince time.Time
 
 	// Used by the housekeeping goroutine alone
 	shownQRURL string
-	shownQuote scene.Quote
 	marks      marks
+	agenda     special.Agenda
+	offered    offer
 }
 
 // New loads what is stored and prepares everything, without drawing or serving anything yet.
@@ -178,6 +186,9 @@ func New(config Config) (*App, error) {
 	for _, warning := range append(app.settings.Warnings(), app.library.Warnings()...) {
 		config.Log.Print(warning)
 	}
+	if stored := app.settings.Current(); stored.Power == "off" && stored.SwitchedOffAt != nil {
+		app.heldSince = *stored.SwitchedOffAt
+	}
 	if config.Dev {
 		app.furnishPreview()
 	}
@@ -189,6 +200,8 @@ func New(config Config) (*App, error) {
 		return nil, err
 	}
 	app.display = newDisplay(app.settings, app.director, app.hub)
+	// The first of these works out tables that the last one of the year must not have to wait for
+	special.NewYearsEnd()
 	return app, nil
 }
 
@@ -317,8 +330,8 @@ func (a *App) announceReady(ctx context.Context) {
 // is frozen or the panel is: no notification is sent and systemd restarts the app.
 //
 // While the panel is absent there is nothing to count, and that must not get the app killed: the
-// panel restarts on purpose each time the display is switched back on, and a panel that cannot run
-// is its own unit's failure. In that state the notification is sent regardless.
+// panel restarts on purpose when the display is lit again after some time in the dark, and a panel that
+// cannot run is its own unit's failure. In that state the notification is sent regardless.
 func (a *App) feedWatchdog(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval / 2)
 	defer ticker.Stop()

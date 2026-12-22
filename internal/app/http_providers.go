@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
-	"github.com/lahlan-h/celestial-melody/internal/quotes"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/sky"
 	"github.com/lahlan-h/celestial-melody/internal/spotify"
@@ -65,14 +64,6 @@ func serveWeatherArt(response http.ResponseWriter, request *http.Request) {
 	// An update can bring new art under the same name
 	response.Header().Set("Cache-Control", "private, max-age=3600")
 	response.Write(encoded.Bytes())
-}
-
-func (a *App) serveQuote(response http.ResponseWriter, _ *http.Request) {
-	today := quotes.Today(a.display.now())
-	writeJSON(response, http.StatusOK, struct {
-		Text   string `json:"text"`
-		Author string `json:"author"`
-	}{today.Text, today.Author})
 }
 
 func (a *App) serveSpotify(response http.ResponseWriter, _ *http.Request) {

@@ -9,6 +9,7 @@ const DISPLAY: DisplayStatus = {
   layout: "photos",
   paused: false,
   photo: { id: "a", album_id: "b", album_name: "Summer" },
+  piece: "",
   brightness: 60,
   scene: "",
   scenes: [],
@@ -40,6 +41,16 @@ test.each<[Partial<DisplayStatus>, string, string]>([
     { showing: "clock-weather", because: "no-photos", photo: null },
     "Clock and weather",
     "Photos needs a photo in rotation, and there is none yet.",
+  ],
+  [
+    { showing: "off", because: "power" },
+    "Off",
+    "It was switched off by hand, until the schedule's next change.",
+  ],
+  [
+    { showing: "special", because: "special", piece: "birthday" },
+    "Birthday rewind",
+    "A piece for a special day. Photos comes back when it is over.",
   ],
   [
     { showing: "off", because: "heat" },

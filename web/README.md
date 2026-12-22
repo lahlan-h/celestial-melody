@@ -63,7 +63,7 @@ everything of its own in its directory; what it needs from another page belongs 
 <Page>                      {/* isWide for a grid of pictures */}
   <Heading title="Summer" blurb="14 photos" back={{ text: "Photos", href: toHref("photos") }} />
   <Group title="Slideshow" note="Said below the card.">
-    <Row label="Quote of the day"><Toggle … /></Row>
+    <Row label="Music takes over"><Toggle … /></Row>
   </Group>
 </Page>
 ```
@@ -80,7 +80,7 @@ One `Heading` a page: it is the only `h1`, and takes a `LandingIcon` as `icon` w
 | One of two to four short names | `Segmented` |
 | One of several that need explaining | `ChoiceList` (the layouts are `LAYOUT_OPTIONS` in `display/options.ts`) |
 | A number | `Slider`. It calls `setValue` when let go, so each call can be a save |
-| Typing | `Input`: `text`, `password`, `pin`, `search`, `time`. Wrap it in a `form` so that Enter works |
+| Typing | `Input`: `text`, `password`, `pin`, `search`, `time`, `date`. Wrap it in a `form` so that Enter works |
 | The one main thing to do | `Button`. `tone="plain"` for others, `tone="danger"` only in a dialog |
 | Something to do from a list of rows | `Action`, with `isDestructive` if it opens a question |
 | Anything hard to take back | `ConfirmDialog`. It shows the wait and the failure itself |
@@ -110,7 +110,7 @@ const albums = useResource<Album[]>("/api/albums");
 
 ### Changing something
 
-- A setting: `const { data, change } = useSettings()`, then `change({ clock: { quote: false } })`. It shows at once,
+- A setting: `const { data, change } = useSettings()`, then `change({ music: { takes_over: false } })`. It shows at once,
   goes back with a message if it is refused, and resolves to whether it was taken. In a dialog use `save`, which
   throws the refusal for the dialog to show: messages are behind it.
 - Anything else: `send("PATCH", "/api/albums/…", { … })` from `api/client.ts`. It adds the header the display

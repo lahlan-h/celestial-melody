@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/director"
@@ -116,4 +117,64 @@ func TestRenderingAFrameAllocatesNothing(t *testing.T) {
 	if allocations := testing.AllocsPerRun(200, func() { d.render(&picture) }); allocations != 0 {
 		t.Errorf("render allocates %v times a frame, want 0", allocations)
 	}
+}
+
+// systemd gives up a panel that is started ten times in two minutes, and only a restart lights one that is off.
+func TestNobodyCanWearOutThePanelWithTheSwitch(t *testing.T) {
+	const allowedStarts, within = 10, 2 * time.Minute
+	for _, every := range []time.Duration{time.Second, 4 * time.Second, 31 * time.Second, 45 * time.Second} {
+		t.Run(every.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := newTestDisplay(t, "", 60)
+				var picture frame.Frame
+				var restarts []time.Time
+				wasPanelOff, isSwitchedOff := false, false
+				start, switched := time.Now(), time.Now()
+				for time.Since(start) < 10*time.Minute {
+					if time.Since(switched) >= every {
+						isSwitchedOff, switched = !isSwitchedOff, time.Now()
+						d.director.SetPlan(director.Plan{Layout: director.ClockWeather, SwitchedOff: isSwitchedOff})
+					}
+					_, off := d.render(&picture)
+					if wasPanelOff && !off {
+						restarts = append(restarts, time.Now())
+					}
+					wasPanelOff = off
+					time.Sleep(100 * time.Millisecond)
+				}
+				// Half of what is allowed, because a panel may also restart for a reason of its own
+				for index := allowedStarts / 2; index < len(restarts); index++ {
+					if restarts[index].Sub(restarts[index-allowedStarts/2]) < within {
+						t.Fatalf("the panel is restarted at %v", restarts)
+					}
+				}
+			})
+		})
+	}
+}
+
+func TestThePanelIsGivenBlackFramesUntilItIsSwitchedOffForGood(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newTestDisplay(t, "white", 60)
+		var picture frame.Frame
+		d.render(&picture)
+		d.director.SetPlan(director.Plan{Layout: director.ClockWeather, Schedule: []director.ScheduleEntry{{Show: director.Off}}})
+		d.clockSynced.Store(true)
+
+		if brightness, off := d.render(&picture); off || brightness == 0 || !picture.IsBlack() {
+			t.Errorf("at first: brightness %d, off %t, black %t; want a black frame", brightness, off, picture.IsBlack())
+		}
+		time.Sleep(panelOffAfter)
+		if _, off := d.render(&picture); !off {
+			t.Error("the panel is never switched off")
+		}
+
+		// A panel that is off would be started again by a black frame
+		d.governed.Store(&thermal.Output{PanelOff: true, Stage: thermal.StageOff})
+		d.render(&picture)
+		d.governed.Store(&thermal.Output{BrightnessCapPercent: 100, Stage: thermal.StageNormal})
+		if _, off := d.render(&picture); !off {
+			t.Error("the panel is lit when the heat is over, although the schedule has it off")
+		}
+	})
 }

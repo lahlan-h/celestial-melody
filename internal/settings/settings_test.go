@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -78,21 +80,30 @@ var melbourne = Place{Name: "Melbourne", Region: "Victoria", Country: "Australia
 const everything = `{
 	"brightness": 35,
 	"layout": "photos-info",
+	"power": "off",
+	"switched_off_at": "2026-06-01T21:00:00Z",
 	"photos": {"overlay": "clock", "interval_seconds": 5, "order": "shuffled", "transition": "fade", "info_every": 2},
-	"clock": {"twenty_four_hour": true, "quote": false},
+	"clock": {"twenty_four_hour": true},
 	"weather": {"place": {"name": "Melbourne", "region": "Victoria", "country": "Australia", "latitude": -37.81,
 		"longitude": 144.96, "timezone": "Australia/Melbourne"}, "units": "fahrenheit"},
 	"music": {"takes_over": false},
 	"schedule": {"enabled": true, "entries": [{"from": "22:30", "to": "07:00", "show": "off"}]},
+	"special_days": {"birthday": "2001-02-28", "anniversary": "2011-11-11", "valentines": false, "new_year": false},
 	"test_pattern": "sweep"
 }`
 
+func day(year int, month time.Month, day int) *Date {
+	return &Date{time.Date(year, month, day, 0, 0, 0, 0, time.UTC)}
+}
+
 func everythingChanged() Settings {
+	switchedOffAt := time.Date(2026, time.June, 1, 21, 0, 0, 0, time.UTC)
 	return Settings{
-		Brightness: 35, Layout: "photos-info",
+		Brightness: 35, Layout: "photos-info", Power: "off", SwitchedOffAt: &switchedOffAt,
 		Photos: Photos{Overlay: "clock", IntervalSeconds: 5, Order: "shuffled", Transition: "fade", InfoEvery: 2},
 		Clock:  Clock{TwentyFourHour: true}, Weather: Weather{Place: &melbourne, Units: "fahrenheit"},
 		Schedule:    Schedule{Enabled: true, Entries: []ScheduleEntry{{From: "22:30", To: "07:00", Show: "off"}}},
+		SpecialDays: SpecialDays{Birthday: day(2001, 2, 28), Anniversary: day(2011, 11, 11)},
 		TestPattern: "sweep",
 	}
 }
@@ -103,10 +114,11 @@ func TestAMissingFileGivesTheDefaultsAndWritesNothing(t *testing.T) {
 	store := Load(directory)
 
 	content, err := json.Marshal(store.Current())
-	want := `{"brightness":60,"layout":"clock-weather",` +
+	want := `{"brightness":60,"layout":"clock-weather","power":"on","switched_off_at":null,` +
 		`"photos":{"overlay":"none","interval_seconds":30,"order":"ordered","transition":"crossfade","info_every":5},` +
-		`"clock":{"twenty_four_hour":false,"quote":true},"weather":{"place":null,"units":"celsius"},` +
-		`"music":{"takes_over":true},"schedule":{"enabled":false,"entries":[]},"test_pattern":""}`
+		`"clock":{"twenty_four_hour":false},"weather":{"place":null,"units":"celsius"},` +
+		`"music":{"takes_over":true},"schedule":{"enabled":false,"entries":[]},` +
+		`"special_days":{"birthday":null,"anniversary":null,"valentines":true,"new_year":true},"test_pattern":""}`
 	if err != nil || string(content) != want {
 		t.Fatalf("the defaults are %s (%v)\nwant %s", content, err, want)
 	}
@@ -269,8 +281,13 @@ func TestAnInvalidFieldFallsBackToItsOwnDefaultAndValidFieldsAreKept(t *testing.
 			func(s *Settings) { s.Brightness = 35 }, 1},
 		{"one bad member of a group", `{"photos": {"order": 7, "transition": "cut"}}`,
 			func(s *Settings) { s.Photos.Transition = "cut" }, 1},
-		{"a group that is no group", `{"photos": "all", "clock": {"quote": false}}`,
-			func(s *Settings) { s.Clock.Quote = false }, 1},
+		{"a group that is no group", `{"photos": "all", "clock": {"twenty_four_hour": true}}`,
+			func(s *Settings) { s.Clock.TwentyFourHour = true }, 1},
+		{"a date that is none", `{"special_days": {"birthday": "2001-02-30", "new_year": false}}`,
+			func(s *Settings) { s.SpecialDays.NewYear = false }, 1},
+		{"a date the clock has not reached yet", `{"special_days": {"birthday": "2999-01-31"}}`,
+			func(s *Settings) { s.SpecialDays.Birthday = day(2999, 1, 31) }, 0},
+		{"a power of a newer version", `{"power": "dimmed"}`, func(*Settings) {}, 1},
 		{"a switch as text", `{"music": {"takes_over": "no"}}`, func(*Settings) {}, 1},
 		{"a place without coordinates", `{"weather": {"place": {"name": "Here"}, "units": "fahrenheit"}}`,
 			func(s *Settings) { s.Weather.Units = "fahrenheit" }, 1},
@@ -342,6 +359,46 @@ func TestFieldsWrittenByANewerVersionSurviveASaveByThisOne(t *testing.T) {
 	}
 }
 
+func TestTheQuotesSwitchOfAnOldFileIsDroppedAtTheNextSaveWithoutAWord(t *testing.T) {
+	directory := t.TempDir()
+	writeSettingsFile(t, directory, []byte(`{"clock": {"twenty_four_hour": true, "quote": false, "faces": 2}}`))
+
+	store := Load(directory)
+	if len(store.Warnings()) != 0 {
+		t.Fatalf("the old file gave warnings: %v", store.Warnings())
+	}
+	expect(t, store.Current(), with(func(settings *Settings) { settings.Clock.TwentyFourHour = true }))
+
+	patch(t, store, `{"brightness": 41}`)
+	want := map[string]any{"twenty_four_hour": true, "faces": 2.0}
+	if clock := readFields(t, directory)["clock"]; !reflect.DeepEqual(clock, want) {
+		t.Errorf("after a save the clock is %v, want %v", clock, want)
+	}
+}
+
+func TestADateIsAcceptedUpToTodayAnywhereAndTakenAwayWithNull(t *testing.T) {
+	store := Load(t.TempDir())
+	for _, accepted := range []string{"1900-01-01", "2000-02-29", time.Now().UTC().Format(time.DateOnly)} {
+		patch(t, store, `{"special_days": {"birthday": "`+accepted+`"}}`)
+		if got := store.Current().SpecialDays.Birthday; got.Format(time.DateOnly) != accepted {
+			t.Errorf("%s was kept as %v", accepted, got)
+		}
+	}
+	patch(t, store, `{"special_days": {"birthday": null}}`)
+	if got := store.Current().SpecialDays.Birthday; got != nil {
+		t.Errorf("the birthday is %v after it was taken away", got)
+	}
+}
+
+func TestWhatIsWrongWithADateIsSaidWithoutRepeatingIt(t *testing.T) {
+	directory := t.TempDir()
+	writeSettingsFile(t, directory, []byte(`{"special_days": {"birthday": "1234-05-06", "anniversary": "2001-02-30"}}`))
+	warnings := strings.Join(Load(directory).Warnings(), " ")
+	if warnings == "" || strings.Contains(warnings, "05-06") || strings.Contains(warnings, "02-30") {
+		t.Errorf("the log says %q", warnings)
+	}
+}
+
 func TestAPatchMergesGroupsAndReplacesListsAndThePlaceWhole(t *testing.T) {
 	store := Load(t.TempDir())
 	patch(t, store, everything)
@@ -387,7 +444,17 @@ func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
 		{"a group of null", `{"photos": null}`, "photos"},
 		{"an interval too short", `{"photos": {"interval_seconds": 4}}`, "photos.interval_seconds"},
 		{"an interval too long", `{"photos": {"interval_seconds": 3601}}`, "photos.interval_seconds"},
-		{"a switch of null", `{"clock": {"quote": null}}`, "clock.quote"},
+		{"a switch of null", `{"clock": {"twenty_four_hour": null}}`, "clock.twenty_four_hour"},
+		{"the quote of the day", `{"clock": {"quote": true}}`, `"clock.quote"`},
+		{"half power", `{"power": "half"}`, "power"},
+		{"power of null", `{"power": null}`, "power"},
+		{"a day no month has", `{"special_days": {"birthday": "2001-02-29"}}`, "special_days.birthday"},
+		{"a date the other way round", `{"special_days": {"birthday": "28-02-2001"}}`, "special_days.birthday"},
+		{"a date with a time", `{"special_days": {"anniversary": "2001-02-28T00:00:00Z"}}`, "special_days.anniversary"},
+		{"a date as a number", `{"special_days": {"anniversary": 20010228}}`, "special_days.anniversary"},
+		{"an empty date", `{"special_days": {"birthday": ""}}`, "special_days.birthday"},
+		{"a date before 1900", `{"special_days": {"birthday": "1899-12-31"}}`, "1900"},
+		{"a date in the future", `{"special_days": {"anniversary": "2999-01-31"}}`, "future"},
 		{"unknown units", `{"weather": {"units": "kelvin"}}`, "weather.units"},
 		{"a place without a zone", place(``), "weather.place"},
 		{"a place in this computer's zone", place(`, "timezone": "Local"`), "weather.place"},
@@ -650,4 +717,54 @@ func FuzzLoadNeverFailsWhateverTheFileHolds(f *testing.F) {
 			t.Fatalf("the file this version saved gave warnings: %v", reloaded.Warnings())
 		}
 	})
+}
+
+func TestSwitchingOnTakesEffectOnACardThatHasStoppedTakingWrites(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store := Load(directory)
+	patch(t, store, `{"power": "off"}`)
+	if err := os.RemoveAll(directory); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.Patch([]byte(`{"brightness": 20}`)); err == nil {
+		t.Fatal("Patch reported success although nothing could be written")
+	}
+	expect(t, store.Current(), with(func(settings *Settings) { settings.Power = "off" }))
+	if err := store.Patch([]byte(`{"power": "on", "brightness": 20}`)); err == nil {
+		t.Fatal("Patch reported success although nothing could be written")
+	}
+	expect(t, store.Current(), Defaults())
+	if err := store.Patch([]byte(`{"power": "off"}`)); err == nil {
+		t.Fatal("Patch reported success although nothing could be written")
+	}
+	expect(t, store.Current(), Defaults())
+}
+
+// A limit on the size of files stands in for a full disk: a new file can be made, and nothing written to it.
+func TestADirectoryThatOnlyTakesEmptyFilesIsReportedReadOnly(t *testing.T) {
+	directory := t.TempDir()
+	var usual syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &usual); err != nil {
+		t.Fatal(err)
+	}
+	signal.Ignore(syscall.SIGXFSZ)
+	defer signal.Reset(syscall.SIGXFSZ)
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 0, Max: usual.Max}); err != nil {
+		t.Fatal(err)
+	}
+	store := Load(directory)
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &usual); err != nil {
+		t.Fatal(err)
+	}
+
+	if !store.ReadOnly() {
+		t.Error("ReadOnly() = false for a directory that takes nothing but empty files")
+	}
+	if names := entryNames(t, directory); len(names) != 0 {
+		t.Errorf("the probe left %v behind", names)
+	}
 }

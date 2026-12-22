@@ -1,6 +1,6 @@
 import type { DisplayStatus, ScheduleEntry, Settings, Spotify, Status } from "../api/types";
 import { formatTime, readTime } from "./format";
-import { LAYOUT_NAMES } from "./options";
+import { LAYOUT_NAMES, PIECE_NAMES } from "./options";
 
 export interface ShowingDescription {
   /** What the panel shows, such as "Photos · Summer". */
@@ -30,6 +30,8 @@ const describeWhat = (display: DisplayStatus, playing: Spotify["playing"] | unde
       return playing ? `${playing.title} · ${playing.artist}` : LAYOUT_NAMES[display.showing];
     case "off":
       return "Off";
+    case "special":
+      return display.piece ? PIECE_NAMES[display.piece] : "A special day";
     case "setup":
       return "A QR code for this page";
     case "test":
@@ -63,6 +65,15 @@ export const describeShowing = (
       return { title, reason: `Now playing because music started. ${chosen} comes back when it stops.` };
     case "no-photos":
       return { title, reason: `${chosen} needs a photo in rotation, and there is none yet.` };
+    case "special":
+      return { title, reason: `A piece for a special day. ${chosen} comes back when it is over.` };
+    case "power":
+      return {
+        title,
+        reason: settings?.schedule.enabled && settings.schedule.entries.length > 0
+          ? "It was switched off by hand, until the schedule's next change."
+          : "It was switched off by hand.",
+      };
     case "heat":
       return { title: "Off to cool down", reason: "The display got too warm. It comes back on by itself." };
     case "setup":

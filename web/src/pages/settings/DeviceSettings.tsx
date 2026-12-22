@@ -36,7 +36,7 @@ const DeviceSettings = () => {
         {(loaded) => <DeviceDetails status={loaded} />}
       </ResourceView>
 
-      <Group note="Forgets your home Wi-Fi, Spotify and PIN, and starts setup again. Your photos, albums and display settings are kept.">
+      <Group note="Forgets your home Wi-Fi, Spotify and PIN, and starts setup again. Your photos, albums and display settings are kept, and so are the dates of the special days.">
         <Action text="Reset device" isDestructive action={() => setIsAsking(true)} />
       </Group>
       {isAsking && (

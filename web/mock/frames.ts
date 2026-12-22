@@ -85,6 +85,9 @@ const drawSlideshow = (world: World, now: number): Pixels => {
   return (x, y) => mix(before(x, y), current(x, y), shownFor / CROSSFADE_MS);
 };
 
+/** Stands in for every piece for a special day. */
+const drawStars: Pixels = (x, y) => ((x * 37 + y * 101) % 61 === 0 ? [200, 210, 255] : BLACK);
+
 const choosePixels = (world: World, now: number): Pixels => {
   switch (displayStatus(world).showing) {
     case "photos":
@@ -94,6 +97,8 @@ const choosePixels = (world: World, now: number): Pixels => {
       return drawRecord(now * REVOLUTIONS_PER_MS * Math.PI * 2);
     case "test":
       return (x, y) => [x * 4, y * 4, 128];
+    case "special":
+      return drawStars;
     case "off":
       return () => BLACK;
     default:

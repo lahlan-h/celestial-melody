@@ -18,6 +18,8 @@ const (
 	MaximumScheduleEntries = 12
 
 	maximumPlaceText = 200
+
+	earliestYear = 1900
 )
 
 // field is one setting: where it is in the JSON, and what it may be. The errors complete a sentence that
@@ -36,6 +38,8 @@ var layouts = []string{"photos", "photos-info", "clock-weather", "now-playing"}
 var fields = []field{
 	number("brightness", 1, 100, func(s *Settings) *int { return &s.Brightness }),
 	choice("layout", layouts, func(s *Settings) *string { return &s.Layout }),
+	choice("power", []string{"on", "off"}, func(s *Settings) *string { return &s.Power }),
+	whole("switched_off_at", func(s *Settings) **time.Time { return &s.SwitchedOffAt }, readMoment),
 	choice("photos.overlay", []string{"none", "clock", "clock-weather"},
 		func(s *Settings) *string { return &s.Photos.Overlay }),
 	number("photos.interval_seconds", 5, 3600, func(s *Settings) *int { return &s.Photos.IntervalSeconds }),
@@ -44,13 +48,16 @@ var fields = []field{
 		func(s *Settings) *string { return &s.Photos.Transition }),
 	number("photos.info_every", 1, 100, func(s *Settings) *int { return &s.Photos.InfoEvery }),
 	toggle("clock.twenty_four_hour", func(s *Settings) *bool { return &s.Clock.TwentyFourHour }),
-	toggle("clock.quote", func(s *Settings) *bool { return &s.Clock.Quote }),
 	whole("weather.place", func(s *Settings) **Place { return &s.Weather.Place }, readPlace),
 	choice("weather.units", []string{"celsius", "fahrenheit"},
 		func(s *Settings) *string { return &s.Weather.Units }),
 	toggle("music.takes_over", func(s *Settings) *bool { return &s.Music.TakesOver }),
 	toggle("schedule.enabled", func(s *Settings) *bool { return &s.Schedule.Enabled }),
 	scheduleEntries(),
+	date("special_days.birthday", func(s *Settings) **Date { return &s.SpecialDays.Birthday }),
+	date("special_days.anniversary", func(s *Settings) **Date { return &s.SpecialDays.Anniversary }),
+	toggle("special_days.valentines", func(s *Settings) *bool { return &s.SpecialDays.Valentines }),
+	toggle("special_days.new_year", func(s *Settings) *bool { return &s.SpecialDays.NewYear }),
 	choice("test_pattern", append([]string{""}, scene.TestPatterns()...),
 		func(s *Settings) *string { return &s.TestPattern }),
 }
@@ -129,7 +136,52 @@ func toggle(path string, at func(*Settings) *bool) field {
 	})
 }
 
-// parse reads a value that must be there: null is no value of any setting but the place.
+// date is a day that has been, or null for none.
+func date(path string, at func(*Settings) **Date) field {
+	setting := whole(path, at, func(raw json.RawMessage) (*Date, error) {
+		value, err := readDate(raw)
+		// Where the day begins first it is up to fourteen hours ahead of UTC
+		if err == nil && value != nil && value.After(time.Now().UTC().Add(14*time.Hour)) {
+			return nil, errors.New("must not be in the future")
+		}
+		return value, err
+	})
+	// The clock may not have been set yet when the file is read, and a date that was accepted once has been
+	setting.recover = whole(path, at, readDate).set
+	return setting
+}
+
+func readDate(raw json.RawMessage) (*Date, error) {
+	if string(raw) == "null" {
+		return nil, nil
+	}
+	text, err := parse[string](raw)
+	if err != nil {
+		return nil, errNoDate
+	}
+	day, err := time.Parse(time.DateOnly, text)
+	if err != nil {
+		return nil, errNoDate
+	}
+	if day.Year() < earliestYear {
+		return nil, fmt.Errorf("must be in the year %d or later", earliestYear)
+	}
+	return &Date{day}, nil
+}
+
+func readMoment(raw json.RawMessage) (*time.Time, error) {
+	var moment *time.Time
+	if err := json.Unmarshal(raw, &moment); err != nil {
+		return nil, errors.New("must be a moment such as 2001-02-28T21:00:00Z, or null")
+	}
+	return moment, nil
+}
+
+// errNoDate does not repeat what was given, because these errors reach the log.
+var errNoDate = errors.New("must be a date such as 2001-02-28, or null")
+
+// parse reads a value that must be there: null is no value of any setting but the place, the dates and
+// the moment of switching off.
 func parse[T any](raw json.RawMessage) (value T, err error) {
 	var pointer *T
 	if err := json.Unmarshal(raw, &pointer); err != nil {

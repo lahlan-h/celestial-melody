@@ -3,13 +3,17 @@ import { useId } from "react";
 import styles from "./Input.module.css";
 
 interface InputProps {
-  type: "text" | "pin" | "password" | "search" | "time";
+  type: "text" | "pin" | "password" | "search" | "time" | "date";
   /** Words on the left of the box. Without them the box centres what is typed. */
   label?: string;
   value: string;
   setValue: (value: string) => void;
+  /** Called when the box is left. */
+  onLeave?: () => void;
   placeholder?: string;
   maxLength?: number;
+  /** The last date that can be picked, "YYYY-MM-DD". */
+  latest?: string;
   disabled?: boolean;
   /** Puts the cursor here when the page or dialog opens. Only for a page that has nothing else to do. */
   autoFocus?: boolean;
@@ -23,8 +27,10 @@ const Input = ({
   label,
   value,
   setValue,
+  onLeave,
   placeholder,
   maxLength,
+  latest,
   disabled,
   autoFocus,
 }: InputProps) => {
@@ -44,10 +50,12 @@ const Input = ({
         type={isPin ? "password" : type}
         inputMode={isPin ? "numeric" : undefined}
         maxLength={isPin ? PIN_LENGTH : maxLength}
+        max={latest}
         value={value}
         placeholder={placeholder}
         aria-label={label ?? placeholder}
         onChange={(event) => setValue(isPin ? event.target.value.replace(/\D/g, "") : event.target.value)}
+        onBlur={onLeave}
         autoCapitalize="none"
         // A password manager must not offer the home Wi-Fi's password as the PIN, or keep either
         autoComplete={type === "password" || isPin ? "new-password" : "off"}

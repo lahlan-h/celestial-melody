@@ -6,7 +6,6 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/director"
 	"github.com/lahlan-h/celestial-melody/internal/qr"
-	"github.com/lahlan-h/celestial-melody/internal/quotes"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
 	"github.com/lahlan-h/celestial-melody/internal/thermal"
@@ -59,9 +58,10 @@ func (a *App) tidy() {
 
 	a.director.SetTrack(a.spotify.Track())
 	a.director.SetWeather(a.panelWeather())
-	if quote := quotes.Today(a.display.now()); quote != a.shownQuote {
-		a.shownQuote = quote
-		a.director.SetQuote(quote)
+	if a.display.clockSynced.Load() {
+		now := a.display.now()
+		a.followSchedule(now)
+		a.offerSpecial(now)
 	}
 }
 
@@ -141,17 +141,22 @@ func (a *App) applySettings() {
 		a.weather.SetPlace(nil)
 	}
 	a.display.zone.Store(zone)
-	a.director.SetPlan(planOf(chosen, a.onTrial))
+	a.director.SetPlan(a.planOf(chosen))
 }
 
 // planOf puts the settings in the director's terms.
 //
-// While a release is on trial the schedule cannot switch the panel off. The updater keeps a release only
-// after a minute in which the panel is lit and shows its frames in time, and a panel that is off proves
-// neither: a good release installed late in the evening would be thrown away. So the display stays lit for
-// the minute or so of the trial, showing what it would without that entry, and goes dark when it is over.
-func planOf(chosen settings.Settings, onTrial bool) director.Plan {
+// While a release is on trial neither the owner nor the schedule can switch the panel off. The updater keeps
+// a release only after a minute in which the panel is lit and shows its frames in time, and a panel that is
+// off proves neither: a good release installed late in the evening would be thrown away. So the display stays
+// lit for the minute or so of the trial, showing what it would otherwise, and goes dark when it is over.
+//
+// Nor does a switch that cannot be moved back, because the card has worn out and takes no more changes, keep
+// the display dark for good.
+func (a *App) planOf(chosen settings.Settings) director.Plan {
 	plan := director.Plan{
+		SwitchedOff:     chosen.Power == "off" && !a.settings.ReadOnly(),
+		StaysLit:        a.onTrial,
 		TestPattern:     chosen.TestPattern,
 		Layout:          chosen.Layout,
 		PhotoOverlay:    overlays[chosen.Photos.Overlay],
@@ -159,7 +164,6 @@ func planOf(chosen settings.Settings, onTrial bool) director.Plan {
 		Shuffled:        chosen.Photos.Order == "shuffled",
 		PhotoTransition: chosen.Photos.Transition,
 		InfoEvery:       chosen.Photos.InfoEvery,
-		Quotes:          chosen.Clock.Quote,
 		MusicTakesOver:  chosen.Music.TakesOver,
 		TwentyFourHour:  chosen.Clock.TwentyFourHour,
 		Fahrenheit:      chosen.Weather.Units == "fahrenheit",
@@ -168,7 +172,7 @@ func planOf(chosen settings.Settings, onTrial bool) director.Plan {
 		return plan
 	}
 	for _, entry := range chosen.Schedule.Entries {
-		if onTrial && entry.Show == director.Off {
+		if (a.onTrial || a.litByHand) && entry.Show == director.Off {
 			continue
 		}
 		plan.Schedule = append(plan.Schedule, director.ScheduleEntry{

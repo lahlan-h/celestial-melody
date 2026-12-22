@@ -88,10 +88,12 @@ type displayStatus struct {
 	Showing string `json:"showing"`
 	Because string `json:"because"`
 	// Layout is the chosen one, whatever is showing instead of it.
-	Layout     string       `json:"layout"`
-	Paused     bool         `json:"paused"`
-	Photo      *photoStatus `json:"photo"`
-	Brightness int          `json:"brightness"`
+	Layout string       `json:"layout"`
+	Paused bool         `json:"paused"`
+	Photo  *photoStatus `json:"photo"`
+	// Piece is the piece for a special day that is playing, or empty.
+	Piece      string `json:"piece"`
+	Brightness int    `json:"brightness"`
 	// Scene is the test pattern, or empty, and Scenes are the ones there are.
 	Scene  string   `json:"scene"`
 	Scenes []string `json:"scenes"`
@@ -217,6 +219,7 @@ func (a *App) displayStatus() displayStatus {
 		report.Showing, report.Because = director.Off, becauseHeat
 		return report
 	}
+	report.Piece = shown.Piece
 	if shown.PhotoID != "" {
 		// A photo deleted a moment ago has no album any more
 		if album, err := a.library.AlbumOf(shown.PhotoID); err == nil {
@@ -289,14 +292,16 @@ func (a *App) changeSettings(response http.ResponseWriter, request *http.Request
 func (a *App) patchSettings(response http.ResponseWriter, change []byte) bool {
 	err := a.settings.Patch(change)
 	var refused *settings.InvalidError
-	switch {
-	case errors.As(err, &refused):
+	if errors.As(err, &refused) {
 		writeError(response, http.StatusBadRequest, refused.Error())
-	case err != nil:
+		return false
+	}
+	// Also after a failure to save, because the display is switched on all the same
+	a.noteSwitching(change)
+	a.applySettings()
+	if err != nil {
 		a.config.Log.Print(err)
 		writeError(response, http.StatusInsufficientStorage, cannotSave)
-	default:
-		a.applySettings()
 	}
 	return err == nil
 }

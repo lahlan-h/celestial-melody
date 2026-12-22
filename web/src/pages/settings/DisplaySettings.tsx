@@ -3,10 +3,8 @@ import { useStatus } from "../../api/status";
 import type { Settings } from "../../api/types";
 import ChoiceList from "../../components/ChoiceList";
 import Group from "../../components/Group";
-import Row from "../../components/Row";
 import Segmented, { type Option } from "../../components/Segmented";
 import Slider from "../../components/Slider";
-import Toggle from "../../components/Toggle";
 import { describeShowing } from "../../display/describeShowing";
 import { formatCount } from "../../display/format";
 import { LAYOUT_OPTIONS } from "../../display/options";
@@ -50,7 +48,7 @@ const DisplaySettings = () => {
     <SettingsSection title="Display">
       <WithSettings>
         {(settings) => {
-          const { layout, photos, clock } = settings;
+          const { layout, photos } = settings;
           const showing = status && describeShowing(status, settings, undefined);
           const intervals = listIntervals(photos.interval_seconds);
 
@@ -99,7 +97,7 @@ const DisplaySettings = () => {
 
               <Group
                 title="Info cards"
-                note="In the Photos and info layout, the time, weather, quote and sunrise play once through between photos."
+                note="In the Photos and info layout, the time, weather and sunrise play once through between photos."
               >
                 <Slider
                   label="Play them after every"
@@ -109,16 +107,6 @@ const DisplaySettings = () => {
                   setValue={(infoEvery) => changePhotos({ info_every: infoEvery })}
                   format={(count) => formatCount(count, "photo")}
                 />
-              </Group>
-
-              <Group title="Quotes" note="A new one each day, with the clock and among the info cards.">
-                <Row label="Quote of the day">
-                  <Toggle
-                    label="Quote of the day"
-                    isOn={clock.quote}
-                    setIsOn={(quote) => void change({ clock: { quote } })}
-                  />
-                </Row>
               </Group>
             </>
           );

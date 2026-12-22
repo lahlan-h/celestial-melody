@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/atomicfile"
 )
@@ -29,6 +30,9 @@ const (
 	// A real settings file is a few kilobytes. The limit keeps a file that damage has made enormous
 	// from being read into the little memory the device has.
 	maximumFileBytes = 1 << 20
+
+	// More than the settings take with a full schedule
+	probeBytes = 16 << 10
 )
 
 // Settings is everything the owner can choose, in the shape of the API and of the file. Readers share what
@@ -37,12 +41,20 @@ type Settings struct {
 	// Brightness is the panel brightness in percent, 1 to 100.
 	Brightness int `json:"brightness"`
 	// Layout is what the display shows: "photos", "photos-info", "clock-weather" or "now-playing".
-	Layout   string   `json:"layout"`
-	Photos   Photos   `json:"photos"`
-	Clock    Clock    `json:"clock"`
-	Weather  Weather  `json:"weather"`
-	Music    Music    `json:"music"`
-	Schedule Schedule `json:"schedule"`
+	Layout string `json:"layout"`
+	// Power is "on", or "off" for a panel that was switched off by hand. The app switches it back on at the
+	// schedule's next change.
+	Power string `json:"power"`
+	// SwitchedOffAt is when the app noted that the panel had been switched off by hand, for the changes of the
+	// schedule that pass while the app is not running. It means nothing while Power is "on".
+	SwitchedOffAt *time.Time `json:"switched_off_at"`
+
+	Photos      Photos      `json:"photos"`
+	Clock       Clock       `json:"clock"`
+	Weather     Weather     `json:"weather"`
+	Music       Music       `json:"music"`
+	Schedule    Schedule    `json:"schedule"`
+	SpecialDays SpecialDays `json:"special_days"`
 	// TestPattern is the scene that overrides everything during the hardware acceptance run, or empty.
 	TestPattern string `json:"test_pattern"`
 }
@@ -57,10 +69,9 @@ type Photos struct {
 	InfoEvery int `json:"info_every"`
 }
 
-// Clock is how the time is written, and whether the quote of the day is shown.
+// Clock is how the time is written.
 type Clock struct {
 	TwentyFourHour bool `json:"twenty_four_hour"`
-	Quote          bool `json:"quote"`
 }
 
 // Weather is where the weather is for and how it is measured.
@@ -98,18 +109,33 @@ type ScheduleEntry struct {
 	Show string `json:"show"`
 }
 
+// SpecialDays is which days have a piece of their own. The dates are personal, so nothing may log them.
+type SpecialDays struct {
+	// Birthday and Anniversary are nil until they have been set.
+	Birthday    *Date `json:"birthday"`
+	Anniversary *Date `json:"anniversary"`
+	Valentines  bool  `json:"valentines"`
+	NewYear     bool  `json:"new_year"`
+}
+
+// Date is a day of the calendar, at midnight UTC. In JSON it is written like "2006-01-02".
+type Date struct{ time.Time }
+
+func (date Date) MarshalJSON() ([]byte, error) { return json.Marshal(date.Format(time.DateOnly)) }
+
 // Defaults returns the settings of a device nobody has configured.
 func Defaults() Settings {
 	return Settings{
 		Brightness: 60,
 		Layout:     "clock-weather",
+		Power:      "on",
 		Photos: Photos{
 			Overlay: "none", IntervalSeconds: 30, Order: "ordered", Transition: "crossfade", InfoEvery: 5,
 		},
-		Clock:    Clock{Quote: true},
-		Weather:  Weather{Units: "celsius"},
-		Music:    Music{TakesOver: true},
-		Schedule: Schedule{Entries: []ScheduleEntry{}},
+		Weather:     Weather{Units: "celsius"},
+		Music:       Music{TakesOver: true},
+		Schedule:    Schedule{Entries: []ScheduleEntry{}},
+		SpecialDays: SpecialDays{Valentines: true, NewYear: true},
 	}
 }
 
@@ -189,7 +215,8 @@ func (store *Store) Warnings() []string {
 // Patch changes the settings that the JSON object names and saves the result. Groups are merged; the place
 // and the schedule's entries are replaced whole. A change becomes current only once it is safely on the
 // disk: an *InvalidError says which setting is wrong, any other error that the change could not be saved, and
-// either way the settings stay as they were.
+// either way the settings stay as they were. Only switching the panel on needs no disk: it is current even
+// when it could not be saved, or a card that fails while the panel is off would keep it dark for good.
 func (store *Store) Patch(patch []byte) error {
 	changes, err := parseDocument(patch)
 	if err != nil {
@@ -229,6 +256,11 @@ func (store *Store) Patch(patch []byte) error {
 		return nil
 	}
 	if err := store.save(next); err != nil {
+		if next.Power == "on" {
+			lit := previous
+			lit.Power = "on"
+			store.current.Store(&lit)
+		}
 		return fmt.Errorf("settings not saved: %w", err)
 	}
 	store.current.Store(&next)
@@ -298,6 +330,23 @@ func (stored document) put(path string, raw json.RawMessage) error {
 	return err
 }
 
+// removedPath is the switch for the quote of the day, which the display no longer has. Unlike a field of a
+// newer version it is not written back.
+const removedPath = "clock.quote"
+
+// remove takes out what is stored under the path of a group and a name.
+func (stored document) remove(path string) {
+	groupName, name, _ := strings.Cut(path, ".")
+	group, err := parseDocument(stored[groupName])
+	if err != nil {
+		// Not there, or no group: read deals with that
+		return
+	}
+	delete(group, name)
+	// What was read from JSON can be written as JSON
+	stored[groupName], _ = json.Marshal(group)
+}
+
 // read returns the stored settings, or the defaults where the file gives none.
 func (store *Store) read() Settings {
 	settings := Defaults()
@@ -316,6 +365,7 @@ func (store *Store) read() Settings {
 		return settings
 	}
 
+	stored.remove(removedPath)
 	groups := map[string]document{}
 	for _, name := range groupNames {
 		raw, present := stored[name]
@@ -391,12 +441,13 @@ func (store *Store) moveAside() {
 	}
 }
 
-// probeWritable proves the directory takes a new file, the first step of every save.
+// probeWritable proves the directory takes a new file as large as the settings may be. A full disk still takes
+// an empty one.
 func probeWritable(directory string) error {
 	probe, err := os.CreateTemp(directory, ".write-probe-*")
 	if err != nil {
 		return err
 	}
-	probe.Close()
-	return os.Remove(probe.Name())
+	_, err = probe.Write(make([]byte, probeBytes))
+	return errors.Join(err, probe.Close(), os.Remove(probe.Name()))
 }

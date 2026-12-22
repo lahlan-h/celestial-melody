@@ -10,12 +10,14 @@ import PreviewSettings from "./PreviewSettings";
 import ScheduleSettings from "./ScheduleSettings";
 import SecuritySettings from "./SecuritySettings";
 import SoftwareSettings from "./SoftwareSettings";
+import SpecialDaysSettings from "./SpecialDaysSettings";
 import SpotifySettings from "./SpotifySettings";
 import WeatherSettings from "./WeatherSettings";
 
 const SECTIONS = new Map<string | null, ComponentType<PageProps>>([
   ["display", DisplaySettings],
   ["schedule", ScheduleSettings],
+  ["special-days", SpecialDaysSettings],
   ["clock", ClockSettings],
   ["weather", WeatherSettings],
   ["spotify", SpotifySettings],

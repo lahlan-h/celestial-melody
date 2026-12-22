@@ -52,6 +52,7 @@ func (a *App) Handler() http.Handler {
 	locked("GET /api/preview", a.hub.ServeHTTP)
 	changing("POST /api/display", a.saving(a.changeDisplay))
 	changing("POST /api/display/slideshow", a.controlSlideshow)
+	changing("POST /api/display/special", a.playSpecial)
 	locked("GET /api/settings", a.serveSettings)
 	changing("PATCH /api/settings", a.saving(a.changeSettings))
 
@@ -69,7 +70,6 @@ func (a *App) Handler() http.Handler {
 	locked("GET /api/weather", a.serveWeather)
 	locked("GET /api/weather/places", a.searchPlaces)
 	locked("GET /api/art/weather/{picture}", serveWeatherArt)
-	locked("GET /api/quote", a.serveQuote)
 
 	locked("GET /api/spotify", a.serveSpotify)
 	changing("POST /api/spotify/login", a.startSpotifyLogin)
