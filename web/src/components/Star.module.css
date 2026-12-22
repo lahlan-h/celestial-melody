@@ -1,0 +1,5 @@
+.star {
+  display: block;
+  flex: none;
+  fill: var(--link);
+}

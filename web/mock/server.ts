@@ -5,12 +5,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { photosRoutes } from "../src/pages/photos/mock.ts";
-import { isRestarting, settingsRoutes } from "../src/pages/settings/mock.ts";
 import { weatherRoutes } from "../src/pages/weather/mock.ts";
 import { accessRoutes, isLocked, OPEN_PATHS } from "./access.ts";
-import { drawFrame } from "./frames.ts";
+import { artRoutes, drawFrame } from "./frames.ts";
 import { matchPath, Refusal, type MockAnswer } from "./http.ts";
 import { DEFAULT_SCENARIO, SCENARIOS } from "./scenarios.ts";
+import { isRestarting, settingsRoutes } from "./settings.ts";
 import { statusRoutes } from "./status.ts";
 import { createWorld, type World } from "./world.ts";
 
@@ -18,7 +18,7 @@ const PORT = Number(process.env.PORT ?? 5190);
 const FRAME_MS = 1000 / 15;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
-const ROUTES = [...accessRoutes, ...statusRoutes, ...photosRoutes, ...weatherRoutes, ...settingsRoutes];
+const ROUTES = [...accessRoutes, ...statusRoutes, ...photosRoutes, ...weatherRoutes, ...settingsRoutes, ...artRoutes];
 const worlds = new Map<string, World>();
 
 const findWorld = (name: string): World => {

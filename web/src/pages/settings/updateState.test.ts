@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { UpdaterStatus } from "../../api/types";
-import { describeResult, findWayBack, readUpdateState, type UpdateState } from "./updateState";
+import { describeResult, findWayBack, readUpdateNews, readUpdateState, type UpdateNews, type UpdateState } from "./updateState";
 
 const IDLE: UpdaterStatus = {
   version: "0.4.0",
@@ -41,11 +41,11 @@ test("an updater that does not answer is not an up-to-date display", () => {
 });
 
 test.each<[Partial<Result>, string, boolean]>([
-  [{ result: "installed" }, "Installed v0.4.1", false],
-  [{ result: "installed", reason: "reverted by the user", to_version: "0.3.9" }, "Went back to v0.3.9", false],
-  [{ result: "rolled_back", reason: "no panel" }, "Tried v0.4.1 and went back to v0.4.0", true],
-  [{ result: "rolled_back", from_version: "" }, "Tried v0.4.1 and went back to the version before", true],
-  [{ result: "refused", reason: "no space" }, "Couldn't install v0.4.1", true],
+  [{ result: "installed" }, "Installed version 0.4.1", false],
+  [{ result: "installed", reason: "reverted by the user", to_version: "0.3.9" }, "Went back to version 0.3.9", false],
+  [{ result: "rolled_back", reason: "no panel" }, "Tried version 0.4.1 and went back to version 0.4.0", true],
+  [{ result: "rolled_back", from_version: "" }, "Tried version 0.4.1 and went back to the version before", true],
+  [{ result: "refused", reason: "no space" }, "Couldn't install version 0.4.1", true],
   [{ result: "interrupted", to_version: "" }, "Didn't finish installing the new version", true],
 ])("%j is described", (change, title, isFailure) => {
   const last = { at: "", result: "installed", reason: "", from_version: "0.4.0", to_version: "0.4.1", ...change };
@@ -57,7 +57,7 @@ test.each<[string, Partial<UpdaterStatus>, string | null]>([
   [
     "the version the last install replaced",
     { last_result: { at: "", result: "installed", reason: "", from_version: "0.3.9", to_version: "0.4.0" } },
-    "v0.3.9",
+    "version 0.3.9",
   ],
   [
     "not the version of an install that failed",
@@ -69,3 +69,21 @@ test.each<[string, Partial<UpdaterStatus>, string | null]>([
   ["nothing while a version is on trial", { pending: "c" }, null],
   ["nothing without a usable card", { data_usable: false }, null],
 ])("going back leads to %s", (_, change, wayBack) => expect(findWayBack({ ...IDLE, ...change })).toBe(wayBack));
+
+const FAILED: Result = {
+  at: "2026-12-22T00:30:00Z", result: "rolled_back", reason: "no panel", from_version: "0.4.0", to_version: "0.4.1",
+};
+
+test.each<[string, Partial<UpdaterStatus>, UpdateNews]>([
+  ["nothing newer is no news", {}, null],
+  ["a check under way is no news", { phase: "checking" }, null],
+  ["a newer version", { available: NEWER }, "ready"],
+  ["an install under way, whatever went before", { phase: "testing", last_result: FAILED }, "installing"],
+  ["a failure with the same version still on offer", { available: NEWER, last_result: FAILED }, "failed"],
+  ["a failure nobody has checked since", { checked_at: "", last_result: FAILED }, "failed"],
+  ["a later check that found nothing ends it", { last_result: FAILED }, null],
+  ["another version ends it", { available: { id: "d", version: "0.4.2" }, last_result: FAILED }, "ready"],
+  ["an install that went well is no news", { last_result: { ...FAILED, result: "installed", reason: "" } }, null],
+])("the news is right: %s", (_, change, news) => {
+  expect(readUpdateNews({ status: { ...IDLE, ...change }, error: "" })).toBe(news);
+});

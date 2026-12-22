@@ -9,7 +9,7 @@ export const INSTALL_STEPS = [
   { phase: "confirming", text: "Making sure it works" },
 ] as const satisfies readonly { phase: UpdatePhase; text: string }[];
 
-/** What the Software section shows. */
+/** What the Software sheet shows. */
 export type UpdateState =
   | { kind: "unavailable" }
   | { kind: "checking" }
@@ -33,7 +33,7 @@ export const readUpdateState = ({ status }: Status["updater"]): UpdateState => {
   return { kind: status.checked_at === "" ? "never-checked" : "up-to-date" };
 };
 
-const nameVersion = (version: string, fallback: string) => (version === "" ? fallback : `v${version}`);
+const nameVersion = (version: string, fallback: string) => (version === "" ? fallback : `version ${version}`);
 
 export interface ResultDescription {
   title: string;
@@ -70,5 +70,24 @@ export const findWayBack = (updater: UpdaterStatus): string | null => {
   if (!isDataUsable || running === null || running.slot === "factory" || pending !== "") return null;
   if (previous === "") return "the version it was made with";
   const isKnown = last?.result === "installed" && last.to_version === updater.version && last.from_version !== "";
-  return isKnown ? `v${last.from_version}` : "the version before";
+  return isKnown ? `version ${last.from_version}` : "the version before";
+};
+
+/** What the owner should hear of without asking, or null. */
+export type UpdateNews = "installing" | "failed" | "ready" | null;
+
+export const readUpdateNews = (updater: Status["updater"]): UpdateNews => {
+  const { status } = updater;
+  if (status === null) return null;
+  if (readUpdateState(updater).kind === "installing") return "installing";
+
+  const { available, checked_at: checkedAt, last_result: last } = status;
+  if (last && describeResult(last).isFailure) {
+    // It stops being news once there is another version to install, or a later check found nothing
+    const isOver = available
+      ? last.to_version !== "" && available.version !== last.to_version
+      : Date.parse(checkedAt) > Date.parse(last.at);
+    if (!isOver) return "failed";
+  }
+  return available ? "ready" : null;
 };

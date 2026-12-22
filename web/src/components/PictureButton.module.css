@@ -1,0 +1,111 @@
+/* One of the panel's screens, with its name under it */
+.screen {
+  --side: 72px;
+
+  width: var(--side);
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: 20px;
+  text-align: center;
+}
+
+.screen .picture {
+  width: var(--side);
+  height: var(--side);
+  margin: 0 auto 6px;
+  border-radius: 15px;
+}
+
+/* One of the small things in a corner, with its name beside it */
+.widget {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  color: var(--text-muted);
+  font-size: var(--text-control);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.widget .picture {
+  width: 44px;
+  height: 32px;
+  /* Its LEDs reach the edges of their box, which the round corners would cut off */
+  padding: 5px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.picture {
+  display: block;
+  flex: none;
+  background: #000000;
+  box-shadow: 0 0 0 1px var(--border);
+  image-rendering: pixelated;
+}
+
+.screen[aria-pressed="true"],
+.widget[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.screen[aria-pressed="true"] .picture {
+  box-shadow:
+    0 0 0 2.5px var(--sky-middle),
+    0 0 0 5px var(--link);
+}
+
+.widget[aria-pressed="true"] .picture {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--link);
+}
+
+.screen:active .picture,
+.widget:active .picture {
+  opacity: 0.75;
+}
+
+@media (max-height: 760px) {
+  .screen {
+    --side: 60px;
+  }
+
+  .screen .picture {
+    margin-bottom: 5px;
+    border-radius: 13px;
+  }
+
+  .widget {
+    min-height: 45px;
+  }
+}
+
+@media (max-width: 350px) {
+  .screen {
+    --side: 54px;
+
+    width: 60px;
+    font-size: var(--text-tiny);
+  }
+
+  .widget {
+    gap: 8px;
+    font-size: var(--text-small);
+  }
+
+  .widget .picture {
+    width: 36px;
+    height: 26px;
+    padding: 4px;
+  }
+}
+
+@media (max-height: 620px) {
+  .screen {
+    --side: 48px;
+  }
+}

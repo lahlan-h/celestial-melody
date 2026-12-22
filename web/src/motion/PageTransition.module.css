@@ -1,4 +1,0 @@
-.page {
-  animation: appear var(--motion-page) var(--ease-out);
-  outline: none;
-}

@@ -1,0 +1,49 @@
+.beside {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  color: var(--text-muted);
+  font-size: var(--text-row);
+  font-weight: 600;
+}
+
+.above {
+  display: grid;
+  flex: none;
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  width: 72px;
+  min-height: 76px;
+  margin-right: -8px;
+  color: var(--text-muted);
+  font-size: var(--text-tiny);
+  font-weight: 600;
+  text-align: center;
+}
+
+.beside .star,
+.above .star {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+}
+
+.above .star {
+  width: 26px;
+  height: 26px;
+}
+
+.beside[aria-pressed="true"],
+.above[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.beside[aria-pressed="true"] .star,
+.above[aria-pressed="true"] .star {
+  fill: var(--link);
+  stroke: var(--link);
+}

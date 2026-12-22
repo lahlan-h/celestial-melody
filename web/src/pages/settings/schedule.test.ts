@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { ScheduleEntry } from "../../api/types";
-import { describeOverlap, describeTimes, findEntryProblem } from "./schedule";
+import { describeOverlap, findEntryProblem, layOutDay } from "./schedule";
 
 const entry = (from: string, to: string, show: ScheduleEntry["show"] = "off"): ScheduleEntry => ({ from, to, show });
 
@@ -16,12 +16,6 @@ test.each([
   ["09:00", "17:60", "Choose when it ends."],
   ["09:00", "09:00", "It has to end at a different time than it starts."],
 ])("from %j to %j: %j", (from, to, problem) => expect(findEntryProblem({ from, to })).toBe(problem));
-
-test("an entry that crosses midnight says that it ends the next day", () => {
-  expect(describeTimes(entry("22:30", "07:00"), false)).toBe("10:30 pm to 7:00 am the next day");
-  expect(describeTimes(entry("22:30", "00:00"), true)).toBe("22:30 to 00:00 the next day");
-  expect(describeTimes(entry("09:00", "17:00"), true)).toBe("09:00 to 17:00");
-});
 
 test.each<[string, ScheduleEntry[], string | null]>([
   ["entries that only touch do not overlap", [entry("08:00", "12:00"), entry("12:00", "13:00")], null],
@@ -56,4 +50,13 @@ test.each<[string, ScheduleEntry[], string | null]>([
 
 test("the entry higher in the list loses nothing", () => {
   expect(describeOverlap([entry("22:30", "07:00"), entry("18:00", "23:00")], 0, true)).toBeNull();
+});
+
+test("a day is cut at midnight, and the entry higher in the list lies on top", () => {
+  expect(layOutDay([entry("22:30", "07:00"), entry("06:00", "09:00", "weather"), entry("18:00", "00:00")])).toEqual([
+    { from: 18 * 60, to: 24 * 60, show: "off" },
+    { from: 6 * 60, to: 9 * 60, show: "weather" },
+    { from: 0, to: 7 * 60, show: "off" },
+    { from: 22 * 60 + 30, to: 24 * 60, show: "off" },
+  ]);
 });

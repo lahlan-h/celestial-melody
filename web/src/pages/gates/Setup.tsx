@@ -2,17 +2,13 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { send, toApiError } from "../../api/client";
-import Button from "../../components/Button";
-import ErrorText from "../../components/ErrorText";
-import Group from "../../components/Group";
-import Heading from "../../components/Heading";
-import Input from "../../components/Input";
-import LandingIcon from "../../components/LandingIcon";
-import Notice from "../../components/Notice";
-import Page from "../../components/Page";
-import Screen from "../../components/Screen";
+import Field from "../../components/Field";
+import Note from "../../components/Note";
+import PrimaryButton from "../../components/PrimaryButton";
+import Problem from "../../components/Problem";
+import GateFrame from "./GateFrame";
+import styles from "./GateFrame.module.css";
 
-const FORM_ID = "setup";
 const NOT_SENT =
   "Couldn't send your details to the display. Check your phone is still on the setup hotspot, then try again.";
 
@@ -48,50 +44,20 @@ const Setup = ({ hasJoinFailed, onSent }: SetupProps) => {
   };
 
   return (
-    <Screen
-      footer={
-        <Button
-          text="Connect"
-          busyText="Connecting…"
-          form={FORM_ID}
-          disabled={!canSubmit}
-          isBusy={isSending}
-        />
-      }
-    >
-      <form id={FORM_ID} onSubmit={submit}>
-        <Page>
-          <LandingIcon name="celestial-melody" alt="The Celestial Melody logo" />
-          <Heading
-            title="Connect to your Wi-Fi"
-            blurb="Enter your home Wi-Fi details so the display can connect to the internet."
-          />
-
-          {hasJoinFailed && (
-            <Notice tone="danger" title="The Wi-Fi details didn't work">
-              Check the name and password, then try again.
-            </Notice>
-          )}
-
-          <Group title="Home Wi-Fi" note="Look for red flashing if details are wrong">
-            <Input type="text" label="Network" value={ssid} setValue={setSsid} placeholder="Wi-Fi name" />
-            <Input
-              type="password"
-              label="Password"
-              value={password}
-              setValue={setPassword}
-              placeholder="Required"
-            />
-          </Group>
-
-          <Group title="Settings PIN" note="You'll use this PIN to open settings later">
-            <Input type="pin" label="PIN" value={pin} setValue={setPin} placeholder="4 digits" />
-          </Group>
-
-          {failure && <ErrorText>{failure}</ErrorText>}
-        </Page>
+    <GateFrame icon="celestial-melody" title="Hello. Let's get the display onto your Wi‑Fi.">
+      {hasJoinFailed ? (
+        <Problem text="The Wi‑Fi details didn't work. Check the name and password, then try again." />
+      ) : (
+        <Note>It needs your home Wi‑Fi to reach the internet, and a PIN that keeps the settings yours.</Note>
+      )}
+      <form className={styles.actions} onSubmit={submit}>
+        <Field type="text" label="Wi‑Fi name" value={ssid} setValue={setSsid} />
+        <Field type="password" label="Wi‑Fi password" value={password} setValue={setPassword} />
+        <Field type="pin" label="Choose a PIN, four digits" value={pin} setValue={setPin} />
+        <Problem text={failure} />
+        <PrimaryButton text="Connect" busyText="Connecting…" disabled={!canSubmit} isBusy={isSending} />
       </form>
-    </Screen>
+    </GateFrame>
   );
 };
 

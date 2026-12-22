@@ -1,16 +1,6 @@
-import Heading from "../../components/Heading";
-import LandingIcon from "../../components/LandingIcon";
-import Page from "../../components/Page";
-import Screen from "../../components/Screen";
+import GateFrame from "./GateFrame";
 
 /** Shown until the display first answers. */
-const Connecting = () => (
-  <Screen>
-    <Page>
-      <LandingIcon name="celestial-melody" alt="The Celestial Melody logo" />
-      <Heading title="Connecting to the display…" />
-    </Page>
-  </Screen>
-);
+const Connecting = () => <GateFrame icon="celestial-melody" title="Connecting to the display…" isPatient />;
 
 export default Connecting;

@@ -12,7 +12,11 @@ export interface Session {
   pin_set: boolean;
 }
 
-export type Layout = "photos" | "photos-info" | "clock-weather" | "now-playing";
+export type Layout = "planets" | "weather" | "photos" | "now-playing";
+/** What a corner of the Planets screen can hold. */
+export type Widget = "none" | "date" | "temperature" | "weather" | "high-low" | "sunrise" | "sunset" | "moon";
+/** The four corners: top left, top right, bottom left, bottom right. */
+export type Corners = readonly [Widget, Widget, Widget, Widget];
 /** A piece for a special day. */
 export type Piece = "birthday" | "anniversary" | "valentines" | "new-year";
 export type Showing = Layout | "off" | "setup" | "test" | "special";
@@ -30,6 +34,14 @@ export type Because =
 export interface DisplayStatus {
   showing: Showing;
   because: Because;
+  /**
+   * When the schedule next changes what is shown, in the display's own zone as time.now is, and what it shows
+   * then. Null when no change is coming.
+   */
+  until: string | null;
+  then: Layout | "off" | null;
+  /** What was chosen by hand is showing although the schedule asks for something else. */
+  by_hand: boolean;
   /** The chosen layout, whatever is showing instead of it. */
   layout: Layout;
   paused: boolean;
@@ -117,6 +129,9 @@ export interface Status {
     lit: boolean;
     simulated: boolean;
     last_disconnect: string;
+    /** What the panel says of itself and of its last seconds, for the acceptance scripts. Null of a simulated one. */
+    hello: Record<string, number> | null;
+    stats: Record<string, number> | null;
   };
   updater: { status: UpdaterStatus | null; error: string };
 }
@@ -142,11 +157,15 @@ export interface Settings {
   layout: Layout;
   /** The on/off switch. "off" goes back to "on" at the schedule's next change. */
   power: "on" | "off";
+  /** The display's own note of when that was, or null. */
+  switched_off_at: string | null;
+  planets: { orbits: boolean; trails: boolean; corners: Corners };
   photos: {
     overlay: "none" | "clock" | "clock-weather";
     interval_seconds: number;
     order: "ordered" | "shuffled";
     transition: "crossfade" | "fade" | "cut";
+    /** After so many photos Planets and Weather are shown too. 0 for never. */
     info_every: number;
   };
   clock: { twenty_four_hour: boolean };
@@ -201,7 +220,6 @@ export interface CurrentWeather {
   feels_like: number;
   humidity: number;
   wind_speed: number;
-  wind_direction: number;
 }
 
 export interface HourlyWeather {
@@ -226,7 +244,6 @@ export interface DailyWeather {
 export interface Weather {
   place: Place | null;
   units: Settings["weather"]["units"];
-  temperature_unit: string;
   wind_unit: string;
   fetched_at: string | null;
   stale: boolean;

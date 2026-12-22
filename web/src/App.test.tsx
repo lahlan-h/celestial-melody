@@ -71,14 +71,14 @@ test("a request that finds the display locked brings the PIN page, and the right
   await renderApp();
   locked = true;
   await ask();
-  expect(isShown("Enter your PIN")).toBe(true);
+  expect(isShown("Enter the PIN to use the display.")).toBe(true);
 
-  await type("4 digits", "0000");
+  await type("PIN", "0000");
   await submit();
   await settle();
   expect(document.querySelector('[role="alert"]')!.textContent).toBe("That PIN isn't right. Try again.");
 
-  await type("4 digits", "1234");
+  await type("PIN", "1234");
   await submit();
   await settle();
   expect(isShown("The pages")).toBe(true);
@@ -94,7 +94,7 @@ test("too many wrong PINs lock the page for as long as the display says", async 
         },
   );
   await renderApp();
-  await type("4 digits", "0000");
+  await type("PIN", "0000");
   await submit();
   await settle();
   const button = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
@@ -110,7 +110,7 @@ test("a display out of reach covers the pages, and what was typed is there when 
 
   isReachable = false;
   await ask();
-  expect(isShown("Couldn't reach the display")).toBe(true);
+  expect(isShown("Couldn't reach the display.")).toBe(true);
   expect(isShown("The pages")).toBe(false);
 
   // Without a tap: the page keeps asking by itself

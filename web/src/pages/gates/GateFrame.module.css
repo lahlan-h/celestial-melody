@@ -1,0 +1,31 @@
+.gate {
+  max-width: var(--page-width);
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: max(9vh, 28px) var(--gutter) calc(32px + env(safe-area-inset-bottom));
+}
+
+.icon {
+  display: block;
+  margin: 0 0 18px -6px;
+}
+
+/* A display that answers at once is not worth a word */
+.patient {
+  animation: appear var(--motion-quick) var(--motion-patience) var(--ease-standard) backwards;
+}
+
+.actions {
+  margin-top: 22px;
+}
+
+.steps {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-left: 1.4em;
+}
+
+.steps li::marker {
+  color: var(--text-muted);
+}

@@ -1,0 +1,60 @@
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.sentence {
+  flex: 1;
+  min-width: 0;
+  margin-top: 6px;
+  overflow-wrap: break-word;
+  font-size: var(--text-sentence);
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  line-height: 1.24;
+  text-wrap: pretty;
+}
+
+.icon {
+  flex: none;
+  margin-top: 4px;
+}
+
+/* Taller than its line, for a fingertip */
+.word {
+  padding: max(0.22em, calc(22px - 0.58em)) 0;
+  color: var(--link);
+  cursor: pointer;
+}
+
+.word u {
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+
+.word:active {
+  opacity: 0.6;
+}
+
+/* The last word, the full stop and the mark never come apart */
+.end {
+  white-space: nowrap;
+}
+
+.stop {
+  color: var(--text);
+}
+
+.mark {
+  width: 0.46em;
+  height: 0.46em;
+  margin-left: 0.09em;
+  vertical-align: 0.06em;
+}
+
+@media (max-height: 620px) {
+  .sentence {
+    margin-top: 0;
+  }
+}

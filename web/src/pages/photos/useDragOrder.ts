@@ -5,7 +5,7 @@ import { findPlace } from "./order";
 const HOLD_MS = 350;
 // A finger is never quite still; more than this is a scroll, or with a mouse the start of a drag
 const STILL_PX = 8;
-// How close to the edge of the screen the page begins to scroll, clear of the tab bar, and how far it goes in
+// How close to the edge of the screen the page begins to scroll, clear of the dial, and how far it goes in
 // each frame with the finger right at the edge
 const EDGE_PX = 120;
 const FASTEST_SCROLL_PX = 20;

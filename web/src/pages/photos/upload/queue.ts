@@ -13,6 +13,8 @@ export interface Upload {
   /** Why it failed, or empty. */
   reason: string;
   canRetry: boolean;
+  /** What is sent, once it is prepared. It is small enough to be shown as well. */
+  jpeg: Blob | null;
 }
 
 export interface UploadResult {
@@ -34,6 +36,8 @@ export interface UploadSteps {
 
 export const isUnfinished = ({ state }: Upload) => state !== "added" && state !== "failed";
 
+export const countSettled = (uploads: readonly Upload[]) => uploads.filter((upload) => !isUnfinished(upload)).length;
+
 const canGoOnLater = (error: unknown) => error instanceof ApiError && (error.isUnreachable || error.isLocked);
 
 const toKey = (albumId: string, { name, size, lastModified }: File) =>
@@ -46,6 +50,8 @@ const toKey = (albumId: string, { name, size, lastModified }: File) =>
  */
 export const createUploadQueue = (steps: UploadSteps) => {
   let uploads: readonly Upload[] = [];
+  /** The photos that arrived in the last run, until the next one begins. */
+  let lastAdded: readonly Upload[] = [];
   let lastId = 0;
   let isRunning = false;
   let underWay: { albumId: string; controller: AbortController } | null = null;
@@ -112,6 +118,7 @@ export const createUploadQueue = (steps: UploadSteps) => {
       update(upload.id, { state: "preparing" });
       const jpeg = await steps.prepare(upload.file);
       controller.signal.throwIfAborted();
+      update(upload.id, { jpeg });
       const photo = await deliver(upload, jpeg, controller.signal);
       knownPhotos.get(upload.albumId)!.add(photo.id);
       addedFiles.set(toKey(upload.albumId, upload.file), photo.id);
@@ -129,6 +136,7 @@ export const createUploadQueue = (steps: UploadSteps) => {
     if (isRunning) return;
     isRunning = true;
     result = { added: 0, failed: 0 };
+    lastAdded = [];
     knownPhotos = new Map();
     for (;;) {
       const next = uploads.find(({ state }) => state === "waiting");
@@ -136,12 +144,16 @@ export const createUploadQueue = (steps: UploadSteps) => {
       await process(next);
     }
     isRunning = false;
+    lastAdded = uploads.filter(({ state }) => state === "added");
     setUploads(uploads.filter(({ state }) => state === "failed"));
     steps.onFinished(result);
   };
 
   return {
     read: () => uploads,
+
+    /** The photos that arrived in the last run. While one is under way they are among the others. */
+    readLastAdded: () => lastAdded,
 
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -171,6 +183,7 @@ export const createUploadQueue = (steps: UploadSteps) => {
           state: "waiting",
           reason: "",
           canRetry: false,
+          jpeg: null,
         })),
       ]);
       if (wanted.length > 0) void run();

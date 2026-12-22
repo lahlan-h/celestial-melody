@@ -5,6 +5,28 @@ import { afterEach, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// What a browser has and jsdom does not. Nothing moves in a test, and nothing has a size.
+Element.prototype.animate = () => ({ cancel: () => {}, finish: () => {} }) as unknown as Animation;
+Element.prototype.getAnimations = () => [];
+Element.prototype.setPointerCapture = () => {};
+window.scrollTo = () => {};
+window.matchMedia = (query) =>
+  ({ media: query, matches: false, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList;
+// A pen that draws nothing: whatever it is asked for is another function or a gradient that takes any colour
+const pen: object = new Proxy(() => pen, { get: () => pen, set: () => true });
+HTMLCanvasElement.prototype.getContext = (() => pen) as unknown as HTMLCanvasElement["getContext"];
+globalThis.ImageData ??= class {
+  readonly data: Uint8ClampedArray;
+  constructor(width: number, height: number) {
+    this.data = new Uint8ClampedArray(width * height * 4);
+  }
+} as unknown as typeof ImageData;
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 let root: Root | null = null;
 
 /** Renders into the document. The page is taken away again after the test. */
@@ -29,7 +51,9 @@ export const click = (text: string) =>
 
 export const type = (label: string, value: string) =>
   act(async () => {
-    const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+    const input = [...document.querySelectorAll("input")].find(
+      (each) => each.getAttribute("aria-label") === label || each.labels?.[0]?.firstChild?.textContent === label,
+    );
     if (!input) throw new Error(`there is no box called ${label}`);
     // React listens for the browser's own setter
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
@@ -88,7 +112,7 @@ afterEach(async () => {
   root = null;
   document.body.replaceChildren();
   localStorage.clear();
-  window.location.hash = "";
+  window.history.replaceState(null, "", "#/");
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });

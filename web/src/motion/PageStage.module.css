@@ -1,0 +1,14 @@
+/* The page that leaves and the one that comes lie over each other for a moment */
+.stage {
+  display: grid;
+}
+
+.page {
+  grid-area: 1 / 1;
+  min-width: 0;
+  outline: none;
+}
+
+.current {
+  z-index: 1;
+}

@@ -1,8 +1,8 @@
 import type { Session } from "../src/api/types.ts";
 import { json, Refusal, type MockRequest, type Route } from "./http.ts";
 import type { Scenario } from "./scenarios.ts";
+import { updaterStatus } from "./settings.ts";
 import type { World } from "./world.ts";
-import { updaterStatus } from "../src/pages/settings/mock.ts";
 
 const JOIN_MS = 3_000;
 const LOCKOUT_MS = 60_000;
@@ -44,13 +44,13 @@ export const isLocked = ({ access }: World, cookie: string): boolean =>
 /** The addresses that answer a phone that has not entered the PIN. */
 export const OPEN_PATHS = ["/api/session", "/api/unlock", "/api/setup/wifi", "/api/spotify/callback"];
 
-const unlock = ({ world, body }: MockRequest) => {
-  const { access } = world;
+/** Refuses a PIN that is not the display's, and all of them for a while after too many. */
+const checkPin = ({ access }: World, entered: unknown) => {
   const left = Math.ceil((access.lockedOutUntil - Date.now()) / 1_000);
   if (left > 0) {
     throw new Refusal(429, "Too many wrong PINs. Wait a minute, then try again.", { retry_after_seconds: left });
   }
-  if (body.pin !== access.pin) {
+  if (entered !== access.pin) {
     if (++access.wrongPins % MAX_WRONG_PINS === 0) access.lockedOutUntil = Date.now() + LOCKOUT_MS;
     throw new Refusal(401, "That PIN isn't right. Try again.");
   }
@@ -81,17 +81,22 @@ export const accessRoutes: Route[] = [
     method: "POST",
     path: "/api/unlock",
     answer: (request) => {
-      unlock(request);
+      checkPin(request.world, request.body.pin);
       return { status: 200, headers: { "Set-Cookie": `${SESSION_COOKIE}; Path=/; HttpOnly; SameSite=Lax` }, body: {} };
     },
   },
   json("PUT", "/api/pin", ({ world, body }) => {
     const { access } = world;
-    if (access.pin !== null && body.current !== access.pin) {
-      throw new Refusal(401, "That PIN isn't right. Try again.");
-    }
+    if (access.pin !== null) checkPin(world, body.current);
     if (!/^\d{4}$/.test(String(body.new))) throw new Refusal(400, "The PIN is four digits.");
     access.pin = String(body.new);
+    return {};
+  }),
+  json("DELETE", "/api/pin", ({ world, body }) => {
+    const { access } = world;
+    if (access.pin !== null) checkPin(world, body.current);
+    access.pin = null;
+    access.isGuarded = false;
     return {};
   }),
 ];

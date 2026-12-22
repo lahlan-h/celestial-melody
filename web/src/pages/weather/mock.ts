@@ -1,6 +1,6 @@
 import type { Condition, Place, Weather } from "../../api/types.ts";
 import { image, json, Refusal, type Route } from "../../../mock/http.ts";
-import { toPNG, type Color, type Painting } from "../../../mock/picture.ts";
+import { toSeeThroughPNG, type Color, type Painting } from "../../../mock/picture.ts";
 import type { Scenario } from "../../../mock/scenarios.ts";
 import type { World } from "../../../mock/world.ts";
 
@@ -67,7 +67,6 @@ const forecast = (world: World): Weather => {
   const base = {
     place,
     units,
-    temperature_unit: isFahrenheit ? "°F" : "°C",
     wind_unit: isFahrenheit ? "mph" : "km/h",
   };
   if (place === null || world.weather.isEmpty || Date.now() < world.weather.awaitedUntil) {
@@ -90,9 +89,8 @@ const forecast = (world: World): Weather => {
       feels_like: degrees(20.1),
       humidity: 55,
       wind_speed: isFahrenheit ? 7 : 12,
-      wind_direction: 270,
     },
-    hourly: Array.from({ length: 24 }, (_, index) => {
+    hourly: Array.from({ length: 25 }, (_, index) => {
       const time = thisHour + index * HOUR_MS;
       const hour = new Date(time + 11 * HOUR_MS).getUTCHours();
       const condition = HOURS[Math.floor(index / 3)]!;
@@ -116,41 +114,35 @@ const forecast = (world: World): Weather => {
   };
 };
 
-// As internal/scene draws them
-const ICON_SIZE = 22;
-
-const DROPS: Partial<Record<Condition, { color: Color; every: number }>> = {
-  drizzle: { color: [120, 170, 220], every: 6 },
-  rain: { color: [80, 150, 230], every: 4 },
-  "heavy-rain": { color: [60, 130, 240], every: 3 },
-  sleet: { color: [170, 200, 230], every: 4 },
-  snow: { color: [240, 245, 255], every: 5 },
-  thunderstorm: { color: [80, 130, 220], every: 5 },
+// The panel's own signs, as internal/scene/signs.go has them
+const INKS: Record<string, Color> = {
+  y: [255, 176, 56],
+  w: [176, 196, 212],
+  g: [78, 96, 118],
+  b: [48, 132, 255],
+  s: [230, 240, 255],
+  p: [128, 172, 204],
+};
+const SIGN_SIZE = 9;
+const SIGNS: Record<Condition | "clear-night" | "partly-cloudy-night", string> = {
+  clear: "....y.... .y.....y. ...yyy... ..yyyyy.. y.yyyyy.y ..yyyyy.. ...yyy... .y.....y. ....y....",
+  "partly-cloudy": "......y.. ..y.....y .....yy.. ....yyyy. ..www.yy. .wwwww.y. wwwwwwww. wwwwwwww. .gggggg..",
+  cloudy: ".....gg.. ....gggg. ..ww.gggg .wwww.ggg wwwwww.g. wwwwwwww. wwwwwwww. .gggggg.. .........",
+  fog: "..wwwww.. ......... wwwwwww.. ......... ..wwwwwww ......... wwwwwww.. ......... ..wwwww..",
+  drizzle: "...ww.... .wwwwww.. wwwwwwwww .ggggggg. ......... ..b...b.. ......... ....b.... .........",
+  rain: "...ww.... .wwwwww.. wwwwwwwww .ggggggg. ......... ..b..b..b .b..b..b. ......... ...b..b..",
+  "heavy-rain": "...gg.... .gggggg.. ggggggggg .ggggggg. ..b.b.b.b .b.b.b.b. b.b.b.b.. ...b.b.b. ..b.b.b..",
+  sleet: "...ww.... .wwwwww.. wwwwwwwww .ggggggg. ......... .s..b..s. sss.b.sss .s.....s. ....b....",
+  snow: "....s.... .s..s..s. ..s.s.s.. ...sss... sssssssss ...sss... ..s.s.s.. .s..s..s. ....s....",
+  thunderstorm: "...gg.... .gggggg.. ggggggggg .ggggggg. ....yy... ...yy.... ..yyyy... ....y.... ...y.....",
+  "clear-night": "...s..... ...s..... ..sss.... sssssss.. ..sss.... ...s...p. ...s..ppp .......p. .........",
+  "partly-cloudy-night": "......s.. ......s.. ....sssss ......s.. ..ww..s.. .wwww.... wwwwwww.. wwwwwwww. .gggggg..",
 };
 
-/** Stands in for the panel's own pixel art, which only the app has. */
-const paintIcon = (condition: Condition, isDay: boolean): Painting => (x, y) => {
-  const column = Math.floor(x * ICON_SIZE);
-  const row = Math.floor(y * ICON_SIZE);
-  const isNear = (centreX: number, centreY: number, radius: number) =>
-    Math.hypot(column + 0.5 - centreX, row + 0.5 - centreY) < radius;
-  const drops = DROPS[condition];
-
-  if (condition === "fog") return row % 4 === 1 && row > 5 && row < 19 ? [150, 160, 172] : [0, 0, 0];
-  if (condition === "thunderstorm" && row > 14 && row < 22 && column === 13 - Math.floor((row - 14) / 2)) {
-    return [255, 220, 90];
-  }
-  if (condition !== "clear") {
-    const isCloud = isNear(9, 12, 4.5) || isNear(14, 10, 5.5) || (row >= 11 && row < 16 && column > 4 && column < 20);
-    if (isCloud) return condition === "partly-cloudy" ? [225, 230, 238] : [150, 160, 176];
-    if (drops && row > 16 && (row + column * 2) % drops.every === 0 && column > 5 && column < 19) return drops.color;
-  }
-  if (condition === "clear" || condition === "partly-cloudy") {
-    const centre = condition === "clear" ? 11 : 8;
-    if (isDay && isNear(centre, centre, 5)) return [255, 200, 70];
-    if (!isDay && isNear(centre, centre, 5) && !isNear(centre + 3, centre - 2, 4.5)) return [220, 226, 240];
-  }
-  return [0, 0, 0];
+const paintSign = (condition: Condition, isDay: boolean): Painting => {
+  const night = `${condition}-night`;
+  const rows = SIGNS[!isDay && night in SIGNS ? (night as "clear-night") : condition].split(" ");
+  return (x, y) => INKS[rows[Math.floor(y * SIGN_SIZE)]![Math.floor(x * SIGN_SIZE)]!] ?? [0, 0, 0];
 };
 
 export const weatherRoutes: Route[] = [
@@ -164,6 +156,6 @@ export const weatherRoutes: Route[] = [
   image("/api/art/weather/:name.png", ({ params }) => {
     const [, condition, time] = /^(.*)-(day|night)$/.exec(params.name!) ?? [];
     if (condition === undefined || !(condition in DESCRIPTIONS)) throw new Refusal(404, "There is no such picture.");
-    return { type: "image/png", bytes: toPNG(paintIcon(condition as Condition, time === "day"), ICON_SIZE, ICON_SIZE) };
+    return { type: "image/png", bytes: toSeeThroughPNG(paintSign(condition as Condition, time === "day"), SIGN_SIZE, SIGN_SIZE) };
   }),
 ];

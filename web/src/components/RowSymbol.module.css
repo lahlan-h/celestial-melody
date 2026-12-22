@@ -1,0 +1,24 @@
+.symbol {
+  display: block;
+  width: 42px;
+  height: 42px;
+  padding: 9px;
+  border-radius: 50%;
+  background: var(--disc);
+  box-shadow: 0 0 0 1px var(--border);
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.star {
+  fill: var(--star);
+  stroke: none;
+}
+
+.solid {
+  fill: var(--ink);
+  stroke: none;
+}

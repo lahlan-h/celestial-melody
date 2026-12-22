@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 
-import { describeSignal, formatAgo, formatBytes, formatDuration, formatReading, formatTime } from "./format";
+import { describeSignal, formatAgo, formatBytes, formatDuration, formatInterval, formatReading, formatTime } from "./format";
 
 test.each([
-  ["00:05", "12:05 am"],
-  ["07:00", "7:00 am"],
-  ["12:00", "12:00 pm"],
-  ["22:30", "10:30 pm"],
+  ["00:05", "12:05\u00a0am"],
+  ["07:00", "7\u00a0am"],
+  ["12:00", "12\u00a0pm"],
+  ["22:30", "10:30\u00a0pm"],
 ])("%s is %s on a 12-hour clock", (time, written) => {
   expect(formatTime(time, false)).toBe(written);
   expect(formatTime(time, true)).toBe(time);
@@ -43,3 +43,11 @@ test("a metric that could not be read is not shown as a number", () => {
 test("a signal is put into words", () => {
   expect([-50, -65, -75, -90].map(describeSignal)).toEqual(["Strong", "Good", "Weak", "Very weak"]);
 });
+
+test.each([
+  [30, "30 seconds"],
+  [60, "minute"],
+  [90, "90 seconds"],
+  [300, "5 minutes"],
+  [3_600, "hour"],
+])("a photo every %i seconds is one every %s", (seconds, words) => expect(formatInterval(seconds)).toBe(words));

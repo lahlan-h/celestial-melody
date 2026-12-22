@@ -1,0 +1,27 @@
+/* A picture of the panel: black, with every LED a round lamp behind this mask */
+.lamps {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 1;
+  /* Half a lamp, so that the lamps in the corners stay whole */
+  border-radius: calc(100% / 128);
+  background: #000000;
+}
+
+.lamps::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle closest-side, transparent 80%, #000000 97%) 0 0 / calc(100% / 64) calc(100% / 64);
+  pointer-events: none;
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}

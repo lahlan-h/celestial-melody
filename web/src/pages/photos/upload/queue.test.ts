@@ -215,3 +215,13 @@ test("choosing a failed photo again replaces the failure", async () => {
   await finish(2);
   expect(queue.read()).toEqual([]);
 });
+
+test("the photos that arrived can still be read until the next ones go", async () => {
+  const { queue, finish } = setUp();
+  queue.add("a", files("1", "2"));
+  await finish();
+  expect(queue.readLastAdded().map(({ file: { name }, jpeg }) => [name, jpeg !== null])).toEqual([["1", true], ["2", true]]);
+  queue.add("a", files("3"));
+  expect(queue.readLastAdded()).toEqual([]);
+  await finish(2);
+});

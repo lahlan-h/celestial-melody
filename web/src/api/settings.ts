@@ -1,8 +1,8 @@
 import { useMemo, useSyncExternalStore } from "react";
 
-import { notifyError } from "../components/Toasts";
+import { notifyError } from "../messages";
 import { send, toApiError } from "./client";
-import { useStatus } from "./status";
+import { useFollowPanel } from "./status";
 import type { Settings, SettingsPatch } from "./types";
 import { setResource, useResource, type Resource } from "./useResource";
 
@@ -65,14 +65,14 @@ interface SettingsResource extends Omit<Resource<Settings>, "change"> {
 export const useSettings = (): SettingsResource => {
   const { data: confirmed, error, isRefreshing, refresh } = useResource<Settings>(SETTINGS_PATH);
   const patches = useSyncExternalStore(subscribe, () => unanswered);
-  const { refresh: refreshStatus } = useStatus();
+  const followPanel = useFollowPanel();
 
   const data = useMemo(() => confirmed && patches.reduce(applyPatch, confirmed), [confirmed, patches]);
 
   const save = async (patch: SettingsPatch) => {
     await sendPatch(patch);
     // What is showing, and why, follows the settings
-    void refreshStatus();
+    void followPanel();
   };
 
   const change = async (patch: SettingsPatch) => {

@@ -1,53 +1,35 @@
 import { useRef } from "react";
 
-import { notify } from "../../components/Toasts";
-import Button from "../../components/Button";
-import { formatCount } from "../../display/format";
-import { uploads } from "./upload/uploads";
-import styles from "./AddPhotos.module.css";
+import PrimaryButton from "../../components/PrimaryButton";
 
 interface AddPhotosProps {
-  albumId: string;
+  /** Given what was chosen, which is at least one. */
+  onChosen: (files: readonly File[]) => void;
   disabled: boolean;
 }
 
-/** Chooses photos from the phone's library, or takes one, and starts them on their way. */
-const AddPhotos = ({ albumId, disabled }: AddPhotosProps) => {
-  const library = useRef<HTMLInputElement>(null);
-  const camera = useRef<HTMLInputElement>(null);
-
-  const add = (input: HTMLInputElement) => {
-    const skipped = uploads.add(albumId, [...(input.files ?? [])]);
-    // Otherwise choosing the same photo again would not count as a change
-    input.value = "";
-    if (skipped > 0) notify(`Left out ${formatCount(skipped, "photo")} added already`);
-  };
+/** Opens the phone's own way of choosing photos, from which it offers the camera too where it can. */
+const AddPhotos = ({ onChosen, disabled }: AddPhotosProps) => {
+  const input = useRef<HTMLInputElement>(null);
 
   return (
-    <div className={styles.add}>
-      <Button text="Add photos" action={() => library.current?.click()} disabled={disabled} />
-      <div className={styles.camera}>
-        <Button tone="plain" text="Take a photo" action={() => camera.current?.click()} disabled={disabled} />
-      </div>
+    <>
+      <PrimaryButton text="Add photos" action={() => input.current!.click()} disabled={disabled} />
       <input
-        ref={library}
+        ref={input}
         type="file"
         accept="image/*"
         multiple
         hidden
         aria-label="Photos to add"
-        onChange={(event) => add(event.target)}
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          // Otherwise choosing the same photo again would not count as a change
+          event.target.value = "";
+          if (files.length > 0) onChosen(files);
+        }}
       />
-      <input
-        ref={camera}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        hidden
-        aria-label="Photo to take"
-        onChange={(event) => add(event.target)}
-      />
-    </div>
+    </>
   );
 };
 

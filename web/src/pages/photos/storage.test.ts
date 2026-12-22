@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { findStorageTrouble } from "./storage";
+import { estimateRoom } from "./storage";
 
 const MEGABYTE = 1024 ** 2;
 const storage = {
@@ -9,10 +9,11 @@ const storage = {
 };
 
 test.each([
-  ["room for photos", {}, null],
-  ["less than the display keeps free", { free_bytes: 200 * MEGABYTE - 1 }, "full"],
-  ["a card that cannot be written to", { read_only: true, free_bytes: 0 }, "read-only"],
-  ["a size nobody knows", { total_bytes: 0, free_bytes: 0 }, null],
-])("%s", (_, change, trouble) => {
-  expect(findStorageTrouble({ ...storage, ...change })).toBe(trouble);
+  ["by the photos there are", { free_bytes: 1_200 * MEGABYTE, photo_count: 100, photos_bytes: 10 * MEGABYTE }, 10_000],
+  ["by a usual photo while there are none", { free_bytes: 201 * MEGABYTE }, 12],
+  ["no more than the albums hold", { free_bytes: 29_000 * MEGABYTE, photo_count: 46, photos_bytes: 3 * MEGABYTE }, 24_000],
+  ["none on a full card", { free_bytes: 0 }, 0],
+  ["nothing where nobody knows", { total_bytes: 0 }, null],
+])("the room left is told %s", (_, change, room) => {
+  expect(estimateRoom({ ...storage, ...change })).toBe(room);
 });

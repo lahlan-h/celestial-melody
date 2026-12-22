@@ -1,10 +1,14 @@
 import type { Reading } from "../api/types";
 
-/** Writes an "HH:MM" as the display's clock does: "07:00", or "7:00 am". */
+/**
+ * Writes an "HH:MM" as the display's clock does: "07:00", or "7 am" and "10:30 pm". The two parts of a 12-hour time
+ * never come apart at the end of a line.
+ */
 export const formatTime = (time: string, isTwentyFourHour: boolean): string => {
   if (isTwentyFourHour) return time;
   const [hours = 0, minutes = 0] = time.split(":").map(Number);
-  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "am" : "pm"}`;
+  const past = minutes === 0 ? "" : `:${String(minutes).padStart(2, "0")}`;
+  return `${hours % 12 || 12}${past}\u00a0${hours < 12 ? "am" : "pm"}`;
 };
 
 /**
@@ -30,6 +34,13 @@ export const formatDuration = (seconds: number): string => {
   const larges = formatCount(Math.floor(seconds / large), seconds < DAY ? "hour" : "day");
   const rest = Math.floor((seconds % large) / small);
   return rest === 0 ? larges : `${larges} ${formatCount(rest, seconds < DAY ? "minute" : "hour")}`;
+};
+
+/** Writes an interval after "every", such as "30 seconds", "minute" or "5 minutes". */
+export const formatInterval = (seconds: number): string => {
+  const [size, unit] =
+    seconds % HOUR === 0 ? [HOUR, "hour"] : seconds % MINUTE === 0 ? [MINUTE, "minute"] : [1, "second"];
+  return seconds === size ? unit : formatCount(seconds / size, unit);
 };
 
 /** Writes how long ago something was, such as "5 minutes ago". */

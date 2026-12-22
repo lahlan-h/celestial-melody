@@ -1,0 +1,24 @@
+.progress {
+  margin: 4px 0 14px;
+  color: var(--text-muted);
+}
+
+.photos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.photos:not(:empty) {
+  margin: 14px 0 12px;
+}
+
+.failure {
+  margin: 4px 0 14px;
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+}
+
+.reason {
+  color: var(--danger);
+}

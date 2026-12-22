@@ -1,69 +1,59 @@
-/* The owner's two palettes, value for value from v0.2.3. useTheme.tsx sets data-theme before the first render. */
+/* The two palettes: a morning sky for light and a starry night for dark. useTheme.tsx sets data-theme before the
+   first render. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #F4F6F8;
+  /* The sky behind every page, from the top of the screen to its foot */
+  --sky-top: #C9DFEB;
+  --sky-middle: #E6EFF4;
+  --sky-foot: #FBF5EC;
+  /* Sheets, and the boxes to type in on them */
   --surface: #FFFFFF;
+  --well: #EDF2F5;
   --text: #1B2430;
-  --text-muted: #5B6675;
-  --border: #DCE1E7;
-  --primary: #add8e6;
-  --success: #2E7D5B;
-  --warning: #9A6200;
-  --danger: #B4403A;
-  --shadow: #000000;
-  --gradient-background-from: #F4F6F8;
-  --gradient-background-to: #E9EDF1;
-  --gradient-surface-from: #FFFFFF;
-  --gradient-surface-to: #F4F6F8;
-  --gradient-primary-from: #2F6F8F;
-  --gradient-primary-to: #29617C;
-  --gradient-success-from: #2E7D5B;
-  --gradient-success-to: #286D4F;
-  --gradient-warning-from: #9A6200;
-  --gradient-warning-to: #865500;
-  --gradient-danger-from: #B4403A;
-  --gradient-danger-to: #9D3832;
-  --gradient-muted-from: #B6BEC8;
-  --gradient-muted-to: #8D97A3;
-  --gradient-empty-from: #F4F6F8;
-  --gradient-empty-to: #E9EDF1;
-  --background-input: #FFFFFF;
-  --background-edit-input: #FFFFFF;
-
-  /* Links, the open tab and the focus ring: the palette's pale primary cannot be read on white */
-  --accent: var(--gradient-primary-from);
+  --text-muted: #4C5967;
+  --border: rgb(27 36 48 / 14%);
+  /* Edges of boxes, and what is switched off */
+  --quiet: #8E9BA8;
+  --link: #1F5872;
+  --warning: #7E5000;
+  --danger: #A93A34;
+  /* Behind a sheet */
+  --shade: rgb(20 32 46 / 42%);
+  /* The symbols: a line in ink on a disc, and a star */
+  --disc: #FFFFFF;
+  --ink: #0B0F14;
+  --star: #8CC7DC;
+  /* The dark side of the Moon that sets the brightness */
+  --moon-night: #33475A;
+  /* How much of the panel's light falls on the page round it */
+  --glow: 0.3;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #12151A;
-  --surface: #1C2027;
-  --text: #E8ECF1;
-  --text-muted: #A0A8B4;
-  --border: #2E343D;
-  --primary: #add8e6;
-  --success: #7CC9A2;
+  --sky-top: #090C14;
+  --sky-middle: #0E131C;
+  --sky-foot: #172431;
+  --surface: #19212C;
+  --well: #0F151E;
+  --text: #EDF1F5;
+  --text-muted: #A6B0BD;
+  --border: rgb(173 216 230 / 17%);
+  --quiet: #56626F;
+  --link: #ADD8E6;
   --warning: #E0B36A;
-  --danger: #E88A84;
-  --shadow: #000000;
-  --gradient-background-from: #12151A;
-  --gradient-background-to: #1C2027;
-  --gradient-surface-from: #1C2027;
-  --gradient-surface-to: #262B33;
-  --gradient-primary-from: #2F6F8F;
-  --gradient-primary-to: #29617C;
-  --gradient-success-from: #2E7D5B;
-  --gradient-success-to: #286D4F;
-  --gradient-warning-from: #9A6200;
-  --gradient-warning-to: #865500;
-  --gradient-danger-from: #B4403A;
-  --gradient-danger-to: #9D3832;
-  --gradient-muted-from: #2E343D;
-  --gradient-muted-to: #3A414C;
-  --gradient-empty-from: #262B33;
-  --gradient-empty-to: #2E343D;
-  --background-input: #1C2027;
-  --background-edit-input: #262B33;
+  --danger: #F09A94;
+  --shade: rgb(4 7 12 / 66%);
+  --disc: #212830;
+  --ink: #FFFFFF;
+  --star: #ADD8E6;
+  --moon-night: #0C1018;
+  --glow: 0.55;
+}
 
-  --accent: var(--primary);
+/* The same in both */
+:root {
+  --button-fill: linear-gradient(#2F6F8F, #29617C);
+  --button-text: #FFFFFF;
+  --sky: linear-gradient(var(--sky-top), var(--sky-middle) 55%, var(--sky-foot));
 }

@@ -1,0 +1,43 @@
+.photo {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: var(--border);
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.3;
+  transition: opacity var(--motion-quick) var(--ease-standard);
+}
+
+.moon {
+  position: absolute;
+  inset: 0;
+  width: 36px;
+  height: 36px;
+  margin: auto;
+  transition: opacity var(--motion-quick) var(--ease-standard);
+}
+
+/* The same over any photo, in both themes */
+.night {
+  fill: #0C1018;
+  stroke: #ADD8E6;
+}
+
+.lit {
+  fill: #FFFFFF;
+}
+
+.photo[data-added="true"] .picture {
+  opacity: 1;
+}
+
+.photo[data-added="true"] .moon {
+  opacity: 0;
+}

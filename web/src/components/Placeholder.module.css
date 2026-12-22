@@ -1,0 +1,27 @@
+.block {
+  background: var(--border);
+  animation: breathe var(--motion-breath) var(--ease-standard) infinite alternate;
+}
+
+.sentence {
+  width: 88%;
+  height: calc(var(--text-sentence) * 0.8);
+  margin-top: calc(var(--text-sentence) * 0.36);
+  border-radius: 8px;
+}
+
+.sentence + .sentence {
+  width: 56%;
+}
+
+.row {
+  width: 62%;
+  height: 18px;
+  margin: 21px 0;
+  border-radius: 9px;
+}
+
+.picture {
+  width: 100%;
+  border-radius: var(--radius-picture);
+}

@@ -1,35 +1,94 @@
-.columns,
-.panel,
-.controls {
+/* One screen without scrolling: the panel takes whatever height is left */
+.home {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  min-width: 0;
+  height: var(--page-height);
+  min-height: 400px;
 }
 
 .panel {
-  gap: var(--space-4);
+  flex: 1;
+  min-height: 128px;
+  margin: 14px 0 6px;
 }
 
-/* A panel wider than a phone would push everything else off a tablet's first screen */
-.columns {
-  width: 100%;
-  max-width: calc(var(--page-width) - 2 * var(--space-5));
-  margin: 0 auto;
+/* About the size the panel will have, which depends on the height of the screen */
+.waiting {
+  width: min(100%, max(128px, var(--page-height) - 330px));
+  margin: 24px auto;
 }
 
-@media (min-width: 900px) {
-  .columns {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-6);
-    max-width: none;
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+}
+
+.screens {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.controls {
+  display: flex;
+  gap: 24px;
+  margin-top: 16px;
+}
+
+.state {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.brightness {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-height: 760px) {
+  .panel {
+    margin: 8px 0 0;
   }
 
-  /* The preview stays in view while the controls that change it are scrolled */
+  .action {
+    height: 46px;
+  }
+
+  .screens {
+    margin-top: 2px;
+  }
+
+  .controls {
+    margin-top: 10px;
+  }
+}
+
+@media (max-height: 620px) {
+  /* Room for a third line of the sentence and a line about what is wrong */
   .panel {
-    position: sticky;
-    top: var(--space-5);
+    min-height: 96px;
+  }
+
+  .action {
+    height: 44px;
+  }
+
+  .screens {
+    margin-top: 0;
+  }
+
+  .controls {
+    margin-top: 6px;
+  }
+}
+
+@media (max-width: 350px) {
+  .controls {
+    gap: 16px;
   }
 }

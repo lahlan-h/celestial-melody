@@ -2,8 +2,8 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { get, send } from "../../../api/client";
 import type { AlbumWithPhotos, Photo } from "../../../api/types";
-import { notify } from "../../../components/Toasts";
 import { formatCount } from "../../../display/format";
+import { notify } from "../../../messages";
 import { preparePhoto } from "./preparePhoto";
 import { createUploadQueue, isUnfinished, type UploadResult } from "./queue";
 
@@ -33,9 +33,9 @@ const addedListeners = new Set<(albumId: string, photo: Photo) => void>();
 const finishedListeners = new Set<() => void>();
 
 const announce = ({ added, failed }: UploadResult) => {
-  if (failed > 0 && added > 0) notify(`Added ${formatCount(added, "photo")}. ${failed} couldn't be added.`);
+  if (failed > 0 && added > 0) notify(`${formatCount(added, "photo")} added, ${failed} couldn't be`);
   else if (failed > 0) notify(`${formatCount(failed, "photo")} couldn't be added`);
-  else if (added > 0) notify(`Added ${formatCount(added, "photo")}`);
+  else if (added > 0) notify(`${formatCount(added, "photo")} added`);
   finishedListeners.forEach((listener) => listener());
 };
 
@@ -58,6 +58,9 @@ uploads.subscribe(() => {
 });
 
 export const useUploads = () => useSyncExternalStore(uploads.subscribe, uploads.read);
+
+/** The photos that arrived the last time, for a sheet that is still open. */
+export const useLastAdded = () => useSyncExternalStore(uploads.subscribe, uploads.readLastAdded);
 
 /** Tells a page of each photo that has arrived, and when the last one has. */
 export const useUploadEvents = ({

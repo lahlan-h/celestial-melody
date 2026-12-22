@@ -13,8 +13,7 @@ const chunk = (type: string, data: Buffer): Buffer => {
   return chunkBytes;
 };
 
-/** Renders a painting as an RGB PNG. */
-export const toPNG = (paint: Painting, width: number, height: number): Buffer => {
+const makePNG = (paint: Painting, width: number, height: number, extra: readonly Buffer[]): Buffer => {
   const rows = Buffer.alloc(height * (width * 3 + 1));
   let at = 0;
   for (let y = 0; y < height; y++) {
@@ -30,10 +29,18 @@ export const toPNG = (paint: Painting, width: number, height: number): Buffer =>
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
+    ...extra,
     chunk("IDAT", deflateSync(rows)),
     chunk("IEND", Buffer.alloc(0)),
   ]);
 };
+
+/** Renders a painting as an RGB PNG. */
+export const toPNG = (paint: Painting, width: number, height: number): Buffer => makePNG(paint, width, height, []);
+
+/** The same with its black see-through, as the app sends LEDs that are off in a sign or a widget. */
+export const toSeeThroughPNG = (paint: Painting, width: number, height: number): Buffer =>
+  makePNG(paint, width, height, [chunk("tRNS", Buffer.alloc(6))]);
 
 export const mix = (from: Color, to: Color, share: number): Color => [
   from[0] + (to[0] - from[0]) * share,

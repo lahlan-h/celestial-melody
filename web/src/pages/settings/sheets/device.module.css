@@ -1,0 +1,27 @@
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px 20px;
+  margin: 6px 0 16px;
+}
+
+/* A name and its value belong together to a screen reader, and stand in the columns of the whole list */
+.fact {
+  display: contents;
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  text-align: right;
+}
+
+.warning {
+  color: var(--warning);
+}

@@ -1,0 +1,25 @@
+.pieces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.piece {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44%;
+  min-height: 50px;
+  color: var(--link);
+  font-weight: 600;
+}
+
+.piece:active:not(:disabled) {
+  opacity: 0.6;
+}
+
+.mark {
+  width: 18px;
+  height: 18px;
+  fill: currentcolor;
+}

@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { createPortal } from "react-dom";
 
 import type { Photo } from "../../api/types";
 import { placeWhileMoving } from "./order";
@@ -50,7 +51,8 @@ const PhotoGrid = ({ photos, uploads, canMove, onMove, onOpen }: PhotoGridProps)
           </li>
         ))}
       </ul>
-      {held && <img ref={ghost} className={styles.ghost} src={thumbnail(held.id)} alt="" />}
+      {/* Outside the page, or the dial would lie over it */}
+      {held && createPortal(<img ref={ghost} className={styles.ghost} src={thumbnail(held.id)} alt="" />, document.body)}
     </>
   );
 };

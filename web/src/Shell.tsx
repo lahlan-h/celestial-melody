@@ -1,18 +1,21 @@
 import { useEffect } from "react";
 
 import { StatusProvider, useStatus } from "./api/status";
-import Screen from "./components/Screen";
-import TabBar from "./components/TabBar";
+import Dial from "./components/Dial";
+import Frame from "./components/Frame";
+import SheetHost from "./components/SheetHost";
 import { useGate } from "./gateActions";
-import PageTransition from "./motion/PageTransition";
+import PageStage from "./motion/PageStage";
 import Home from "./pages/home";
 import Photos from "./pages/photos";
 import Settings from "./pages/settings";
 import Weather from "./pages/weather";
-import { toHref, useRoute, type PageName, type Route } from "./router/router";
+import { useRoute, type PageName, type Route } from "./router/router";
+import { useSheets } from "./router/sheets";
+import { findSheet } from "./sheets";
 
 /** What a page is given: the rest of its address. */
-export type PageProps = Pick<Route, "detail" | "query">;
+export type PageProps = Pick<Route, "detail" | "mode" | "query">;
 
 const PAGE_COMPONENTS: Record<PageName, (props: PageProps) => React.ReactNode> = {
   home: Home,
@@ -26,21 +29,30 @@ interface ShellProps {
   onVersion: (version: string) => void;
 }
 
-/** The app behind the gates: one page at a time, above the tab bar. */
+/** The app behind the gates: one page at a time above the dial, and the sheets that slide over it. */
 const Shell = ({ onVersion }: ShellProps) => {
-  const { page, detail, query } = useRoute();
-  const PageComponent = PAGE_COMPONENTS[page];
+  const route = useRoute();
+  const isCovered = useSheets().length > 0;
 
   return (
     <StatusProvider>
       <RestartWatch onVersion={onVersion} />
-      <Screen tabBar={<TabBar page={page} />}>
-        <PageTransition address={toHref(page, detail ?? undefined)}>
-          <PageComponent detail={detail} query={query} />
-        </PageTransition>
-      </Screen>
+      <Frame isCovered={isCovered} navigation={<Navigation />}>
+        <PageStage route={route}>
+          {({ page, detail, mode, query }) => {
+            const PageComponent = PAGE_COMPONENTS[page];
+            return <PageComponent detail={detail} mode={mode} query={query} />;
+          }}
+        </PageStage>
+      </Frame>
+      <SheetHost findSheet={findSheet} />
     </StatusProvider>
   );
+};
+
+const Navigation = () => {
+  const updater = useStatus().data?.updater.status;
+  return <Dial hasUpdate={updater?.phase === "idle" && updater.available !== null} />;
 };
 
 /** Tells the gates that the display is about to restart, whichever page is open and whoever started it. */

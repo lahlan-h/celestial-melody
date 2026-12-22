@@ -1,0 +1,38 @@
+import { expect, test } from "vitest";
+
+import type { ScheduleEntry } from "../../api/types";
+import { describeCorners, describeSchedule, describeSpecialDays, describeSpotify } from "./describeSettings";
+
+test("the corners are named without the empty ones", () => {
+  expect(describeCorners(["date", "none", "high-low", "moon"])).toBe(
+    "Round the planets: date, high and low and moon phase",
+  );
+  expect(describeCorners(["none", "none", "none", "none"])).toBe("All four corners are empty");
+});
+
+test("the schedule says when the display is off, or how many times there are", () => {
+  const night: ScheduleEntry = { from: "22:30", to: "07:00", show: "off" };
+  const morning: ScheduleEntry = { from: "07:00", to: "09:00", show: "weather" };
+  expect(describeSchedule({ enabled: true, entries: [morning, night] }, false)).toBe("Off from 10:30\u00a0pm to 7\u00a0am");
+  expect(describeSchedule({ enabled: true, entries: [morning] }, true)).toBe("1 time set");
+  expect(describeSchedule({ enabled: true, entries: [] }, true)).toBe("The display stays on all day");
+  expect(describeSchedule({ enabled: false, entries: [night] }, true)).toBe("The display stays on all day");
+});
+
+test("the special days are named by their day of the year", () => {
+  const days = { birthday: null, anniversary: null, valentines: true, new_year: true };
+  expect(describeSpecialDays(days)).toBe("Add a birthday or an anniversary");
+  expect(describeSpecialDays({ ...days, birthday: "2001-02-28", anniversary: "2003-01-01" })).toBe(
+    "Birthday 28 February, Anniversary 1 January",
+  );
+});
+
+test("Spotify says whether it takes over only when it can", () => {
+  const spotify = { configured: true, linked: true, account: "", error: "", playing: null };
+  expect(describeSpotify(spotify, { takes_over: true })).toBe("Takes over when music plays");
+  expect(describeSpotify(spotify, { takes_over: false })).toBe("Linked");
+  expect(describeSpotify({ ...spotify, linked: false }, { takes_over: true })).toBe("Not linked");
+  expect(describeSpotify({ ...spotify, linked: false, configured: false }, { takes_over: true })).toBe(
+    "Not set up on this display",
+  );
+});

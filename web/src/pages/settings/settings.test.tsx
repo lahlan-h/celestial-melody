@@ -1,20 +1,28 @@
 import { act } from "react";
-import { beforeEach, expect, test, vi } from "vitest";
+import type { ComponentType } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { applyPatch } from "../../api/settings";
 import { StatusProvider } from "../../api/status";
-import type { Session, Settings as AllSettings, SettingsPatch } from "../../api/types";
+import type { Session, Settings as AllSettings, SettingsPatch, Status } from "../../api/types";
 import { clearResources } from "../../api/useResource";
-import Toasts from "../../components/Toasts";
+import Messages from "../../components/Messages";
+import SheetHost from "../../components/SheetHost";
 import { GateContext, type GateActions } from "../../gateActions";
-import { click, fakeDisplay, render, settle, submit, type } from "../../test/setup";
+import { closeSheets, openSheet } from "../../router/sheets";
+import type { SheetProps } from "../../sheets";
+import { click, fakeDisplay, render, submit, type } from "../../test/setup";
 import { ThemeProvider } from "../../theme/useTheme";
 import Settings from ".";
+
+const SHEETS = import.meta.glob<{ default: ComponentType<SheetProps> }>("./sheets/*.tsx", { eager: true });
 
 const SETTINGS: AllSettings = {
   brightness: 60,
   layout: "photos",
   power: "on",
+  switched_off_at: null,
+  planets: { orbits: true, trails: false, corners: ["date", "temperature", "weather", "moon"] },
   photos: { overlay: "none", interval_seconds: 30, order: "ordered", transition: "crossfade", info_every: 5 },
   clock: { twenty_four_hour: true },
   weather: { place: null, units: "celsius" },
@@ -23,8 +31,23 @@ const SETTINGS: AllSettings = {
   special_days: { birthday: null, anniversary: null, valentines: true, new_year: true },
   test_pattern: "",
 };
-const HOBART = { name: "Hobart", region: "Tasmania", country: "Australia", latitude: -42.9, longitude: 147.3, timezone: "Australia/Hobart" };
 const FULL = "The display's memory card is full.";
+const STATUS = {
+  version: "0.4.0",
+  time: { now: "2026-12-22T15:20:00+11:00", zone: "Australia/Hobart", synced: true },
+  network: { online: true, address: "192.168.1.20", wifi: { ssid: "The Observatory", signal_dbm: -58 } },
+  storage: { read_only: false, total_bytes: 32e9, free_bytes: 25e9, photo_count: 12 },
+  display: { showing: "photos", because: "chosen", scene: "", scenes: ["grey", "bars"] },
+  thermal: { stage: "normal", panel_off: false },
+  device: {
+    temperature_celsius: { value: 48.4 },
+    uptime_seconds: { value: 90_000 },
+    memory: { value: { total_bytes: 400 * 1024 ** 2, available_bytes: 250 * 1024 ** 2 } },
+    under_voltage: { value: false },
+  },
+  panel: { connected: true, simulated: false },
+  updater: { status: null, error: "" },
+} as unknown as Status;
 
 let gate: GateActions;
 let isFull: boolean;
@@ -32,10 +55,14 @@ let kept: AllSettings;
 /** Other answers, by method and path. */
 let answers: Record<string, { status?: number; body?: unknown }>;
 
-const open = async (section: string, query = "") => {
+/** Lets every answer and every step of the browser's history arrive. */
+const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+
+const openPage = async (detail: string | null = null, query = "") => {
   const requests = fakeDisplay(({ method, path, body }) => {
     const answer = answers[`${method} ${path}`];
     if (answer) return answer;
+    if (path === "/api/status") return { body: STATUS };
     if (path === "/api/settings") {
       if (method === "PATCH" && isFull) return { status: 507, body: { error: FULL } };
       if (method === "PATCH") kept = applyPatch(kept, body as SettingsPatch);
@@ -47,8 +74,9 @@ const open = async (section: string, query = "") => {
     <ThemeProvider>
       <GateContext value={gate}>
         <StatusProvider>
-          <Settings detail={section} query={new URLSearchParams(query)} />
-          <Toasts />
+          <Settings detail={detail} mode={null} query={new URLSearchParams(query)} />
+          <SheetHost findSheet={(name) => SHEETS[`./sheets/${name}.tsx`]?.default} />
+          <Messages />
         </StatusProvider>
       </GateContext>
     </ThemeProvider>,
@@ -57,14 +85,24 @@ const open = async (section: string, query = "") => {
   return requests;
 };
 
+const open = async (sheet: string) => {
+  const requests = await openPage();
+  await act(async () => openSheet(sheet));
+  await settle();
+  return requests;
+};
+
+const sheetTitle = () => {
+  const dialog = document.querySelector<HTMLElement>("[role=dialog]")!;
+  if (dialog.dataset.open !== "true") return null;
+  return document.getElementById(dialog.getAttribute("aria-labelledby")!)!.textContent;
+};
+const refusal = () => [...document.querySelectorAll('[role="alert"]')].map((each) => each.textContent).join("");
+
 const pageText = () => document.body.textContent;
 
 beforeEach(() => {
   clearResources();
-  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-  // jsdom has the dialog element without its methods
-  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-  HTMLDialogElement.prototype.close = function () { this.open = false; };
   isFull = false;
   kept = SETTINGS;
   answers = {};
@@ -76,12 +114,17 @@ beforeEach(() => {
   };
 });
 
+afterEach(async () => {
+  closeSheets();
+  await settle();
+});
+
 test("a refused change goes back to what it was and says why", async () => {
   isFull = true;
   await open("special-days");
-  await click("On 14 February");
+  await click("Valentine's Day");
   await settle();
-  expect(document.querySelector('[aria-label="On 14 February"][role="switch"]')!.getAttribute("aria-checked")).toBe("true");
+  expect(document.querySelector('[aria-label="Valentine\'s Day"][role="switch"]')!.getAttribute("aria-checked")).toBe("true");
   expect(pageText()).toContain(FULL);
 });
 
@@ -89,43 +132,73 @@ test("a schedule entry that is refused stays open with what was typed, and is sa
   isFull = true;
   await open("schedule");
   await click("Add a time");
-  const from = document.querySelector<HTMLInputElement>('input[type="time"]')!;
-  expect(from.value).toBe("22:30");
-  await type("From", "18:15");
+  await settle();
+  const from = () => document.querySelector<HTMLInputElement>('input[type="time"]')!;
+  // The night is taken, so a new time is the morning
+  expect(from().value).toBe("07:00");
+  await type("From", "06:15");
   await submit();
   await settle();
-  expect(document.querySelector("dialog")!.textContent).toContain(FULL);
-  expect(document.querySelector<HTMLInputElement>('input[type="time"]')!.value).toBe("18:15");
+  expect([sheetTitle(), refusal(), from().value]).toEqual(["Add a time", FULL, "06:15"]);
   expect(kept.schedule.entries).toHaveLength(1);
 
   isFull = false;
   await submit();
   await settle();
-  expect(document.querySelector("dialog")).toBeNull();
+  expect(sheetTitle()).toBe("Schedule");
   expect(kept.schedule.entries).toEqual([
     { from: "22:30", to: "07:00", show: "off" },
-    { from: "18:15", to: "07:00", show: "off" },
+    { from: "06:15", to: "09:00", show: "weather" },
   ]);
-  expect(pageText()).toContain("Not used from 22:30 to 07:00");
+  expect(pageText()).toContain("Not used from 06:15 to 07:00");
+});
+
+test("a time that ends when it starts is not sent", async () => {
+  const requests = await open("schedule-entry");
+  await type("From", "09:00");
+  await submit();
+  await settle();
+  expect(refusal()).toBe("It has to end at a different time than it starts.");
+  expect(requests.filter(({ method }) => method === "PATCH")).toEqual([]);
+});
+
+test("the first time offered is the night", async () => {
+  kept = { ...SETTINGS, schedule: { enabled: true, entries: [] } };
+  await open("schedule-entry");
+  expect(document.querySelector<HTMLInputElement>('input[type="time"]')!.value).toBe("22:30");
+});
+
+test("removing an entry leaves the others", async () => {
+  kept = { ...SETTINGS, schedule: { enabled: true, entries: [...SETTINGS.schedule.entries, { from: "09:00", to: "10:00", show: "photos" }] } };
+  await open("schedule");
+  await act(async () => [...document.querySelectorAll("button")].find((each) => each.textContent!.startsWith("22:30"))!.click());
+  await settle();
+  expect(sheetTitle()).toBe("Change this time");
+  await click("Remove");
+  await settle();
+  expect(sheetTitle()).toBe("Schedule");
+  expect(kept.schedule.entries).toEqual([{ from: "09:00", to: "10:00", show: "photos" }]);
 });
 
 test("a date is kept when its box is left, and taken away when it is emptied", async () => {
   const requests = await open("special-days");
   const sent = () => requests.filter(({ method }) => method === "PATCH").map(({ body }) => body);
-  const leave = () => act(async () => document.querySelector('input[aria-label="Birthday"]')!
-    .dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  const leave = async () => {
+    await act(async () =>
+      document.querySelector('input[type="date"]')!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })),
+    );
+    await settle();
+  };
 
   await type("Birthday", "2001-02-28");
   expect(sent()).toEqual([]);
   await leave();
-  await settle();
   expect(kept.special_days).toEqual({ ...SETTINGS.special_days, birthday: "2001-02-28" });
 
   await leave();
   expect(sent()).toHaveLength(1);
   await type("Birthday", "");
   await leave();
-  await settle();
   expect(kept.special_days.birthday).toBeNull();
 });
 
@@ -136,127 +209,132 @@ test("a date the display refuses goes back to the one before, with the reason", 
   await type("Birthday", "2999-01-31");
   await submit();
   await settle();
-  expect(document.querySelector<HTMLInputElement>('input[aria-label="Birthday"]')!.value).toBe("2001-02-28");
+  expect(document.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe("2001-02-28");
   expect(pageText()).toContain("must not be in the future");
 });
 
 test("each switch of the special days changes its own day", async () => {
   await open("special-days");
-  await click("On 31 December");
+  await click("New Year");
   await settle();
   expect(kept.special_days).toEqual({ ...SETTINGS.special_days, new_year: false });
 });
 
 test("a piece is played on request, or the display says beside it why it cannot", async () => {
-  const REFUSED = "Set the date of the birthday first.";
+  const REFUSED = "The display is off. Switch it on first.";
   answers["POST /api/display/special"] = { status: 409, body: { error: REFUSED } };
   const requests = await open("special-days");
   const played = () => requests.filter(({ method }) => method === "POST").map(({ body }) => body);
-  await click("Play it now");
+  // Without its date there is nothing to play
+  await click("Play Birthday now");
+  await click("Play New Year now");
   await settle();
-  expect(played()).toEqual([{ piece: "birthday" }]);
-  expect(document.querySelector('[role="alert"]')!.textContent).toBe(REFUSED);
+  expect(played()).toEqual([{ piece: "new-year" }]);
+  expect([sheetTitle(), refusal()]).toEqual(["Special days", REFUSED]);
 
-  answers["POST /api/display/special"] = { body: {} };
-  await click("Play it now");
+  answers["POST /api/display/special"] = { body: STATUS.display };
+  await click("Play New Year now");
   await settle();
-  expect(document.querySelector('[role="alert"]')).toBeNull();
-  expect(pageText()).toContain("Birthday rewind is on the display.");
+  // Home is opened once the display's status speaks of the piece
+  expect(sheetTitle()).toBe("Special days");
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 500))));
+  expect(sheetTitle()).toBeNull();
+  expect(window.location.hash).toBe("#/");
 });
 
-test("removing an entry leaves the others", async () => {
-  kept = { ...SETTINGS, schedule: { enabled: true, entries: [...SETTINGS.schedule.entries, { from: "09:00", to: "10:00", show: "photos" }] } };
-  await open("schedule");
-  await act(async () => document.querySelectorAll<HTMLElement>("section button")[1]!.click());
-  await click("Remove this time");
-  await settle();
-  expect(kept.schedule.entries).toEqual([{ from: "09:00", to: "10:00", show: "photos" }]);
-});
-
-test("a place that could not be saved leaves the search as it was typed", async () => {
-  answers["GET /api/weather/places?q=hob"] = { body: [HOBART] };
-  isFull = true;
-  await open("weather");
-  await type("Search", "hob");
-  await submit();
-  await settle();
-  const choose = () =>
-    act(async () => [...document.querySelectorAll("button")].find((each) => each.textContent!.startsWith("Hobart"))!.click());
-  await choose();
-  await settle();
-  expect(document.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe("hob");
-  expect(pageText()).toContain(FULL);
-
-  isFull = false;
-  await choose();
-  await settle();
-  expect(kept.weather.place).toEqual(HOBART);
-  expect(document.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe("");
-});
-
-test("a login that came back without a link says so and offers another", async () => {
+test("a login comes back to the sheet it was started from, once, and the page's address is plain again", async () => {
   answers["GET /api/spotify"] = { body: { configured: true, linked: false, account: "", error: "", playing: null } };
-  await open("spotify", "linked=0");
-  expect(pageText()).toContain("Spotify wasn't linked. Try again.");
-  expect(pageText()).toContain("You'll sign in on Spotify's site, then come straight back here.");
+  window.history.replaceState(null, "", "#/settings/spotify?linked=0");
+  await openPage("spotify", "linked=0");
+  expect(sheetTitle()).toBe("Spotify");
+  expect(refusal()).toBe("Spotify wasn't linked. Try again.");
+  expect(window.location.hash).toBe("#/settings");
+
+  await click("Done");
+  await settle();
+  expect(sheetTitle()).toBeNull();
 });
 
 test("without Spotify's app details there is nothing to tap", async () => {
   answers["GET /api/spotify"] = { body: { configured: false, linked: false, account: "", error: "", playing: null } };
   await open("spotify");
-  expect(pageText()).toContain("Spotify isn't set up on this display");
+  expect(pageText()).toContain("Spotify isn't set up on this display.");
   expect([...document.querySelectorAll("button")].map((each) => each.textContent)).not.toContain("Link Spotify");
 });
 
 test("a wrong current PIN is said, and the new one is kept", async () => {
   answers["PUT /api/pin"] = { status: 401, body: { error: "That PIN isn't right. Try again." } };
-  await open("security");
-  await type("Current", "1111");
-  await type("New", "5678");
-  await type("Repeat", "5678");
+  await open("pin");
+  await type("Current PIN", "1111");
+  await type("New PIN", "5678");
+  await type("New PIN again", "5678");
   await submit();
   await settle();
-  expect(pageText()).toContain("That PIN isn't right. Try again.");
-  expect(document.querySelector<HTMLInputElement>('input[aria-label="New"]')!.value).toBe("5678");
+  expect(refusal()).toBe("That PIN isn't right. Try again.");
+  expect([...document.querySelectorAll<HTMLInputElement>("input")].map(({ value }) => value)).toEqual(["", "5678", "5678"]);
   expect(gate.checkSession).not.toHaveBeenCalled();
 
   answers["PUT /api/pin"] = { body: {} };
-  await type("Current", "1234");
+  await type("Current PIN", "1234");
   await submit();
   await settle();
   expect(gate.checkSession).toHaveBeenCalledOnce();
+  expect(sheetTitle()).toBeNull();
+  expect(pageText()).toContain("PIN saved");
 });
 
 test("a first PIN is sent without a current one, and only when it was typed twice alike", async () => {
   gate.session = { ...gate.session, pin_set: false };
   answers["PUT /api/pin"] = { body: {} };
-  const requests = await open("security");
+  const requests = await open("pin");
   const sent = () => requests.filter(({ method }) => method === "PUT").map(({ body }) => body);
-  expect(document.querySelector('input[aria-label="Current"]')).toBeNull();
-  await type("New", "5678");
-  await type("Repeat", "5679");
+  expect(pageText()).not.toContain("Current PIN");
+  await type("New PIN, four digits", "5678");
+  await type("New PIN again", "5679");
   await submit();
   expect(sent()).toEqual([]);
-  expect(pageText()).toContain("The two new PINs are different.");
-  await type("Repeat", "5678");
+  expect(refusal()).toBe("The two new PINs are different.");
+  await type("New PIN again", "5678");
   await submit();
   await settle();
   expect(sent()).toEqual([{ new: "5678" }]);
 });
 
+test("the PIN is only taken away from somebody who knows it", async () => {
+  answers["DELETE /api/pin"] = { status: 401, body: { error: "That PIN isn't right. Try again." } };
+  const requests = await open("remove-pin");
+  await type("Current PIN", "1111");
+  await submit();
+  await settle();
+  expect([sheetTitle(), refusal()]).toEqual(["Remove the PIN?", "That PIN isn't right. Try again."]);
+
+  answers["DELETE /api/pin"] = { body: {} };
+  await type("Current PIN", "1234");
+  await submit();
+  await settle();
+  expect(requests.filter(({ method }) => method === "DELETE").map(({ body }) => body)).toEqual([
+    { current: "1111" },
+    { current: "1234" },
+  ]);
+  expect(gate.checkSession).toHaveBeenCalledOnce();
+  expect(sheetTitle()).toBeNull();
+});
+
 test("a reset is asked about first, and the gates are told once it was accepted", async () => {
   answers["POST /api/device/reset"] = { status: 202, body: {} };
   await open("device");
-  await click("Reset device");
+  await click("Reset this display");
+  await settle();
+  expect(pageText()).toContain("so are the dates of the special days");
   expect(gate.deviceWasReset).not.toHaveBeenCalled();
   await click("Reset");
   await settle();
   expect(gate.deviceWasReset).toHaveBeenCalledOnce();
+  expect(sheetTitle()).toBeNull();
 });
 
-test("the preview's switches exist only in the preview", async () => {
-  answers["GET /api/spotify"] = { body: { configured: true, linked: false, account: "", error: "", playing: null } };
-  await open("preview");
-  expect(document.querySelector("h1")!.textContent).toBe("Settings");
+test("the preview's switches are offered only in the preview", async () => {
+  await openPage();
+  expect(document.querySelector("h1")!.textContent).toBe("Everything is working.");
   expect(pageText()).not.toContain("Preview");
 });

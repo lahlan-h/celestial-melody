@@ -1,0 +1,159 @@
+/* It stays in view while the choices go under it, and covers them out to the edge of the ring round a chosen one */
+.picture {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin: 0 -18px;
+  padding: 2px 18px 0;
+  background: var(--surface);
+}
+
+/* The picture sits inside its frame, and the marks of the corners stand in the frame, clear of the lamps */
+.frame {
+  --edge: 12px;
+
+  position: relative;
+  width: calc(256px + 2 * var(--edge));
+  margin: 0 auto 6px;
+  padding: var(--edge);
+  border-radius: var(--radius-panel);
+  /* The panel's own black, in both themes */
+  background: #000000;
+}
+
+.corner {
+  position: absolute;
+  width: 50%;
+  height: 50%;
+}
+
+.mark {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 0 solid color-mix(in srgb, var(--star) 65%, #000000);
+}
+
+.corner[data-corner^="top"] {
+  top: 0;
+}
+
+.corner[data-corner^="bottom"] {
+  bottom: 0;
+}
+
+.corner[data-corner$="left"] {
+  left: 0;
+}
+
+.corner[data-corner$="right"] {
+  right: 0;
+}
+
+.corner[data-corner^="top"] .mark {
+  top: 3px;
+  border-top-width: 2px;
+}
+
+.corner[data-corner^="bottom"] .mark {
+  bottom: 3px;
+  border-bottom-width: 2px;
+}
+
+.corner[data-corner$="left"] .mark {
+  left: 3px;
+  border-left-width: 2px;
+}
+
+.corner[data-corner$="right"] .mark {
+  right: 3px;
+  border-right-width: 2px;
+}
+
+.corner[data-corner="top left"] .mark {
+  border-top-left-radius: 11px;
+}
+
+.corner[data-corner="top right"] .mark {
+  border-top-right-radius: 11px;
+}
+
+.corner[data-corner="bottom left"] .mark {
+  border-bottom-left-radius: 11px;
+}
+
+.corner[data-corner="bottom right"] .mark {
+  border-bottom-right-radius: 11px;
+}
+
+/* The attribute is repeated to outweigh the rules for each corner */
+.corner[data-corner][aria-pressed="true"] .mark {
+  width: 74%;
+  height: 60%;
+  border: 2.5px solid var(--star);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--star) 13%, transparent);
+}
+
+.plus {
+  position: absolute;
+  color: var(--star);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.corner[data-corner^="top"] .plus {
+  top: 18px;
+}
+
+.corner[data-corner^="bottom"] .plus {
+  bottom: 20px;
+}
+
+.corner[data-corner$="left"] .plus {
+  left: 26px;
+}
+
+.corner[data-corner$="right"] .plus {
+  right: 26px;
+}
+
+.words {
+  padding-bottom: 4px;
+  font-size: var(--text-control);
+  font-weight: 600;
+  text-align: center;
+}
+
+.widgets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+  margin-bottom: 6px;
+}
+
+@media (max-height: 760px) {
+  .frame {
+    --edge: 8px;
+
+    width: calc(192px + 2 * var(--edge));
+  }
+
+  /* Closer than rows are elsewhere, so that this sheet needs no scrolling */
+  .switches {
+    --row-height: 52px;
+    --row-padding: 1px;
+  }
+}
+
+@media (max-height: 620px) {
+  .frame {
+    width: calc(160px + 2 * var(--edge));
+  }
+}
+
+@media (max-width: 350px) {
+  .widgets {
+    gap: 0 8px;
+  }
+}

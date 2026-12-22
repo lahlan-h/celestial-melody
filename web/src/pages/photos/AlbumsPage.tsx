@@ -1,134 +1,98 @@
-import { useState } from "react";
-
-import { send } from "../../api/client";
 import { useStatus } from "../../api/status";
-import type { Album, AlbumWithPhotos, Status } from "../../api/types";
-import { setResource } from "../../api/useResource";
-import Button from "../../components/Button";
-import EmptyState from "../../components/EmptyState";
-import Group from "../../components/Group";
-import Heading from "../../components/Heading";
-import Page from "../../components/Page";
-import ResourceView from "../../components/ResourceView";
-import Row from "../../components/Row";
-import Skeleton from "../../components/Skeleton";
-import { formatBytes, formatCount } from "../../display/format";
-import { navigate } from "../../router/router";
-import AlbumCard from "./AlbumCard";
+import type { Status } from "../../api/types";
+import Actions from "../../components/Actions";
+import Note from "../../components/Note";
+import Placeholder from "../../components/Placeholder";
+import Sentence from "../../components/Sentence";
+import TextButton from "../../components/TextButton";
+import WhenLoaded from "../../components/WhenLoaded";
+import { findStorageTrouble } from "../../display/storage";
+import { openSheet } from "../../router/sheets";
+import AddPhotos from "./AddPhotos";
+import AlbumRow from "./AlbumRow";
 import { useAlbums } from "./albums";
-import NameDialog from "./NameDialog";
-import { findStorageTrouble } from "./storage";
-import StorageNotice from "./StorageNotice";
-import UploadPanel from "./UploadPanel";
+import { keepWaiting } from "./newPhotos";
+import { describeAlbums, TROUBLE_SENTENCES } from "./sentences";
+import { estimateRoom } from "./storage";
+import UploadLine from "./UploadLine";
 import { useUploadEvents, useUploads } from "./upload/uploads";
 import styles from "./AlbumsPage.module.css";
 
-const SKELETON_CARDS = 4;
+const PLACEHOLDER_ALBUMS = 4;
 
-/** Every album as a cover, with its place in the slideshow. */
+/** Every album, and whether the display goes through it. */
 const AlbumsPage = () => {
   const { albums, setInRotation } = useAlbums();
   const status = useStatus();
   const uploads = useUploads();
-  const [isNaming, setIsNaming] = useState(false);
   const trouble = findStorageTrouble(status.data?.storage);
 
   useUploadEvents({
+    onAdded: (albumId, photo) =>
+      albums.change((all) =>
+        all.map((album) =>
+          album.id === albumId
+            ? { ...album, photo_count: album.photo_count + 1, cover_photo_id: album.cover_photo_id ?? photo.id }
+            : album,
+        ),
+      ),
     onFinished: () => {
       void albums.refresh();
       void status.refresh();
     },
   });
 
-  const createAlbum = async (name: string) => {
-    const album = await send<Album>("POST", "/api/albums", { name });
-    albums.change((all) => [...all, album]);
-    setResource<AlbumWithPhotos>(`/api/albums/${album.id}`, { ...album, photos: [] });
-    navigate("photos", album.id);
+  const chooseAlbum = (files: readonly File[]) => {
+    keepWaiting(files);
+    openSheet("adding");
+    if (albums.data?.length === 0) openSheet("new-album", { purpose: "adding" });
   };
 
-  const newAlbumButton = (
-    <Button text="New album" action={() => setIsNaming(true)} disabled={trouble === "read-only"} />
-  );
-
   return (
-    <Page isWide>
-      <Heading title="Photos" blurb={albums.data?.length === 0 ? undefined : "The slideshow goes through the albums that are switched on."} />
-      <StorageNotice trouble={trouble} />
-      <ResourceView
-        resource={albums}
-        errorTitle="Couldn't load your albums"
-        skeleton={
-          <div className={styles.grid}>
-            {Array.from({ length: SKELETON_CARDS }, (_, card) => (
-              <Skeleton key={card} shape="5 / 7" />
-            ))}
-          </div>
-        }
-      >
-        {(all) =>
-          all.length === 0 ? (
-            <EmptyState
-              title="No albums yet"
-              text="Make one for a holiday, a person or a season, then add photos from your phone."
-            >
-              {newAlbumButton}
-            </EmptyState>
+    <WhenLoaded
+      resource={albums}
+      failure="Your albums couldn't be loaded."
+      placeholder={<Placeholder kind="rows" count={PLACEHOLDER_ALBUMS} />}
+    >
+      {(all) => (
+        <>
+          <Sentence>
+            {trouble ? TROUBLE_SENTENCES[trouble] : describeAlbums(all, status.data?.display.showing === "photos")}
+          </Sentence>
+          {trouble && <Note>The photos already on it keep playing.</Note>}
+          <Actions>
+            <AddPhotos onChosen={chooseAlbum} disabled={trouble !== null} />
+            <TextButton text="New album" action={() => openSheet("new-album")} disabled={trouble === "read-only"} />
+          </Actions>
+          {all.map((album) => (
+            <UploadLine key={album.id} album={album} uploads={uploads} />
+          ))}
+          {all.length === 0 ? (
+            <Note>
+              They go into an album, like Summer or Family. Your phone makes them small before sending, so it's quick.
+            </Note>
           ) : (
-            <>
-              <div className={styles.action}>{newAlbumButton}</div>
+            <ul className={styles.albums}>
               {all.map((album) => (
-                <UploadPanel
+                <AlbumRow
                   key={album.id}
-                  albumId={album.id}
-                  albumName={album.name}
-                  uploads={uploads}
+                  album={album}
+                  setInRotation={(isInRotation) => void setInRotation(album, isInRotation)}
+                  disabled={trouble === "read-only"}
                 />
               ))}
-              <ul className={styles.grid}>
-                {all.map((album) => (
-                  <li key={album.id}>
-                    <AlbumCard album={album} setInRotation={(isOn) => void setInRotation(album, isOn)} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-        }
-      </ResourceView>
-      {status.data && <StorageUse storage={status.data.storage} />}
-
-      {isNaming && (
-        <NameDialog
-          title="New album"
-          submitText="Create"
-          busyText="Creating…"
-          onSubmit={createAlbum}
-          onClose={() => setIsNaming(false)}
-        />
+            </ul>
+          )}
+          {trouble === null && all.length > 0 && status.data && <Room storage={status.data.storage} />}
+        </>
       )}
-    </Page>
+    </WhenLoaded>
   );
 };
 
-const MEGABYTE = 1024 ** 2;
-
-const StorageUse = ({ storage }: { storage: Status["storage"] }) => {
-  const { photo_count, photos_bytes, free_bytes, total_bytes } = storage;
-  const used = photos_bytes < MEGABYTE ? "less than 1 MB" : formatBytes(photos_bytes);
-
-  return (
-    <Group title="Memory card">
-      <Row
-        label="Photos"
-        value={photo_count === 0 ? "None" : `${formatCount(photo_count, "photo")}, ${used}`}
-      />
-      <Row
-        label="Free"
-        value={total_bytes === 0 ? "Not available" : `${formatBytes(free_bytes)} of ${formatBytes(total_bytes)}`}
-      />
-    </Group>
-  );
+const Room = ({ storage }: { storage: Status["storage"] }) => {
+  const room = estimateRoom(storage);
+  return room !== null && <Note isSmall>Room for about {room.toLocaleString("en")} more.</Note>;
 };
 
 export default AlbumsPage;

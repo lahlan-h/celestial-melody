@@ -1,29 +1,14 @@
-import type { DisplayStatus, Piece, Settings, Status } from "../src/api/types.ts";
+import type { DisplayStatus, Layout, Piece, Status } from "../src/api/types.ts";
 import type { MockPhoto } from "../src/pages/photos/mock.ts";
-import { updaterStatus } from "../src/pages/settings/mock.ts";
 import { json, Refusal, type Route } from "./http.ts";
+import { DEFAULT_ZONE, displayTime, findEntry, findNextChange, isByHand } from "./schedule.ts";
+import { patchSettings, updaterStatus } from "./settings.ts";
 import type { World } from "./world.ts";
 
 const GIGABYTE = 1024 ** 3;
 const MEGABYTE = 1024 ** 2;
-const DEFAULT_ZONE = "Australia/Melbourne";
-const SCENES = ["bars", "gradient", "grey", "startup"];
-
-/** The time at the display as RFC 3339, with the offset of its zone. */
-export const displayTime = ({ scenario, settings }: World): string => {
-  const zone = settings.settings.weather.place?.timezone ?? DEFAULT_ZONE;
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "longOffset",
-    })
-      .formatToParts(new Date())
-      .map(({ type, value }) => [type, value]),
-  );
-  const offset = parts.timeZoneName!.replace("GMT", "") || "+00:00";
-  const clock = scenario.clock ?? `${parts.hour}:${parts.minute}`;
-  return `${parts.year}-${parts.month}-${parts.day}T${clock}:${parts.second}${offset}`;
-};
+// The test patterns in internal/scene
+const SCENES = ["grey", "white", "gradient", "checker", "bars", "sweep", "scroll", "startup"];
 
 /** The photos the slideshow goes through and the one it is at, moved on if its time is over. */
 export const rotation = (world: World): { photos: (MockPhoto & { albumId: string })[]; index: number } => {
@@ -39,37 +24,41 @@ export const rotation = (world: World): { photos: (MockPhoto & { albumId: string
   return { photos, index: photos.length === 0 ? 0 : slideshow.index % photos.length };
 };
 
-const isPhotoLayout = (layout: Settings["layout"]) => layout === "photos" || layout === "photos-info";
-
 const chooseShowing = (world: World): Pick<DisplayStatus, "showing" | "because"> => {
-  const { settings, dev, isLitByHand, special } = world.settings;
+  const { settings, dev, special } = world.settings;
   if (dev.temperature_c >= 80) return { showing: "off", because: "heat" };
   if (settings.test_pattern !== "") return { showing: "test", because: "test" };
 
-  const time = displayTime(world).slice(11, 16);
-  const entry = settings.schedule.enabled
-    ? settings.schedule.entries.find(({ from, to }) =>
-        from < to ? from <= time && time < to : time >= from || time < to)
-    : undefined;
+  const entry = isByHand(world) ? null : findEntry(world);
   if (settings.power === "off") return { showing: "off", because: "power" };
-  if (entry?.show === "off" && !isLitByHand) return { showing: "off", because: "schedule" };
+  if (entry?.show === "off") return { showing: "off", because: "schedule" };
   if (special && Date.now() < special.until) return { showing: "special", because: "special" };
   if (dev.music && settings.music.takes_over) return { showing: "now-playing", because: "music" };
 
-  const layout = !entry || entry.show === "off" ? settings.layout : entry.show;
-  if (isPhotoLayout(layout) && rotation(world).photos.length === 0) {
-    return { showing: "clock-weather", because: "no-photos" };
+  const layout = entry?.show ?? settings.layout;
+  if (layout === "photos" && rotation(world).photos.length === 0) {
+    return { showing: "planets", because: "no-photos" };
   }
-  return { showing: layout, because: entry && entry.show !== "off" ? "schedule" : "chosen" };
+  return { showing: layout, because: entry ? "schedule" : "chosen" };
 };
 
 export const displayStatus = (world: World): DisplayStatus => {
   const { settings } = world.settings;
   const what = chooseShowing(world);
   const { photos, index } = rotation(world);
-  const photo = what.showing === "photos" || what.showing === "photos-info" ? photos[index] : undefined;
+  const photo = what.showing === "photos" ? photos[index] : undefined;
+  // A layout that something else shows in place of is no change
+  const toSeen = (show: Layout | "off") => {
+    if (show === "off") return show;
+    if (what.because === "music") return "now-playing";
+    return show === "photos" && photos.length === 0 ? "planets" : show;
+  };
+  const due = findEntry(world)?.show;
+  const shown = settings.power === "off" ? "off" : toSeen((isByHand(world) ? undefined : due) ?? settings.layout);
   return {
     ...what,
+    ...findNextChange(world, shown, toSeen),
+    by_hand: due !== undefined && toSeen(due) !== shown,
     layout: settings.layout,
     paused: world.slideshow.paused,
     photo: photo
@@ -133,7 +122,7 @@ const fullStatus = (world: World): Status => {
       under_voltage: { value: false },
       wifi: { value: { interface: "wlan0", signal_dbm: -58 } },
     },
-    panel: { connected: true, answered_ratio: 1, lit: true, simulated: true, last_disconnect: "" },
+    panel: { connected: true, answered_ratio: 1, lit: true, simulated: true, last_disconnect: "", hello: null, stats: null },
     updater: { status: updater, error: "" },
   };
 };
@@ -182,10 +171,22 @@ export const statusRoutes: Route[] = [
   json("GET", "/api/status", ({ world }) => fullStatus(world)),
   json("POST", "/api/display/slideshow", ({ world, body }) => steerSlideshow(world, body.action)),
   json("POST", "/api/display/special", ({ world, body }) => playPiece(world, body.piece)),
+  json("DELETE", "/api/display/special", ({ world }) => {
+    world.settings.special = null;
+    return displayStatus(world);
+  }),
   json("POST", "/api/display", ({ world, body }) => {
-    const { settings } = world.settings;
-    if (typeof body.scene === "string") settings.test_pattern = body.scene;
-    if (typeof body.brightness === "number") settings.brightness = body.brightness;
+    const { layout, brightness } = body;
+    patchSettings(world, {
+      ...(layout !== undefined && { layout, power: "on" }),
+      ...(brightness !== undefined && { brightness }),
+    });
+    if (layout !== undefined) {
+      world.settings.special = null;
+      const entry = findEntry(world);
+      world.settings.overriddenEntry = entry?.show === (layout as Layout) ? null : entry;
+    }
+    if (typeof body.scene === "string") world.settings.settings.test_pattern = body.scene;
     return displayStatus(world);
   }),
 ];

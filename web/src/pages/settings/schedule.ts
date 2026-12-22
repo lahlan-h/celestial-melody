@@ -1,11 +1,11 @@
 import type { ScheduleEntry } from "../../api/types";
-import { findScheduleEntry } from "../../display/describeShowing";
+import { findScheduleEntry } from "../../display/showing";
 import { formatTime } from "../../display/format";
 import { LAYOUT_NAMES } from "../../display/options";
 
 export const MAX_ENTRIES = 12;
 
-const MINUTES_A_DAY = 24 * 60;
+export const MINUTES_A_DAY = 24 * 60;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const toTime = (minute: number): string => {
@@ -13,7 +13,8 @@ const toTime = (minute: number): string => {
   return `${String(Math.floor(ofDay / 60)).padStart(2, "0")}:${String(ofDay % 60).padStart(2, "0")}`;
 };
 
-const toMinute = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+/** The minute of the day of an "HH:MM". */
+export const toMinute = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 /** Names what an entry shows. */
 export const nameShow = (show: ScheduleEntry["show"]): string => (show === "off" ? "Off" : LAYOUT_NAMES[show]);
@@ -26,9 +27,11 @@ export const findEntryProblem = ({ from, to }: Pick<ScheduleEntry, "from" | "to"
   return null;
 };
 
-/** Writes an entry's times, such as "10:30 pm to 7:00 am the next day". */
-export const describeTimes = ({ from, to }: Pick<ScheduleEntry, "from" | "to">, isTwentyFourHour: boolean) =>
-  `${formatTime(from, isTwentyFourHour)} to ${formatTime(to, isTwentyFourHour)}${to <= from ? " the next day" : ""}`;
+type Times = Pick<ScheduleEntry, "from" | "to">;
+
+/** Writes an entry's times, such as "10:30 pm to 7 am". */
+export const describeSpan = ({ from, to }: Times, isTwentyFourHour: boolean): string =>
+  `${formatTime(from, isTwentyFourHour)} to ${formatTime(to, isTwentyFourHour)}`;
 
 /**
  * Says what an entry loses to the ones above it, or null when none of them is in its way. The display uses the
@@ -59,3 +62,25 @@ export const describeOverlap = (
   );
   return `Not used from ${parts.join(" and ")}: an entry above it covers that.`;
 };
+
+export interface Stretch {
+  /** Minutes of the day: a stretch ends at midnight, and what goes on after it is another. */
+  from: number;
+  to: number;
+  show: ScheduleEntry["show"];
+}
+
+/** Cuts the entries into stretches of one day, midnight to midnight. A later one lies over those before it. */
+export const layOutDay = (entries: readonly ScheduleEntry[]): Stretch[] =>
+  entries
+    .flatMap(({ from, to, show }) => {
+      const [start, end] = [toMinute(from), toMinute(to)];
+      if (start < end) return [{ from: start, to: end, show }];
+      return [
+        { from: start, to: MINUTES_A_DAY, show },
+        { from: 0, to: end, show },
+      ];
+    })
+    // The display uses the first entry that covers the time, so the first one is laid on last
+    .reverse()
+    .filter(({ from, to }) => from < to);

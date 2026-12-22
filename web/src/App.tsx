@@ -3,10 +3,10 @@ import { Activity, useCallback, useEffect, useMemo, useReducer, useRef, useState
 import { get, onTrouble } from "./api/client";
 import type { Session } from "./api/types";
 import { clearResources } from "./api/useResource";
-import Toasts from "./components/Toasts";
+import Messages from "./components/Messages";
 import { chooseView, INITIAL_GATE, reduceGate, type GateView } from "./gate";
 import { GateContext } from "./gateActions";
-import Entrance from "./motion/Entrance";
+import Sky from "./motion/Sky";
 import Connecting from "./pages/gates/Connecting";
 import EnterPin from "./pages/gates/EnterPin";
 import Setup from "./pages/gates/Setup";
@@ -95,6 +95,7 @@ const App = () => {
 
   return (
     <>
+      <Sky />
       {view === "connecting" && <Connecting />}
       {view === "unreachable" && (
         <Unreachable isRestarting={isRestarting} isChecking={isChecking} retry={() => void checkSession()} />
@@ -110,13 +111,11 @@ const App = () => {
       {isShellKept && actions && (
         <Activity mode={view === "app" ? "visible" : "hidden"}>
           <GateContext value={actions}>
-            <Entrance>
-              <Shell onVersion={compareVersion} />
-            </Entrance>
+            <Shell onVersion={compareVersion} />
           </GateContext>
         </Activity>
       )}
-      <Toasts />
+      <Messages />
     </>
   );
 };

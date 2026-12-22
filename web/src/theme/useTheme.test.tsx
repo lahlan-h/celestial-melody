@@ -4,8 +4,14 @@ import { click, fakePhoneTheme, render } from "../test/setup";
 import { CHOSEN_DARK_MODE_KEY, ThemeProvider, useTheme } from "./useTheme";
 
 const Switch = () => {
-  const { isDarkMode, setIsDarkMode } = useTheme();
-  return <button onClick={() => setIsDarkMode(!isDarkMode)}>switch</button>;
+  const { choice, setChoice } = useTheme();
+  return (
+    <>
+      <p>{choice}</p>
+      <button onClick={() => setChoice("dark")}>always dark</button>
+      <button onClick={() => setChoice("auto")}>like the phone</button>
+    </>
+  );
 };
 
 const renderPage = () =>
@@ -37,7 +43,7 @@ test("a change of the phone's setting changes the open page at once", async () =
 test("a theme that was chosen is kept, and the phone no longer changes it", async () => {
   const changePhone = fakePhoneTheme(false);
   await renderPage();
-  await click("switch");
+  await click("always dark");
   expect(shownTheme()).toBe("dark");
   expect(localStorage.getItem("isDarkMode")).toBe("true");
 
@@ -54,4 +60,14 @@ test.each([
   fakePhoneTheme(isPhoneDark);
   await renderPage();
   expect(shownTheme()).toBe(theme);
+});
+
+test("a choice can be taken back, and the phone is followed again", async () => {
+  localStorage.setItem("isDarkMode", "true");
+  fakePhoneTheme(false);
+  await renderPage();
+  expect(document.querySelector("p")!.textContent).toBe("dark");
+  await click("like the phone");
+  expect(shownTheme()).toBe("light");
+  expect(localStorage.getItem("isDarkMode")).toBeNull();
 });
