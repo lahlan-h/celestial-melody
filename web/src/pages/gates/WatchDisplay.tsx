@@ -10,7 +10,7 @@ const WatchDisplay = () => (
       <li>The setup hotspot switches off.</li>
       {/* Hyphens that do not break, as the line ends right at them on most phones */}
       <li>Your phone goes back to your home Wi‑Fi.</li>
-      <li>A new QR code appears on the display. Scan it to continue.</li>
+      <li>A new QR code appears on the display. Scan it, or open celestial.local in your browser, to continue.</li>
     </ol>
     <Note isSmall>
       If the display flashes a red dot instead, the Wi‑Fi details didn&apos;t work. Setup will restart shortly; rejoin

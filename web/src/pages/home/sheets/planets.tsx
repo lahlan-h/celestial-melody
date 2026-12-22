@@ -32,7 +32,7 @@ const PlanetsSheet = () => {
         placeholder={<Placeholder kind="rows" count={6} />}
         isPart
       >
-        {(chosen) => <PlanetsForm settings={chosen} change={settings.change} />}
+        {(chosen) => <PlanetsForm settings={chosen} answered={settings.answered} change={settings.change} />}
       </WhenLoaded>
     </Sheet>
   );
@@ -40,13 +40,14 @@ const PlanetsSheet = () => {
 
 interface PlanetsFormProps {
   settings: Settings;
+  answered: Settings | undefined;
   change: ReturnType<typeof useSettings>["change"];
 }
 
-const PlanetsForm = ({ settings, change }: PlanetsFormProps) => {
+const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
   const { corners, orbits, trails } = settings.planets;
   const hasPlace = settings.weather.place !== null;
-  const version = usePictureVersion(settings, useStatus().data?.time);
+  const version = usePictureVersion(answered, useStatus().data?.time);
   const [corner, setCorner] = useState(0);
   const [swappedWith, setSwappedWith] = useState<number | null>(null);
   const cornerName = CORNER_NAMES[corner]!;

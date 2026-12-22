@@ -1,11 +1,14 @@
 package app
 
 import (
+	"io"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/panelclient"
@@ -98,6 +101,37 @@ func TestSystemdIsToldReadyOnlyOnceThePanelIsConnected(t *testing.T) {
 	r.connectPanel()
 	if !fake.saw("READY=1", patience) {
 		t.Fatal("READY=1 never came after the panel connected")
+	}
+}
+
+// A panel whose hardware is dead sends nothing, and that is no fault of the release.
+func TestWithoutAPanelSystemdIsToldReadyAfterAWhileAndTheHealthCheckIsNot(t *testing.T) {
+	fake := listenAsSystemd(t, time.Hour)
+	synctest.Test(t, func(t *testing.T) {
+		a := &App{display: newDisplay(nil, nil, nil), config: Config{Log: log.New(io.Discard, "", 0)}}
+		go a.announceReady(t.Context())
+
+		time.Sleep(absentPanelPatience - time.Second)
+		synctest.Wait()
+		if len(fake.notifications) > 0 || a.ready.Load() {
+			t.Error("the app was ready before the panel had its time")
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if a.ready.Load() {
+			t.Error("the health check calls an app without a panel ready")
+		}
+		a.display.markStarted()
+		synctest.Wait()
+		if !a.ready.Load() {
+			t.Error("the health check does not notice a panel that comes late")
+		}
+	})
+	if !fake.saw("READY=1", patience) {
+		t.Error("systemd was never told, and would stop the app")
+	}
+	if fake.saw("READY=1", 100*time.Millisecond) {
+		t.Error("systemd was told twice")
 	}
 }
 

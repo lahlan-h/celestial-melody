@@ -88,6 +88,13 @@ type markOrder struct {
 	lasting time.Duration
 }
 
+// Notice is a picture that takes the whole display.
+type Notice struct {
+	Picture *frame.Frame
+	// LightsOffDisplay shows it on a display that is off as well, by hand or by the schedule.
+	LightsOffDisplay bool
+}
+
 // view is what the display is to show, and why.
 type view struct{ showing, because string }
 
@@ -112,7 +119,7 @@ type Director struct {
 	plan    atomic.Pointer[Plan]
 	weather atomic.Pointer[scene.Weather]
 	playing atomic.Pointer[scene.Track]
-	notice  atomic.Pointer[frame.Frame]
+	notice  atomic.Pointer[Notice]
 	mark    atomic.Pointer[markOrder]
 	// offered is the piece that is due next, and asked one that somebody wants to see now. Render empties the
 	// slot of the piece it begins.
@@ -223,8 +230,8 @@ func (d *Director) SetWeather(weather *scene.Weather) { d.weather.Store(weather)
 // another cover, so the same art must keep the same one.
 func (d *Director) SetTrack(track *scene.Track) { d.playing.Store(track) }
 
-// SetNotice sets a picture that takes the whole display, nil for none.
-func (d *Director) SetNotice(notice *frame.Frame) { d.notice.Store(notice) }
+// SetNotice sets the picture that takes the whole display, nil for none.
+func (d *Director) SetNotice(notice *Notice) { d.notice.Store(notice) }
 
 // OfferSpecial hands in the piece that is due next, which waits until its time has come and the display shows
 // a layout. It replaces one that is still waiting, and nil withdraws that.
@@ -353,7 +360,10 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 	// The slide can change here, and the notice can have changed since, so what the scene shows is set last
 	name := d.chooseScene(plan, now)
 	d.publish()
-	d.inputs.Photo, d.inputs.Notice = d.slide.picture, notice
+	d.inputs.Photo, d.inputs.Notice = d.slide.picture, nil
+	if notice != nil {
+		d.inputs.Notice = notice.Picture
+	}
 	d.show(name, plan, now)
 	d.draw(f)
 	d.drawMark(f, now)
@@ -361,13 +371,19 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 }
 
 // decide applies the order of precedence, except that a piece for a special day goes before every layout.
-func (d *Director) decide(plan *Plan, notice *frame.Frame, now time.Time, clockSynced bool) view {
+func (d *Director) decide(plan *Plan, notice *Notice, now time.Time, clockSynced bool) view {
 	if plan.TestPattern != "" {
 		return view{Test, Test}
 	}
-	if notice != nil {
+	usual := d.decideUsual(plan, now, clockSynced)
+	if notice != nil && (usual.showing != Off || notice.LightsOffDisplay) {
 		return view{Setup, Setup}
 	}
+	return usual
+}
+
+// decideUsual is decide without what interrupts the usual pictures.
+func (d *Director) decideUsual(plan *Plan, now time.Time, clockSynced bool) view {
 	if plan.SwitchedOff && !plan.StaysLit {
 		return view{Off, BecausePower}
 	}

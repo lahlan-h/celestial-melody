@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"math"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -17,7 +18,9 @@ import (
 
 const (
 	// joinQR stands for the code for joining the hotspot, whose password is another in every test
-	joinQR  = "the hotspot"
+	joinQR = "the hotspot"
+	// letters stands for that password written out
+	letters = "the password in letters"
 	setupQR = "http://10.42.0.1"
 	ownQR   = "http://192.168.1.20"
 )
@@ -39,10 +42,15 @@ func run(t *testing.T, fake *Fake, test func(device *bench)) {
 }
 
 func runIn(t *testing.T, data string, fake *Fake, test func(device *bench)) {
+	runLate(t, data, fake, 0, test)
+}
+
+// runLate is runIn for an app that is started that long after the device was powered on.
+func runLate(t *testing.T, data string, fake *Fake, uptime time.Duration, test func(device *bench)) {
 	synctest.Test(t, func(t *testing.T) {
 		logged := &bytes.Buffer{}
 		device := &bench{T: t, fake: fake, data: data, logged: logged}
-		device.Setup = New(fake, 80, data, log.New(logged, "", 0))
+		device.Setup = New(fake, 80, data, time.Now().Add(-uptime), log.New(logged, "", 0))
 
 		ctx, stop := context.WithCancel(t.Context())
 		finished := make(chan struct{})
@@ -62,18 +70,46 @@ func (device *bench) wait(duration time.Duration) {
 	synctest.Wait()
 }
 
-func (device *bench) expect(state State, qr string) {
+// shown names what the panel shows for somebody who is setting the device up, "" for nothing.
+func (device *bench) shown() string {
+	device.Helper()
+	notice := device.Status().Notice
+	device.fake.mutex.Lock()
+	defer device.fake.mutex.Unlock()
+	switch {
+	case notice.Password != "":
+		if notice.Password != device.fake.password || notice.HotspotName != DefaultHotspotName ||
+			notice.PageAddress != "10.42.0.1" || notice.QRText != "" {
+			device.Fatalf("the letters are %+v, want the hotspot's password, name and address alone", notice)
+		}
+		return letters
+	case notice.QRText == "WIFI:T:WPA;S:celestial-melody-setup;P:"+device.fake.password+";;":
+		return joinQR
+	}
+	return notice.QRText
+}
+
+func (device *bench) expect(state State, shown string) {
 	device.Helper()
 	synctest.Wait()
-	status := device.Status()
-	device.fake.mutex.Lock()
-	if status.QRText == "WIFI:T:WPA;S:celestial-melody-setup;P:"+device.fake.password+";;" {
-		status.QRText = joinQR
+	if status, got := device.Status(), device.shown(); status.Setup != state || got != shown {
+		device.Fatalf("setup %q showing %q, want %q showing %q\ncalls: %v\nlog: %s",
+			status.Setup, got, state, shown, device.fake.asked(), device.logged)
 	}
-	device.fake.mutex.Unlock()
-	if status.Setup != state || status.QRText != qr {
-		device.Fatalf("setup %q with the QR code %q, want %q with %q\ncalls: %v\nlog: %s",
-			status.Setup, status.QRText, state, qr, device.fake.asked(), device.logged)
+}
+
+// expectTurns checks that these take turns from now on, each for as long as it should.
+func (device *bench) expectTurns(shown ...string) {
+	device.Helper()
+	for _, name := range shown {
+		length := codeLength
+		if name == letters {
+			length = lettersLength
+		}
+		device.expect(SetupNeeded, name)
+		device.wait(length - time.Second)
+		device.expect(SetupNeeded, name)
+		device.wait(time.Second)
 	}
 }
 
@@ -268,20 +304,19 @@ func TestAPhoneThatHasLeftHoldsUpNoRetry(t *testing.T) {
 	})
 }
 
-func TestTheCodesTakeTurnsOnceAPhoneHasJoinedTheHotspot(t *testing.T) {
+func TestTheWaysInTakeTurnsAndTheSetupPageJoinsThemOnceAPhoneHas(t *testing.T) {
 	run(t, NewFake(""), func(device *bench) {
-		device.wait(time.Hour)
-		device.expect(SetupNeeded, joinQR)
+		synctest.Wait()
+		for range 50 {
+			device.expectTurns(joinQR, letters)
+		}
 		if starts := device.fake.count("hotspot"); starts != 1 {
 			t.Errorf("the hotspot was started %d times, which throws off the phones on it", starts)
 		}
 		device.phoneJoins()
 		// At once, and then in turns for as long as it takes, since another phone may have yet to join
-		for range 100 {
-			device.expect(SetupNeeded, setupQR)
-			device.wait(codeLength)
-			device.expect(SetupNeeded, joinQR)
-			device.wait(codeLength)
+		for range 50 {
+			device.expectTurns(setupQR, joinQR, letters)
 		}
 		device.wait(codeLength)
 		device.expect(SetupNeeded, joinQR)
@@ -290,26 +325,31 @@ func TestTheCodesTakeTurnsOnceAPhoneHasJoinedTheHotspot(t *testing.T) {
 	})
 }
 
-func TestADisplayThatWasSetUpShowsTheCodeOnlyNowAndThen(t *testing.T) {
+func TestADisplayThatWasSetUpShowsTheWaysInOnlyNowAndThen(t *testing.T) {
 	fake := absent()
 	run(t, fake, func(device *bench) {
 		device.wait(5*time.Minute + time.Second)
-		seen, turns := 0, 0
-		wasShown := false
+		seen, turns := map[string]int{}, 0
+		wasShown := ""
 		for range 60 * 60 {
-			isShown := device.Status().QRText != ""
-			if isShown {
-				seen++
-				if !wasShown {
-					turns++
-				}
+			shown := device.shown()
+			seen[shown]++
+			if shown == joinQR && wasShown == "" {
+				turns++
 			}
-			wasShown = isShown
+			if shown == letters && wasShown == "" {
+				t.Error("the letters came without the code before them")
+			}
+			wasShown = shown
 			device.wait(time.Second)
 		}
-		// Twice in each run of the hotspot, which lasts five minutes and is then away for 45 seconds
-		if turns < 18 || turns > 22 || seen < turns*18 || seen > turns*22 {
-			t.Errorf("in an hour the code was up %d times for %d seconds together", turns, seen)
+		// Once in each run of the hotspot, which lasts five minutes and is then away for 45 seconds
+		if turns < 10 || turns > 11 {
+			t.Errorf("in an hour the ways in came up %d times", turns)
+		}
+		codes, spelled := seen[joinQR]/turns, seen[letters]/turns
+		if codes < 18 || codes > 21 || spelled < 42 || spelled > 46 {
+			t.Errorf("each time the code was up for %d seconds and the letters for %d", codes, spelled)
 		}
 	})
 }
@@ -317,14 +357,11 @@ func TestADisplayThatWasSetUpShowsTheCodeOnlyNowAndThen(t *testing.T) {
 func TestADisplayThatWasSetUpKeepsTheCodesUpWhileAPhoneIsAtIt(t *testing.T) {
 	fake := absent()
 	run(t, fake, func(device *bench) {
-		device.wait(5*time.Minute + 5*time.Second)
+		device.wait(5*time.Minute + 6*time.Second)
 		device.expect(SetupNeeded, joinQR)
 		device.phoneJoins()
-		for range 6 {
-			device.expect(SetupNeeded, setupQR)
-			device.wait(codeLength)
-			device.expect(SetupNeeded, joinQR)
-			device.wait(codeLength)
+		for range 3 {
+			device.expectTurns(setupQR, joinQR, letters)
 		}
 	})
 }
@@ -349,6 +386,9 @@ func TestTheHotspotsPasswordIsRandomAndKept(t *testing.T) {
 	path := filepath.Join(directory, hotspotPasswordFile)
 
 	first := loadHotspotPassword(directory, logger)
+	if bits := PasswordLength * math.Log2(float64(len(PasswordLetters))); bits < 59 {
+		t.Errorf("the password has %.1f bits, want 59", bits)
+	}
 	if !madePassword.MatchString(first) || loadHotspotPassword(directory, logger) != first {
 		t.Errorf("the password %q is not one of ours, or another at the second start", first)
 	}
@@ -362,7 +402,7 @@ func TestTheHotspotsPasswordIsRandomAndKept(t *testing.T) {
 		t.Errorf("logged %q", logged)
 	}
 
-	for _, damaged := range []string{"", "password", first[:11], first + "\n"} {
+	for _, damaged := range []string{"", "password", first[:15], first + "\n", strings.ToLower(first)} {
 		if err := os.WriteFile(path, []byte(damaged), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -774,13 +814,13 @@ func TestAFailingNetworkManagerNeverEndsSetup(t *testing.T) {
 }
 
 func TestTheQRCodeCarriesAPortOnlyWhenItIsNot80(t *testing.T) {
-	setup := New(NewFake("Home"), 8080, t.TempDir(), log.New(&bytes.Buffer{}, "", 0))
+	setup := New(NewFake("Home"), 8080, t.TempDir(), time.Now(), log.New(&bytes.Buffer{}, "", 0))
 	for status, want := range map[Status]string{
 		{Setup: SetupJoining}: "http://10.42.0.1:8080",
 		{Setup: SetupDone, Online: true, Address: "192.168.1.20"}: "http://192.168.1.20:8080",
 		{Setup: SetupDone}: "",
 	} {
-		if got := setup.code(&state{Status: status}); got != want {
+		if got := setup.notice(&state{Status: status}).QRText; got != want {
 			t.Errorf("%+v: %q, want %q", status, got, want)
 		}
 	}

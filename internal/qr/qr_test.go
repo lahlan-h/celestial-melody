@@ -3,6 +3,7 @@ package qr
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -96,13 +97,31 @@ func TestThePictureIsInvertedAndCentredAtTwoPixelsAModule(t *testing.T) {
 	}
 }
 
+// The standard gives a code of version 3 at level L 53 bytes or 77 alphanumerics.
 func TestTheLongestAddressFitsAndALongerTextIsRefused(t *testing.T) {
-	for _, text := range []string{"", "http://255.255.255.255:65535", strings.Repeat("x", MaxBytes)} {
+	for _, text := range []string{"", "http://255.255.255.255:65535", strings.Repeat("x", 53), strings.Repeat("X", 77)} {
 		if _, err := Frame(text); err != nil {
 			t.Errorf("%q was refused: %v", text, err)
 		}
 	}
-	if picture, err := Frame(strings.Repeat("x", MaxBytes+1)); err == nil || picture != nil {
-		t.Error("a text that is too long was accepted")
+	for _, text := range []string{strings.Repeat("x", 54), strings.Repeat("X", 78)} {
+		if picture, err := Frame(text); err == nil || picture != nil {
+			t.Errorf("%q is too long and was accepted", text)
+		}
+	}
+}
+
+func TestCapitalsAndFiguresAreStoredApartWhereThatTakesLessRoom(t *testing.T) {
+	for text, want := range map[string][]stretch{
+		"":                    nil,
+		"http://10.42.0.1":    {{"http", false}, {"://10.42.0.1", true}},
+		"lower UPPERCASE! at": {{"lower UPPERCASE! at", false}},
+		"lower UPPERCASE!":    {{"lower UPPERCASE!", false}},
+		"WIFI:T:WPA;S:me;P:ABGJLMNPSTWYZABG;;": {
+			{"WIFI:T:WPA", true}, {";S:me;", false}, {"P:ABGJLMNPSTWYZABG", true}, {";;", false}},
+	} {
+		if got := stretches(text); !slices.Equal(got, want) {
+			t.Errorf("%q is stored as %v, want %v", text, got, want)
+		}
 	}
 }

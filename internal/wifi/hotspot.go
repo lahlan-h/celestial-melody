@@ -3,6 +3,7 @@ package wifi
 import (
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -17,17 +18,22 @@ const (
 	// hotspotPasswordFile keeps the setup hotspot's password in the data directory.
 	hotspotPasswordFile = "hotspot-password"
 
-	// The password travels in a QR code, so none of its characters needs escaping there, and none is easily
-	// taken for another by somebody who has to type it after all. Its 60 bits are for the neighbour who records
-	// a phone joining and then guesses at leisure.
-	passwordCharacters = "abcdefghijkmnpqrstuvwxyz23456789"
-	passwordLength     = 12
+	// PasswordLetters are those that the password is made of. The panel writes it out for whoever has to type it, in
+	// its small capitals, so they are the ones that are hardest to confuse there: any two of them differ by at least
+	// four LEDs, and each differs by at least two from every letter that is not among them. V is left out although
+	// it does too, because many small faces draw a U like this one's V. There are no figures, which look too much like
+	// letters (G is one LED from both 6 and 0) and are on another page of a phone's keyboard: the panel says that all
+	// of it is capitals.
+	PasswordLetters = "ABGJLMNPSTWYZ"
+	// PasswordLength makes it 59.2 bits, which are for the neighbour who records a phone joining and then guesses at
+	// leisure.
+	PasswordLength = 16
 )
 
-var madePassword = regexp.MustCompile(`^[a-km-np-z2-9]{12}$`)
+var madePassword = regexp.MustCompile(fmt.Sprintf("^[%s]{%d}$", PasswordLetters, PasswordLength))
 
-// loadHotspotPassword returns this device's own hotspot password, and makes it at the first need. Only the QR
-// code on the panel ever shows it, so whoever joins the hotspot is, or was since the last reset, standing in front
+// loadHotspotPassword returns this device's own hotspot password, and makes it at the first need. Only the
+// panel ever shows it, so whoever joins the hotspot is, or was since the last reset, standing in front
 // of the display.
 func loadHotspotPassword(directory string, logger *log.Logger) string {
 	path := filepath.Join(directory, hotspotPasswordFile)
@@ -54,12 +60,15 @@ func forgetHotspotPassword(directory string, logger *log.Logger) {
 }
 
 func makePassword() string {
-	password := make([]byte, passwordLength)
-	// Never fails: Go ends the program when the system has no randomness
-	rand.Read(password)
-	for index, value := range password {
-		// There are 32 characters, so every one of them is equally likely
-		password[index] = passwordCharacters[int(value)%len(passwordCharacters)]
+	password := make([]byte, 0, PasswordLength)
+	random := make([]byte, 1)
+	for len(password) < PasswordLength {
+		// Never fails: Go ends the program when the system has no randomness
+		rand.Read(random)
+		// Beyond the last whole round of the letters the first of them would come up more often than the others
+		if value := int(random[0]); value < 256-256%len(PasswordLetters) {
+			password = append(password, PasswordLetters[value%len(PasswordLetters)])
+		}
 	}
 	return string(password)
 }

@@ -67,13 +67,13 @@ const Home = () => {
 
 const Controls = ({ settings, status }: { settings: Settings; status: Status }) => {
   const { display, time } = status;
-  const { change, refresh: refreshSettings } = useSettings();
+  const { change, answered, refresh: refreshSettings } = useSettings();
   const followPanel = useFollowPanel();
   const { showLayout, steerSlideshow, stopPiece } = useDisplayActions();
   const albums = useResource<Album[]>("/api/albums").data;
   const isMusicShowing = display.showing === "now-playing";
   const spotify = useResource<Spotify>(isMusicShowing ? "/api/spotify" : null, { pollMs: SPOTIFY_POLL_MS }).data;
-  const version = usePictureVersion(settings, time);
+  const version = usePictureVersion(answered, time);
 
   const [asked, setAsked] = useState<Asked | null>(null);
   const latestAsked = useRef<Asked | null>(null);

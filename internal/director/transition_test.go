@@ -115,7 +115,7 @@ func TestATransitionThatIsInterruptedSetsOutFromWhatIsOnThePanel(t *testing.T) {
 		r.SetTrack(track(true))
 		r.frames(9)
 		halfway := r.picture.At(0, 0)
-		r.SetNotice(photoOf("qr"))
+		r.SetNotice(noticeOf("qr"))
 		r.frame()
 		// One frame of eighteen away from where it was, and not back at the photo or on at the record
 		if got := r.picture.At(0, 0); int(got.R)-int(halfway.R) > 20 || int(halfway.R)-int(got.R) > 20 {

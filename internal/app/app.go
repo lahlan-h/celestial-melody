@@ -50,6 +50,10 @@ const (
 	// Unpacking takes one photo at a time; a second one may be on its way over the network meanwhile
 	simultaneousUploads = 2
 
+	// How long systemd waits for the panel before it is told that the app has started without one. A panel that is
+	// there answers within seconds. This has to stay well under TimeoutStartSec= in celestial-app.service.
+	absentPanelPatience = 30 * time.Second
+
 	// The file systemd-timesyncd creates once it has set the clock from the network
 	clockSyncedFlag = "/run/systemd/timesync/synchronized"
 )
@@ -103,7 +107,7 @@ type App struct {
 	// uploads holds a place for each photo being received
 	uploads chan struct{}
 
-	// ready is true once start-up has finished: the moment systemd is told READY=1
+	// ready is true once the panel has been there, without which no new release is kept
 	ready atomic.Bool
 
 	// updaterSeen is the updater's last answer, nil until it has given one
@@ -128,7 +132,7 @@ type App struct {
 	heldSince time.Time
 
 	// Used by the housekeeping goroutine alone
-	shownQRText string
+	shownNotice wifi.Notice
 	wasUnderWay bool
 	marks       marks
 	agenda      special.Agenda
@@ -164,7 +168,7 @@ func New(config Config) (*App, error) {
 		app.source = app.preview.device
 		app.hub = preview.NewHub(0)
 		app.updater = app.preview.updater
-		app.setup = wifi.New(app.preview.network, config.Port, config.DataDirectory, config.Log)
+		app.setup = wifi.New(app.preview.network, config.Port, config.DataDirectory, poweredOn(app.source), config.Log)
 		app.isClockSet = app.preview.clockSynced.Load
 		transport = app.preview.interrupt(transport)
 		app.library = library.Open(config.DataDirectory, app.preview.freeBytes)
@@ -173,7 +177,7 @@ func New(config Config) (*App, error) {
 		app.hub = preview.NewHub(devicePreviewFramesPerSecond)
 		app.updater = newUpdaterClient(config.UpdaterURL)
 		manager := wifi.NewNMCLI(config.Getenv("HOTSPOT_SSID"), config.Log)
-		app.setup = wifi.New(manager, config.Port, config.DataDirectory, config.Log)
+		app.setup = wifi.New(manager, config.Port, config.DataDirectory, poweredOn(app.source), config.Log)
 		app.isClockSet = isClockSynced
 		app.library = library.Open(config.DataDirectory, nil)
 	}
@@ -211,6 +215,16 @@ func New(config Config) (*App, error) {
 	// The first of these works out tables that the last one of the year must not have to wait for
 	special.NewYearsEnd()
 	return app, nil
+}
+
+// poweredOn is when the device was started, or this app if nobody can tell. The clock is no help, for the Pi has none
+// that runs while it is unplugged.
+func poweredOn(source device.Source) time.Time {
+	uptime := source.Snapshot().UptimeSeconds
+	if !uptime.Available {
+		return time.Now()
+	}
+	return time.Now().Add(-time.Duration(uptime.Value * float64(time.Second)))
 }
 
 // loadPhoto is the library's Frame with a line in the journal, because the director passes over a photo
@@ -316,15 +330,31 @@ func (a *App) feedPanel(ctx context.Context) error {
 
 // announceReady tells systemd that start-up has finished. By then the settings are loaded and the
 // listener is bound, because both come before Run; what is waited for here is the panel.
+//
+// Without a panel systemd is told all the same after a while. It would otherwise stop the app every minute, which
+// takes the dashboard away, and after five times the selector would give the release up for a fault of the hardware.
+// The health check goes on saying that the app is not ready, so a new release that cannot run its panel is not kept.
 func (a *App) announceReady(ctx context.Context) {
+	tellSystemd := func() {
+		if err := sdnotify.Ready(); err != nil {
+			a.config.Log.Printf("systemd was not told the app is ready: %v", err)
+		}
+	}
 	select {
 	case <-ctx.Done():
 		return
 	case <-a.display.started:
+		a.ready.Store(true)
+		tellSystemd()
+		return
+	case <-time.After(absentPanelPatience):
+		a.config.Log.Printf("no panel after %v; the dashboard runs without it", absentPanelPatience)
+		tellSystemd()
 	}
-	a.ready.Store(true)
-	if err := sdnotify.Ready(); err != nil {
-		a.config.Log.Printf("systemd was not told the app is ready: %v", err)
+	select {
+	case <-ctx.Done():
+	case <-a.display.started:
+		a.ready.Store(true)
 	}
 }
 

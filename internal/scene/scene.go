@@ -39,7 +39,7 @@ type Inputs struct {
 	PhotoOverlay Overlay
 	// Track is what is playing, nil when nothing is.
 	Track *Track
-	// Notice is a picture that takes the whole display, such as the QR code of the setup page.
+	// Notice is a picture that takes the whole display: a QR code, or the hotspot's password in letters.
 	Notice *frame.Frame
 }
 

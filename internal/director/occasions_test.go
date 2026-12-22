@@ -249,7 +249,7 @@ func TestAPieceWaitsWhileTheDisplayShowsNoLayout(t *testing.T) {
 	}{
 		{"switched off", func(r *rig) { r.SetPlan(switchedOff(basicPlan())) }, func(r *rig) { r.SetPlan(basicPlan()) },
 			planetsScene},
-		{"a notice", func(r *rig) { r.SetNotice(photoOf("qr")) }, func(r *rig) { r.SetNotice(nil) }, specialScene},
+		{"a notice", func(r *rig) { r.SetNotice(noticeOf("qr")) }, func(r *rig) { r.SetNotice(nil) }, specialScene},
 		{"a test pattern", func(r *rig) {
 			plan := basicPlan()
 			plan.TestPattern = "bars"
@@ -282,7 +282,7 @@ func TestANoticeWaitsForTheEndOfThePieceThatIsPlaying(t *testing.T) {
 	inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
 		r.OfferSpecial(r.piece("birthday"))
 		r.frame()
-		r.SetNotice(photoOf("qr"))
+		r.SetNotice(noticeOf("qr"))
 		r.frames(pieceFrames - 1)
 		r.wantView("on the piece's last frame", Special, Special)
 		r.frame()
@@ -293,7 +293,7 @@ func TestANoticeWaitsForTheEndOfThePieceThatIsPlaying(t *testing.T) {
 
 		r.PlaySpecial(r.piece("valentines"))
 		r.frames(2)
-		r.SetNotice(photoOf("qr"))
+		r.SetNotice(noticeOf("qr"))
 		r.StopSpecial()
 		r.frame()
 		r.wantView("when the piece is stopped", Setup, Setup)

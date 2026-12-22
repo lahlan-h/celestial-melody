@@ -1,5 +1,5 @@
 // Package wifi gets the display onto the home Wi-Fi: it runs the setup hotspot, takes the details the setup
-// page collects, and says what the panel's QR code should carry meanwhile. NetworkManager does the actual
+// page collects, and says what the panel is to show meanwhile. NetworkManager does the actual
 // networking.
 package wifi
 

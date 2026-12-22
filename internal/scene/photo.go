@@ -53,7 +53,7 @@ func drawOverlayWeather(f *frame.Frame, in *Inputs) {
 	DrawSign(f, left-overlayGap-SignSize, overlayTop, in.Weather.Condition, in.Weather.IsDay)
 }
 
-// notice is a prepared picture that takes the whole display, such as a QR code, exactly as it was prepared.
+// notice is a prepared picture that takes the whole display, such as a QR code or the hotspot's password, exactly as it was prepared.
 type notice struct{}
 
 func (notice) Draw(f *frame.Frame, in *Inputs) {

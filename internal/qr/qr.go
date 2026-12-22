@@ -13,9 +13,6 @@ import (
 )
 
 const (
-	// MaxBytes is the longest text of any kind that a code of this size holds.
-	MaxBytes = 53
-
 	size = 17 + 4*3
 
 	pixelsPerModule = 2
@@ -39,16 +36,18 @@ const (
 // its own.
 type level struct {
 	format          int
-	maxBytes        int
 	blocks          int
 	blockDataBytes  int
 	blockCheckBytes int
 }
 
 var (
-	levelQ = level{format: 0b11, maxBytes: 32, blocks: 2, blockDataBytes: 17, blockCheckBytes: 18}
-	levelL = level{format: 0b01, maxBytes: MaxBytes, blocks: 1, blockDataBytes: 55, blockCheckBytes: 15}
+	levelQ = level{format: 0b11, blocks: 2, blockDataBytes: 17, blockCheckBytes: 18}
+	levelL = level{format: 0b01, blocks: 1, blockDataBytes: 55, blockCheckBytes: 15}
 )
+
+// dataBits is how much a code of this level holds.
+func (l level) dataBits() int { return l.blocks * l.blockDataBytes * 8 }
 
 // A code lights nearly half the panel, and at full white that is where the panel's refresh is easiest to
 // see. Half as bright still scans.
@@ -57,9 +56,9 @@ var lit = frame.Color{R: 0x80, G: 0x80, B: 0x80}
 // Frame draws the text as a QR code in the middle of the panel. The dark modules are the lit ones: a lit
 // background was too bright for phones to scan.
 func Frame(text string) (*frame.Frame, error) {
-	if len(text) > MaxBytes {
+	if !Fits(text) {
 		// Without the text, which may hold a password
-		return nil, fmt.Errorf("a text of %d bytes is too long for a QR code, which holds %d", len(text), MaxBytes)
+		return nil, fmt.Errorf("a text of %d bytes is too long for a QR code of this size", len(text))
 	}
 
 	code := encode(text)
@@ -74,6 +73,9 @@ func Frame(text string) (*frame.Frame, error) {
 	}
 	return picture, nil
 }
+
+// Fits reports whether a code of this size holds the text. Capitals and figures take less room than the rest.
+func Fits(text string) bool { return bitsFor(stretches(text)) <= levelL.dataBits() }
 
 // modules is a QR code in the making.
 type modules struct {
@@ -102,20 +104,80 @@ func encode(text string) *modules {
 }
 
 func encodeMasked(text string, mask int) *modules {
+	parts := stretches(text)
 	correction := levelQ
-	if len(text) > levelQ.maxBytes {
+	if bitsFor(parts) > levelQ.dataBits() {
 		correction = levelL
 	}
 	code := &modules{}
 	code.drawPatterns()
 	code.drawFormat(correction, mask)
-	code.drawData(correction.interleave(dataFor(text, correction.blocks*correction.blockDataBytes)), mask)
+	code.drawData(correction.interleave(dataFor(parts, correction.dataBits()/8)), mask)
 	return code
 }
 
-// dataFor packs the text into the code's data bytes. An address is stored in two stretches, "http" as bytes
-// and the rest as alphanumerics, because that is what v0.2.3's library did and the picture is to be the same.
-func dataFor(text string, dataBytes int) []byte {
+// stretch is a part of the text that is stored in one mode.
+type stretch struct {
+	text           string
+	isAlphanumeric bool
+}
+
+func (part stretch) bits() int {
+	if part.isAlphanumeric {
+		return modeBits + alphanumericLengthBits + (len(part.text)*11+1)/2
+	}
+	return modeBits + byteLengthBits + len(part.text)*8
+}
+
+func bitsFor(parts []stretch) int {
+	total := 0
+	for _, part := range parts {
+		total += part.bits()
+	}
+	return total
+}
+
+// stretches divides the text so that a run of alphanumerics is stored as such where that takes fewer bits than
+// bytes would. For an address that is what v0.2.3's library did, and its picture is to be the same.
+func stretches(text string) []stretch {
+	var parts []stretch
+	asBytes := 0 // where the bytes begin that have no stretch yet
+	for start := 0; start < len(text); {
+		end := start
+		for end < len(text) && alphanumeric(text[end]) >= 0 {
+			end++
+		}
+		if end == start {
+			start++
+			continue
+		}
+
+		run := stretch{text[start:end], true}
+		// Kept as bytes, the run joins those on either side of it, which otherwise need a stretch each
+		cost, costAsBytes := run.bits(), len(run.text)*8
+		if start == asBytes {
+			costAsBytes += modeBits + byteLengthBits
+		}
+		if end < len(text) {
+			cost += modeBits + byteLengthBits
+		}
+		if cost < costAsBytes {
+			if start > asBytes {
+				parts = append(parts, stretch{text: text[asBytes:start]})
+			}
+			parts = append(parts, run)
+			asBytes = end
+		}
+		start = end
+	}
+	if asBytes < len(text) {
+		parts = append(parts, stretch{text: text[asBytes:]})
+	}
+	return parts
+}
+
+// dataFor packs the text into the code's data bytes, which must have room for it.
+func dataFor(parts []stretch, dataBytes int) []byte {
 	data := make([]byte, dataBytes)
 	position := 0
 	appendBits := func(value, count int) {
@@ -125,25 +187,27 @@ func dataFor(text string, dataBytes int) []byte {
 		}
 	}
 
-	asBytes, asAlphanumerics := split(text)
-	if asBytes != "" {
-		appendBits(byteMode, modeBits)
-		appendBits(len(asBytes), byteLengthBits)
-		for _, character := range []byte(asBytes) {
-			appendBits(int(character), 8)
+	for _, part := range parts {
+		if !part.isAlphanumeric {
+			appendBits(byteMode, modeBits)
+			appendBits(len(part.text), byteLengthBits)
+			for _, character := range []byte(part.text) {
+				appendBits(int(character), 8)
+			}
+			continue
 		}
-	}
-	if asAlphanumerics != "" {
 		appendBits(alphanumericMode, modeBits)
-		appendBits(len(asAlphanumerics), alphanumericLengthBits)
-		for ; len(asAlphanumerics) >= 2; asAlphanumerics = asAlphanumerics[2:] {
-			appendBits(alphanumeric(asAlphanumerics[0])*len(alphanumerics)+alphanumeric(asAlphanumerics[1]), 11)
+		appendBits(len(part.text), alphanumericLengthBits)
+		rest := part.text
+		for ; len(rest) >= 2; rest = rest[2:] {
+			appendBits(alphanumeric(rest[0])*len(alphanumerics)+alphanumeric(rest[1]), 11)
 		}
-		if asAlphanumerics != "" {
-			appendBits(alphanumeric(asAlphanumerics[0]), 6)
+		if rest != "" {
+			appendBits(alphanumeric(rest[0]), 6)
 		}
 	}
-	appendBits(0, 4)
+	// The end is marked with four bits, or with as many as there is room for
+	appendBits(0, min(4, dataBytes*8-position))
 
 	// The standard's two padding bytes, in turn
 	for index, padding := (position+7)/8, byte(0xEC); index < dataBytes; index++ {
@@ -151,25 +215,6 @@ func dataFor(text string, dataBytes int) []byte {
 		padding ^= 0xEC ^ 0x11
 	}
 	return data
-}
-
-// split divides the text where storing the rest as alphanumerics takes fewer bits than bytes would.
-func split(text string) (asBytes, asAlphanumerics string) {
-	start := len(text)
-	for start > 0 && alphanumeric(text[start-1]) >= 0 {
-		start--
-	}
-
-	length := len(text) - start
-	cost := modeBits + alphanumericLengthBits + (length*11+1)/2
-	costAsBytes := length * 8
-	if start == 0 {
-		costAsBytes += modeBits + byteLengthBits
-	}
-	if cost >= costAsBytes {
-		return text, ""
-	}
-	return text[:start], text[start:]
 }
 
 // alphanumeric returns a character's value in alphanumeric mode, or -1 when it has none.

@@ -111,7 +111,7 @@ func (u *Updater) isLockedFor(request *http.Request) bool {
 		return false
 	}
 	if isOverHotspot(request) {
-		// Whoever has joined the hotspot has scanned the code on the display, and the dashboard asks for no PIN there
+		// Whoever has joined the hotspot has its password from the display, and the dashboard asks for no PIN there
 		return false
 	}
 	cookie, _ := request.Cookie(sessionCookie)

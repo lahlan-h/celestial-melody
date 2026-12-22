@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"math"
 	"math/bits"
 	"strings"
 	"testing"
@@ -10,7 +11,7 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/sky"
 )
 
-const compactLines = "ABCDEFGHIJKLM NOPQRSTUVWXYZ 0123456789 :-,*=° 11:10"
+const compactLines = "ABCDEFGHIJKLM NOPQRSTUVWXYZ 0123456789 :-,.*=° 11:10"
 
 var lettersColor = frame.Color{R: 200, G: 120, B: 40}
 
@@ -83,15 +84,27 @@ func TestNoTwoCharactersAreAlike(t *testing.T) {
 
 func TestLettersThatASegmentDisplayConfusesAreFurtherApart(t *testing.T) {
 	for _, pair := range []string{"S5", "O0", "D0", "Z2", "B8", "I1"} {
-		letter, figure := compactFace.glyphs[pair[0]], compactFace.glyphs[pair[1]]
-		apart := 0
-		for row := range letter.rows {
-			apart += bits.OnesCount8(letter.rows[row] ^ figure.rows[row])
-		}
-		if apart < 2 {
+		if apart := ledsApart(rune(pair[0]), rune(pair[1])); apart < 2 {
 			t.Errorf("%q and %q are %d LEDs apart", pair[0], pair[1], apart)
 		}
 	}
+}
+
+// ledsApart is in how many LEDs two characters of the compact face differ, laid over each other as they fit best.
+func ledsApart(one, other rune) int {
+	wide, narrow := compactFace.glyphs[one], compactFace.glyphs[other]
+	if wide.width < narrow.width {
+		wide, narrow = narrow, wide
+	}
+	fewest := math.MaxInt
+	for shift := range wide.width - narrow.width + 1 {
+		apart := 0
+		for row := range wide.rows {
+			apart += bits.OnesCount8(wide.rows[row] ^ narrow.rows[row]<<shift)
+		}
+		fewest = min(fewest, apart)
+	}
+	return fewest
 }
 
 func TestSmallLettersAreWrittenAsCapitalsAndUnknownOnesAsABar(t *testing.T) {

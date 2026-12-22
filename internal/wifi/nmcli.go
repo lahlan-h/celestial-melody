@@ -54,8 +54,7 @@ func NewNMCLI(hotspotName string, logger *log.Logger) *NMCLI {
 	if name == "" {
 		name = DefaultHotspotName
 	}
-	code := joinCode(name, makePassword())
-	if err := checkName(name); err != nil || len(code) > qr.MaxBytes {
+	if err := checkName(name); err != nil || !qr.Fits(joinCode(name, makePassword())) {
 		logger.Printf("HOTSPOT_SSID is no network's name or does not fit in the QR code, so the hotspot is called %s",
 			DefaultHotspotName)
 		name = DefaultHotspotName

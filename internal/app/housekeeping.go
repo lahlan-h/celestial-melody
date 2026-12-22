@@ -6,12 +6,14 @@ import (
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/director"
+	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/qr"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
 	"github.com/lahlan-h/celestial-melody/internal/thermal"
 	"github.com/lahlan-h/celestial-melody/internal/updater"
 	"github.com/lahlan-h/celestial-melody/internal/weather"
+	"github.com/lahlan-h/celestial-melody/internal/wifi"
 )
 
 const (
@@ -49,7 +51,7 @@ func (a *App) tidy() {
 
 	network := a.setup.Status()
 	a.director.HoldStartup(network.Starting)
-	a.showQRCode(network.QRText)
+	a.showNotice(network.Notice)
 	if underWay := a.setup.IsUnderWay(); underWay != a.wasUnderWay {
 		a.wasUnderWay = underWay
 		a.applySettings()
@@ -86,22 +88,32 @@ func (a *App) observeTemperature() {
 	}
 }
 
-// showQRCode puts the text on the display as a QR code, or takes the last one off when it is empty.
-func (a *App) showQRCode(text string) {
-	if text == a.shownQRText {
+// showNotice puts what somebody needs to set the display up on it, or takes the last such picture off.
+func (a *App) showNotice(wanted wifi.Notice) {
+	if wanted == a.shownNotice {
 		return
 	}
-	a.shownQRText = text
-	if text == "" {
+	a.shownNotice = wanted
+	if picture := a.noticePicture(wanted); picture != nil {
+		a.director.SetNotice(&director.Notice{Picture: picture, LightsOffDisplay: wanted.LightsOffDisplay})
+	} else {
 		a.director.SetNotice(nil)
-		return
 	}
-	picture, err := qr.Frame(text)
-	if err != nil {
-		// Without the text, which can hold the hotspot's password
-		a.config.Log.Printf("a QR code cannot be shown: %v", err)
+}
+
+func (a *App) noticePicture(wanted wifi.Notice) *frame.Frame {
+	switch {
+	case wanted.Password != "":
+		return scene.HotspotPassword(wanted.HotspotName, wanted.Password, wanted.PageAddress)
+	case wanted.QRText != "":
+		picture, err := qr.Frame(wanted.QRText)
+		if err != nil {
+			// Without the text, which can hold the hotspot's password
+			a.config.Log.Printf("a QR code cannot be shown: %v", err)
+		}
+		return picture
 	}
-	a.director.SetNotice(picture)
+	return nil
 }
 
 // isForecastDated is false while nobody can tell the age of the forecast: it is from the card, and the clock is not set.

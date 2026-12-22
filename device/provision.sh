@@ -248,7 +248,7 @@ install_settings_file() {
 #CELESTIAL_PANEL_ARGS=
 
 # The name of the setup hotspot, 23 characters at most. Its password is random, made by the display, and shown
-# only in the QR code on the panel.
+# only on the panel: in a QR code, and in letters for a phone that cannot scan.
 #HOTSPOT_SSID=celestial-melody-setup
 
 # The Spotify app the display logs in with, from developer.spotify.com. Without them there is no Spotify. The

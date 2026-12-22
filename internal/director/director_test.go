@@ -55,7 +55,7 @@ func TestWhatIsShowingFollowsTheOrderOfPrecedence(t *testing.T) {
 					r.OfferSpecial(r.piece("birthday"))
 				}
 				if test.notice {
-					r.SetNotice(&frame.Frame{})
+					r.SetNotice(&Notice{Picture: &frame.Frame{}, LightsOffDisplay: true})
 				}
 				if test.music {
 					r.SetTrack(track(true))
@@ -419,7 +419,7 @@ func TestScenesAreGivenWhatWasHandedIn(t *testing.T) {
 	plan.PhotoOverlay, plan.TwentyFourHour, plan.Fahrenheit = scene.OverlayClockWeather, true, true
 	plan.Planets, plan.Southern = scene.PlanetsLook{Trails: true, Corners: [4]scene.Widget{3: scene.WidgetMoon}}, true
 	inBubble(t, plan, []string{"a"}, func(t *testing.T, r *rig) {
-		weather, notice := &scene.Weather{}, photoOf("qr")
+		weather, notice := &scene.Weather{}, noticeOf("qr")
 		r.SetWeather(weather)
 		r.frame()
 		if in := r.given; in.Weather != weather || !in.TwentyFourHour || !in.Fahrenheit || !in.ClockSynced ||
@@ -429,7 +429,7 @@ func TestScenesAreGivenWhatWasHandedIn(t *testing.T) {
 		}
 		r.SetNotice(notice)
 		r.frame()
-		if r.given.Notice != notice {
+		if r.given.Notice != notice.Picture {
 			t.Error("the notice scene was not given the notice")
 		}
 	})
@@ -552,7 +552,7 @@ func TestRenderDoesNotAllocateInAnySteadyState(t *testing.T) {
 			r.SetTrack(nil)
 		}, nowPlayingScene},
 		{"nothing playing", NowPlaying, quiet, restScene},
-		{"a notice", Photos, func(r *rig) { r.SetNotice(&frame.Frame{}) }, noticeScene},
+		{"a notice", Photos, func(r *rig) { r.SetNotice(&Notice{Picture: &frame.Frame{}, LightsOffDisplay: true}) }, noticeScene},
 		{"a mark", Planets, func(r *rig) { r.ShowMark(scene.MarkUpdating, 0) }, planetsScene},
 		{"a test pattern", Planets, func(r *rig) {
 			plan := basicPlan()
@@ -650,7 +650,7 @@ func TestANoticeThatComesNowAndThenDoesNotHoldASlowSlideshowUp(t *testing.T) {
 					shown = append(shown, name)
 				}
 			}
-			r.SetNotice(photoOf("qr"))
+			r.SetNotice(noticeOf("qr"))
 			r.frame()
 			r.wantDrawn("while there is a notice", noticeScene)
 			r.after(20 * time.Second)

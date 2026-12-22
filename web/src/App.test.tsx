@@ -124,7 +124,13 @@ test("the PIN page says what to do about a forgotten PIN", async () => {
   const help = document.querySelector("details")!;
   expect(help.open).toBe(false);
   expect(help.querySelector("summary")!.textContent).toBe("Forgot your PIN?");
-  expect(help.querySelectorAll("li")).toHaveLength(4);
+  expect(help.querySelectorAll("li")).toHaveLength(6);
+  // The way in for a phone that cannot scan, and for a display that is off
+  expect(help.textContent).toContain("type the 16 capitals without spaces");
+  expect(help.textContent).toContain("open 10.42.0.1 in your browser");
+  expect(help.textContent).toContain("stays dark: unplug it and plug it back in");
+  // A display that hears nothing from the phone for five minutes goes back to the saved network
+  expect(help.textContent).toContain("keep your phone awake with the setup page open");
 });
 
 test("a display out of reach covers the pages, and what was typed is there when it is back", async () => {

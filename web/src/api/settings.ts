@@ -57,6 +57,8 @@ const sendPatch = (patch: SettingsPatch): Promise<void> => {
 };
 
 interface SettingsResource extends Omit<Resource<Settings>, "change"> {
+  /** The settings as the display last gave them, without the changes that it has yet to answer. */
+  answered: Settings | undefined;
   /**
    * Shows the change at once and sends it. A refused change goes back to what it was, with a message saying
    * why. Resolves to whether the display took it.
@@ -89,5 +91,5 @@ export const useSettings = (): SettingsResource => {
     }
   };
 
-  return { data, error, isRefreshing, refresh, change, save };
+  return { data, answered: confirmed, error, isRefreshing, refresh, change, save };
 };

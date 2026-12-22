@@ -68,14 +68,10 @@ already done says so and changes nothing, and an existing data filesystem is nev
 ### 4. After the restart
 
 The panel should show its dim dot early in the boot, and the app's picture once the app runs (how many
-seconds after power is one of the things to measure). Then:
-
-```
-ssh -t pi@celestial.local sudo celestial-install/device/acceptance/survey.sh | tee survey.txt
-```
-
-and go on with `acceptance/README.md`. Step 1 there is the list of things to confirm after this first
-restart, because none of them could be checked without the Pi.
+seconds after power is one of the things to measure). On your Wi-Fi that picture is a QR code with the display's own
+address, until the dashboard has been opened once. Then go on with stage 1 of
+[acceptance/README.md](acceptance/README.md#stage-1-a-quarter-of-an-hour): it confirms what could not be checked without
+the Pi, and runs the survey itself.
 
 ## What provision.sh changes, and why
 
@@ -213,7 +209,10 @@ How they hold together:
 - **A panel that hangs** (the hardware it waits for stopped answering) is killed by its watchdog after 15 s and
   started again. If it hangs at every start this goes on for ever, on purpose: a start every 16 s stays under the
   panel's start limit, so no release is given up for a fault of the hardware. `WatchdogSec=` and the start limit
-  have to be changed together. A release whose panel does not send `WATCHDOG=1` cannot run with this unit.
+  have to be changed together. The app runs on without a panel, also when it never had one since the start: after 30
+  seconds it tells systemd that it has started, so the dashboard stays up. Its health check goes on saying "not ready", so
+  an update whose panel does not run is still taken back. A release whose panel does not send `WATCHDOG=1` cannot run
+  with this unit.
 - **If the selector itself fails**, the device still lights up. `helpers/select-generation` then points
   `/run/celestial/current` at the factory copy by its fixed path, and `helpers/unit-kept-failing` does
   the restarting itself after 30 s when `selector fallback` fails. No path ends in a unit that stays failed.
@@ -234,10 +233,13 @@ How they hold together:
 
 The app sets the Wi-Fi up, through NetworkManager's `nmcli`. Nobody needs a computer for it:
 
-1. A display without a saved network starts a hotspot of its own and shows a QR code. Scanned with a phone's
-   camera, it joins the phone to the hotspot. The panel then shows the address of the setup page as a QR code, in
-   turns with the first one, 20 seconds each. On that page the person enters the home Wi-Fi's name and password
-   and a new 4-digit PIN.
+1. A display without a saved network starts a hotspot of its own and shows two ways to join it, in turns: a QR code
+   for a phone's camera, for 20 seconds, and the password in letters, for 45. The second is for a phone that cannot
+   join from a code: choose `celestial-melody-setup`, whose name stands above the letters, in its Wi-Fi list and type the
+   16 capitals, without spaces. Once a
+   phone has joined, a QR code with the address of the setup page comes first, for 20 seconds, and the other two take
+   turns with it. The address, `10.42.0.1`, also stands under the letters. On that page the person enters the home
+   Wi-Fi's name and password and a new 4-digit PIN.
 2. The display joins that network and shows another QR code, with its new address. It stays until the dashboard
    has been opened once.
 3. If the details were wrong, a red dot flashes and the hotspot comes back.
@@ -246,16 +248,19 @@ A display provisioned with the Imager's Wi-Fi skips the first step, and has no P
 
 | What happens | What the display does |
 | --- | --- |
-| The saved network is missing at power on | Waits five minutes, then starts the hotspot. The usual pictures carry on, and the QR code comes between them for 20 seconds every three minutes; once a phone has joined the hotspot, the codes stay up. About every five minutes the display tries the saved network again, or after 15 while a phone is in the middle of setup. |
+| The saved network is missing at power on | Waits five minutes, then starts the hotspot. The usual pictures carry on, and the code and the letters come between them, together for 65 seconds, about every six minutes; once a phone has joined the hotspot, they stay up. About every five minutes the display tries the saved network again, or after 15 while a phone is in the middle of setup. |
+| The same, on a display that is off, by hand or by the schedule | It lights up for the codes only during the first 30 minutes after power on, and then stays dark. Unplugging it and plugging it back in brings them back. A phone that has the setup page open when the 30 minutes are over keeps them until five minutes after it was last heard from. One that has only joined keeps them until 35 minutes after power on at the latest, because a phone that has been on the hotspot before joins it by itself. A restart of the app alone does not count as power on. Without the internet a display that has just been powered on does not know the time, so it cannot follow the schedule and is on until it does; one that was switched off by hand is off all the same. |
+| A display that has never been set up, or was reset, is off by an old setting | Shows its codes all the time, until the dashboard has been opened. |
 | The Wi-Fi drops while it is running | The display carries on, and NetworkManager joins again by itself. It stops trying once a router has refused the password, so after ten minutes the app asks for the saved network too, and again every five. There is no hotspot until the next power on. |
-| The PIN is forgotten | Switch the router off, unplug the display and plug it back in, wait for the QR code and set it up again with a new PIN, with the router back on by the time the Wi-Fi details are sent. The dashboard's PIN page says so too. Nothing else is lost. |
+| The PIN is forgotten | Switch the router off, unplug the display and plug it back in, wait about five minutes for the code or the letters and set it up again with a new PIN, with the router back on by the time the Wi-Fi details are sent. Until then the phone has to stay awake with the setup page open: when it has been silent for five minutes the display tries the saved network, and is back on it with the old PIN. A display that is off shows them too, for the first half hour. The dashboard's PIN page says all this as well. Nothing else is lost. |
 | Somebody guesses at the PIN | After five wrong ones an address waits a minute, after five more ten minutes, then an hour each time. All addresses together get 15 wrong ones, and one more every two minutes; until then every phone that has yet to enter the PIN waits too. The journal names the address, never the PIN. |
 | "Reset this display" in Settings, under "About this display" | Forgets the Wi-Fi, Spotify, the PIN and the dates of the birthday and the anniversary, ends a test pattern, and starts setup again, with a new password for the hotspot. The photos and the other settings stay, the place for the weather among them: delete the photos first for a display that goes to somebody else. |
 
 The hotspot is called `celestial-melody-setup`, or what `HOTSPOT_SSID` in `device.env` says. Its password is random,
-made by each display when it first needs one and again after a reset, and kept in `/data/app/hotspot-password`. It is
-shown only in the QR code on the panel, which a test pattern does not cover during setup, so whoever is on the hotspot
-has stood in front of the display since its last reset. That is why setting it up there
+made by each display when it first needs one and again after a reset, and kept in `/data/app/hotspot-password`. It has
+16 letters, each one of 13 that are hard to confuse on the panel, which is 59.2 bits. It is shown only on the panel,
+as a QR code and in letters, which a test pattern does not cover during setup, so whoever is on the hotspot has stood
+in front of the display since its last reset. That is why setting it up there
 replaces a forgotten PIN without asking for it; the new PIN and the new network take the place of the old ones only
 once the network has been joined. Until setup is done the dashboard shows and changes nothing else.
 
@@ -433,7 +438,8 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
   the updater: `provision.sh` on a copy of the stock `config.txt`, `cmdline.txt` and `fstab`, run twice,
   with the second run changing nothing; the boot; a restart of the app leaving the panel alone; a new
   generation; the start limit and the fallback; a failing `selector select`; a failing
-  `selector fallback`; the app's watchdog and the panel's; the deadline timer; a boot without `/data`; a damaged data
+  `selector fallback`; the app's watchdog and the panel's; a panel that is dead from the start; the deadline timer;
+  a boot without `/data`; a damaged data
   filesystem repaired at boot; one repaired into an empty filesystem, with its directories put back; a
   destroyed one leaving `/data` unmounted; the erase; the acceptance scripts against a canned
   `/api/status`.
@@ -462,8 +468,9 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
 - The loop-mounted image on the real card: its speed, and its behaviour over power cuts.
 - Wi-Fi power saving off and Bluetooth off on this board with this system.
 - `install-release.sh` over a real SSH connection with a key that needs a touch.
-- `acceptance/loads.sh wifi` and `sd`, `acceptance/blind.sh loads`, `acceptance/survey.sh` on the Pi's own
-  `/proc` and `/sys`, and every number in `acceptance/README.md`.
+- `acceptance/loads.sh wifi` and `sd`, `acceptance/blind.sh loads`, and the other acceptance scripts (`survey.sh`,
+  `look.sh`, `faults.sh`, `boots.sh`, `wifi.sh`, `cycle.sh`, `soak.sh`, `soaks.sh`) on the Pi's own `/proc` and `/sys` and with
+  the real panel, and every number in `acceptance/README.md`.
 - How long the check, a repair and an erase of the 4 GiB image take on the card, during which the panel
   is dark.
 

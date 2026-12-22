@@ -28,8 +28,8 @@ A 64x64 LED display that runs by itself: a Raspberry Pi Zero 2 W driving an Adaf
 
 Everything is chosen on a dashboard that the display serves itself, at `http://celestial.local`: from a phone on
 the same Wi-Fi, behind a 4-digit PIN. The first time, the display opens a hotspot and shows a QR code to join it,
-then one for its setup page ([how that goes](device/README.md#wi-fi-setup)). Without the internet it carries on
-with what it has.
+with the password in letters for a phone that can't, then a code for its setup page
+([how that goes](device/README.md#wi-fi-setup)). Without the internet it carries on with what it has.
 
 ### Spotify
 

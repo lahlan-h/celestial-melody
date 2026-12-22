@@ -124,7 +124,7 @@ func (a *App) whyNoPiece() string {
 	case shown.Showing == director.Test:
 		return "The display is showing a test pattern. End that first."
 	case shown.Showing == director.Setup:
-		return "The display is showing a QR code. Finish setting it up first."
+		return "The display is being set up. Finish that first."
 	case !a.display.clockSynced.Load():
 		return "The display doesn't know the date yet. It asks the internet for it."
 	}

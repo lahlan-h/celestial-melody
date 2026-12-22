@@ -186,7 +186,7 @@ func TestSetupShowsItsCodeTakesTheDetailsAndEnds(t *testing.T) {
 	var network *wifi.Fake
 	r := startApp(t, false, func(a *App) {
 		network = wifi.NewFake("")
-		a.setup = wifi.New(network, 80, a.config.DataDirectory, a.config.Log)
+		a.setup = wifi.New(network, 80, a.config.DataDirectory, time.Now(), a.config.Log)
 	})
 	r.connectPanel()
 	r.statusBecomes("the setup's QR code", "display", func(display map[string]any) bool {
@@ -234,7 +234,7 @@ func TestSetupShowsItsCodeTakesTheDetailsAndEnds(t *testing.T) {
 func TestNothingButSetupIsOpenWhileTheDisplayIsBeingSetUp(t *testing.T) {
 	// A display without a PIN, as a reset leaves it
 	r := startApp(t, false, func(a *App) {
-		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, a.config.Log)
+		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, time.Now(), a.config.Log)
 	})
 	r.waitForSetup()
 	for _, route := range lockedRoutes {
@@ -251,7 +251,7 @@ func TestAPINIsReplacedOverTheHotspotOnlyOnceTheNewNetworkIsJoined(t *testing.T)
 		if err := a.guard.Set("1234"); err != nil {
 			t.Fatal(err)
 		}
-		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, a.config.Log)
+		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, time.Now(), a.config.Log)
 	})
 	submit := func(password string) {
 		t.Helper()
@@ -405,7 +405,7 @@ func TestSetupIsRefusedWhileThePINCouldNotBeSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := startAppIn(t, directory, false, func(a *App) {
-		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, a.config.Log)
+		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, time.Now(), a.config.Log)
 	})
 	r.waitForSetup()
 	if err := os.RemoveAll(directory); err != nil {
@@ -420,7 +420,7 @@ func TestSetupIsRefusedWhileThePINCouldNotBeSaved(t *testing.T) {
 
 func TestAPINThatCouldNotBeSavedAfterAllIsNotPassedOver(t *testing.T) {
 	r := startApp(t, false, func(a *App) {
-		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, a.config.Log)
+		a.setup = wifi.New(wifi.NewFake(""), 80, a.config.DataDirectory, time.Now(), a.config.Log)
 	})
 	r.waitForSetup()
 	// Nothing can be renamed onto a directory that holds something, whoever tries
@@ -436,6 +436,12 @@ func TestAPINThatCouldNotBeSavedAfterAllIsNotPassedOver(t *testing.T) {
 
 func TestAResetDoesNotKeepTheSetupsCodeWaitingForAPiece(t *testing.T) {
 	r := startApp(t, true, nil)
+	// Before that a visit does not count, and the code of the dashboard's address would cover the piece
+	for deadline := time.Now().Add(patience); !r.app.setup.Status().Online; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the display never came online")
+		}
+	}
 	r.jsonFrom(http.MethodGet, "/api/session", "", nil)
 	r.shows("planets", "chosen")
 	if code, body := r.post("/api/display/special", `{"piece":"new-year"}`); code != http.StatusOK {

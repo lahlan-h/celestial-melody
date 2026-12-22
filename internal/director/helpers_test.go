@@ -117,6 +117,8 @@ func photoOf(id string) *frame.Frame {
 	return picture
 }
 
+func noticeOf(id string) *Notice { return &Notice{Picture: photoOf(id)} }
+
 func basicPlan() Plan {
 	return Plan{
 		Layout:          Planets,

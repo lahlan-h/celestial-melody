@@ -65,13 +65,23 @@ const EnterPin = ({ onUnlocked }: { onUnlocked: () => void }) => {
         <summary>Forgot your PIN?</summary>
         <Note>Set the display up again, standing by it. Your photos, settings and Spotify stay as they are.</Note>
         <ol className={styles.steps}>
+          <li>Take screenshots of all these steps. This page goes away with your Wi‑Fi.</li>
           <li>Switch your router off, then unplug the display and plug it back in.</li>
           <li>
-            Wait for a QR code to appear on the display. The first comes after about five minutes, for 20 seconds, and
-            then again every few minutes.
+            Wait about five minutes. The display shows a QR code for 20 seconds, then a Wi‑Fi password in letters for 45
+            seconds, and both again about every six minutes. If the display was switched off, it stops after half an hour
+            and stays dark: unplug it and plug it back in to see them again.
           </li>
-          <li>Scan it to join the display&apos;s own Wi‑Fi. The code then changes: scan the new one too.</li>
-          <li>Switch the router back on. When your Wi‑Fi is back, enter its details and a new PIN on your phone.</li>
+          <li>
+            Scan the code to join the display&apos;s own Wi‑Fi. If your phone can&apos;t, take a photo of the password, choose
+            celestial-melody-setup in your phone&apos;s Wi‑Fi list and type the 16 capitals without spaces.
+          </li>
+          <li>The display then shows a new code. Scan it too, or open 10.42.0.1 in your browser.</li>
+          <li>
+            Switch the router back on. Until your Wi‑Fi is back, keep your phone awake with the setup page open, or the
+            display goes back to your Wi‑Fi with the old PIN. Then enter your Wi‑Fi&apos;s details and a new PIN. If the
+            page stops answering first, begin again at step 2.
+          </li>
         </ol>
       </details>
     </GateFrame>

@@ -21,7 +21,8 @@ EnvironmentFile=-/etc/celestial/device.env
 # start-app execs /run/celestial/current/app with --data=/data/app, or with --data=/run/celestial/volatile
 # when /data is not usable
 ExecStart=/usr/local/lib/celestial/start-app
-# READY=1 comes only once the panel socket is connected; the render loop then sends WATCHDOG=1
+# READY=1 comes once the panel is connected, or after 30 seconds without one: a dead panel is no fault of the app, and
+# stopped here time after time its release would be marked bad. WATCHDOG=1 follows as long as the render loop lives.
 TimeoutStartSec=60
 WatchdogSec=30
 # An app that ignores SIGTERM would, at systemd's 90 seconds, start too rarely ever to reach the start limit
