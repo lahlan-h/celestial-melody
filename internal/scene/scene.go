@@ -7,19 +7,81 @@ import (
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/sky"
 )
 
 // Inputs is everything a scene may know about the moment it draws. Scenes take time from here and
 // never from the system clock, so a frame can be reproduced in a test and a stall never becomes a jump.
+// Whatever a pointer here leads to is never changed once it has been handed in.
 type Inputs struct {
 	// Tick counts the frames shown so far. Animation advances by it and by nothing else.
 	Tick uint64
 	// TicksPerSecond is how many frames the panel shows a second.
 	TicksPerSecond int
-	// Now is the wall-clock time, for scenes that show it. It jumps when the clock is first set.
+	// Now is the wall-clock time in the zone the display shows. It jumps when the clock is first set.
 	Now time.Time
 	// ClockSynced is false until the device has learnt the time from the network.
 	ClockSynced bool
+
+	// TwentyFourHour and Fahrenheit are how the owner reads the time and the temperature.
+	TwentyFourHour bool
+	Fahrenheit     bool
+
+	// Weather is nil when there is none worth showing: no place chosen, never fetched, or too old.
+	Weather *Weather
+	// Quote is today's. Its Text is empty when quotes are switched off.
+	Quote Quote
+	// Photo is the picture the photo scene shows, nil when there is none.
+	Photo        *frame.Frame
+	PhotoOverlay Overlay
+	// Track is what is playing, nil when nothing is.
+	Track *Track
+	// Notice is a picture that takes the whole display, such as the QR code of the setup page.
+	Notice *frame.Frame
+}
+
+// Weather is the weather as the panel shows it. Temperatures are in Celsius; a scene converts them.
+type Weather struct {
+	Condition   sky.Condition
+	IsDay       bool
+	Temperature float64
+	High, Low   float64
+	// PrecipitationChance is the chance of rain or snow in the coming hours, in percent.
+	PrecipitationChance int
+	// Sunrise and Sunset are today's, or zero when they are not known.
+	Sunrise, Sunset time.Time
+}
+
+// Quote is a quote of the day.
+type Quote struct {
+	Text, Author string
+}
+
+// Overlay is what the photo scene draws over a photo.
+type Overlay uint8
+
+const (
+	OverlayNone Overlay = iota
+	OverlayClock
+	OverlayClockWeather
+)
+
+// CoverSize is the width and height of album art as the now-playing scene is given it: more pixels
+// than the panel has, so that it can be turned without losing detail.
+const CoverSize = 128
+
+// Cover is album art, as rows of R G B.
+type Cover struct {
+	Pix [CoverSize * CoverSize * 3]uint8
+}
+
+// Track is what is playing.
+type Track struct {
+	Title, Artist string
+	// Playing is false while the music is paused.
+	Playing bool
+	// Cover is nil until the art has arrived.
+	Cover *Cover
 }
 
 // Scene draws one display mode.
@@ -27,6 +89,12 @@ type Scene interface {
 	// Draw paints the whole frame, which arrives holding whatever was shown last. It is called once
 	// for every frame shown and must not allocate.
 	Draw(f *frame.Frame, in *Inputs)
+}
+
+// Finite is a scene that comes to an end, such as a quote that has been read through.
+type Finite interface {
+	// Done reports whether the scene has shown everything it has to show.
+	Done(in *Inputs) bool
 }
 
 // scenes lists every scene by the name the settings and the dashboard use. The first eight are the
