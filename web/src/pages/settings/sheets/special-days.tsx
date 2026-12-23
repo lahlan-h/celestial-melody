@@ -86,13 +86,11 @@ const Obstacle = ({ text }: { text: string | undefined }) =>
 const describeRefusal = (reason: string | undefined, place: Place | null) =>
   reason && `This won't play${place ? ` in ${place.name}` : ""}. ${reason}`;
 
-/** What the schedule does to the end of the year, which begins before midnight and goes on after it. */
-const describeNewYearObstacle = ({ enabled, entries }: Settings["schedule"]): string | undefined => {
-  const isOffAt = (time: string) => enabled && findScheduleEntry(entries, time)?.show === "off";
-  if (isOffAt("23:59")) return "The schedule has the display off at midnight, so this won't play.";
-  if (isOffAt("00:00")) return "The schedule switches the display off at midnight, before the new year shows.";
-  return undefined;
-};
+/** What the schedule does to the end of the year. It begins before midnight, and once begun it plays to its end. */
+const describeNewYearObstacle = ({ enabled, entries }: Settings["schedule"]): string | undefined =>
+  enabled && findScheduleEntry(entries, "23:59")?.show === "off"
+    ? "The schedule has the display off by then, so this won't play."
+    : undefined;
 
 /** The days that have a piece of their own, which takes the display over for a few seconds. */
 const SpecialDays = () => {

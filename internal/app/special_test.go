@@ -189,3 +189,37 @@ func TestTheEndOfTheYearInterruptsAPieceThatSomebodyAskedFor(t *testing.T) {
 		t.Errorf("ten seconds before midnight %q plays", got)
 	}
 }
+
+func TestTheEndOfTheYearPlaysOutWhenTheScheduleSwitchesTheDisplayOffAtMidnight(t *testing.T) {
+	directory := t.TempDir()
+	notNew(t, directory)
+	a := idleApp(t, directory,
+		`{"schedule":{"enabled":true,"entries":[{"from":"00:00","to":"07:00","show":"off"}]}}`)
+	midnight := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+	const framesPerSecond = 30
+	var picture frame.Frame
+	a.director.GoDark()
+	a.offerSpecial(midnight.Add(-special.YearsEndLead - 2*time.Second))
+
+	frames := 0
+	renderUntil := func(end time.Time) (off bool) {
+		for ; ; frames++ {
+			now := midnight.Add(-special.YearsEndLead + time.Duration(frames)*time.Second/framesPerSecond)
+			if now.After(end) {
+				return off
+			}
+			off = a.director.Render(&picture, now, true, framesPerSecond)
+		}
+	}
+	for _, second := range []time.Duration{-1, 0, 4} {
+		off := renderUntil(midnight.Add(second * time.Second))
+		if got := a.director.Status().Piece; got != "new-year" || off {
+			t.Fatalf("%d seconds after midnight %q plays and off is %t, want the end of the year on a lit panel",
+				second, got, off)
+		}
+	}
+	if off := renderUntil(midnight.Add(6 * time.Second)); !off || a.director.Status().Because != director.BecauseSchedule {
+		t.Errorf("when the piece is over off is %t because of %q, want the schedule to have the display off",
+			off, a.director.Status().Because)
+	}
+}

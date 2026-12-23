@@ -23,6 +23,7 @@ A 64x64 LED display that runs by itself: a Raspberry Pi Zero 2 W driving an Adaf
   day of birth on a birthday, the sky of that night on an anniversary, a heart in the summer sky on 14 February,
   and an hourglass for the last ten seconds of the year. They play at 8:00 and 20:00 (the anniversary at midnight
   too); one that falls while the display is dark plays when it is next lit that day, except the end of the year.
+  Once begun, the end of the year plays out even if the schedule switches the display off at midnight.
   The two dates are kept on the device and nowhere else, and "Reset this display" forgets them. The two sky pieces
   need a place for the weather, in the southern hemisphere.
 

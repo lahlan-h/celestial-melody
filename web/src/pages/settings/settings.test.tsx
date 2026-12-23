@@ -253,7 +253,7 @@ test("a day that will have no surprise says why, and says so no longer once it w
 });
 
 test("the New Year's surprise is said not to play on a display that is off by then", async () => {
-  const words = "The schedule has the display off at midnight, so this won't play.";
+  const words = "The schedule has the display off by then, so this won't play.";
   await open("special-days");
   expect(pageText()).toContain(words);
   await click("New Year");
@@ -274,14 +274,11 @@ test("without a place, a day that needs one is said not to play", async () => {
   expect(pageText()).toContain("This won't play. Choose a place first.");
 });
 
-test.each([
-  ["00:00", true],
-  ["00:01", false],
-])("a schedule with the display off from %s cuts the New Year's surprise short: %s", async (from, isCutShort) => {
-  kept = { ...SETTINGS, schedule: { enabled: true, entries: [{ from, to: "07:00", show: "off" }] } };
+test("a schedule that switches the display off at midnight lets the New Year's surprise finish", async () => {
+  kept = { ...SETTINGS, schedule: { enabled: true, entries: [{ from: "00:00", to: "07:00", show: "off" }] } };
   await open("special-days");
-  const words = "The schedule switches the display off at midnight, before the new year shows.";
-  expect(pageText().includes(words)).toBe(isCutShort);
+  expect(pageText()).toContain("The last ten seconds of the year");
+  expect(pageText()).not.toContain("The schedule");
 });
 
 test("each switch of the special days changes its own day", async () => {

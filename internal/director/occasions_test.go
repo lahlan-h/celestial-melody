@@ -278,6 +278,142 @@ func TestAPieceWaitsWhileTheDisplayShowsNoLayout(t *testing.T) {
 	}
 }
 
+func TestAPieceThatCannotWaitOutlastsTheScheduleSwitchingTheDisplayOff(t *testing.T) {
+	scheduledOff := func() Plan {
+		plan := basicPlan()
+		plan.Schedule = []ScheduleEntry{{Show: Off}}
+		return plan
+	}
+	lastMoment := func(r *rig) *SpecialPiece {
+		piece := r.piece("new-year")
+		piece.CannotWait = true
+		return piece
+	}
+
+	t.Run("to its end", func(t *testing.T) {
+		inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+			r.OfferSpecial(lastMoment(r))
+			r.frames(5)
+			r.SetPlan(scheduledOff())
+			r.frames(pieceFrames - 5)
+			r.wantView("on its last frame", Special, Special)
+			r.wantDrawn("on its last frame", specialScene)
+			if r.off {
+				t.Error("the panel is off on the piece's last frame")
+			}
+			r.frame()
+			r.wantView("when it is over", Off, BecauseSchedule)
+			if !r.off {
+				t.Error("the panel stays lit when the piece is over")
+			}
+		})
+	})
+
+	t.Run("unless it is stopped", func(t *testing.T) {
+		inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+			r.OfferSpecial(lastMoment(r))
+			r.frames(5)
+			r.SetPlan(scheduledOff())
+			r.frame()
+			r.StopSpecial()
+			r.frame()
+			r.wantView("when it is stopped", Off, BecauseSchedule)
+		})
+	})
+
+	// finishing leaves the piece five frames in, on a display that the schedule has had off for one frame
+	finishing := func(r *rig) {
+		r.OfferSpecial(lastMoment(r))
+		r.frames(5)
+		r.SetPlan(scheduledOff())
+		r.frame()
+		r.wantView("once the schedule has the display off", Special, Special)
+	}
+
+	t.Run("but not somebody switching it off", func(t *testing.T) {
+		inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+			finishing(r)
+			r.SetPlan(switchedOff(scheduledOff()))
+			r.frame()
+			r.wantView("at once", Off, BecausePower)
+			r.SetPlan(scheduledOff())
+			r.frame()
+			r.wantView("switched on again", Off, BecauseSchedule)
+		})
+	})
+
+	t.Run("nor a test pattern", func(t *testing.T) {
+		inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+			finishing(r)
+			plan := scheduledOff()
+			plan.TestPattern = "bars"
+			r.SetPlan(plan)
+			r.frame()
+			r.wantView("at once", Test, Test)
+			r.SetPlan(scheduledOff())
+			r.frame()
+			r.wantView("when the pattern is ended", Off, BecauseSchedule)
+		})
+	})
+
+	t.Run("nor the panel going off to cool down", func(t *testing.T) {
+		inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+			finishing(r)
+			r.GoDark()
+			r.frame()
+			r.wantView("when frames are asked for again", Off, BecauseSchedule)
+			if !r.off {
+				t.Error("the panel is lit again after it went dark")
+			}
+		})
+	})
+
+	t.Run("and a notice for a display that is off waits for its end", func(t *testing.T) {
+		inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+			finishing(r)
+			r.SetNotice(&Notice{Picture: photoOf("qr"), LightsOffDisplay: true})
+			r.frames(pieceFrames - 6)
+			r.wantView("on the piece's last frame", Special, Special)
+			r.frame()
+			r.wantView("when it is over", Setup, Setup)
+		})
+	})
+
+	t.Run("and a piece that comes again does not", func(t *testing.T) {
+		inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+			r.OfferSpecial(r.piece("birthday"))
+			r.frames(5)
+			r.SetPlan(scheduledOff())
+			r.frame()
+			r.wantView("at once", Off, BecauseSchedule)
+		})
+	})
+
+	t.Run("nor does one begin on a display that is off already", func(t *testing.T) {
+		inBubble(t, scheduledOff(), nil, func(t *testing.T, r *rig) {
+			r.OfferSpecial(lastMoment(r))
+			r.frames(5)
+			r.wantView("at its time", Off, BecauseSchedule)
+			if !r.HasOffer() {
+				t.Error("the piece was used up unseen")
+			}
+		})
+	})
+
+	t.Run("and none that is asked for takes its place meanwhile", func(t *testing.T) {
+		inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
+			r.OfferSpecial(lastMoment(r))
+			r.frames(5)
+			r.SetPlan(scheduledOff())
+			r.PlaySpecial(r.piece("valentines"))
+			r.frames(2)
+			if got := r.Status().Piece; got != "new-year" {
+				t.Errorf("playing %q, want the piece that was playing", got)
+			}
+		})
+	})
+}
+
 func TestANoticeWaitsForTheEndOfThePieceThatIsPlaying(t *testing.T) {
 	inBubble(t, basicPlan(), nil, func(t *testing.T, r *rig) {
 		r.OfferSpecial(r.piece("birthday"))

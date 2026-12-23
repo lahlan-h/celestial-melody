@@ -80,7 +80,7 @@ type SpecialPiece struct {
 	// From is when it begins, and Until the moment from which it is too late to begin.
 	From, Until time.Time
 	// CannotWait is for a piece that OfferSpecial hands in and whose moment does not come again: it takes the
-	// place of one that is playing.
+	// place of one that is playing, and plays to its end when the schedule switches the display off under it.
 	CannotWait bool
 }
 
@@ -332,9 +332,12 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 		// A piece lasts less than a minute and does not come again, so a notice waits for its end
 		behind = d.decide(plan, nil, now, clockSynced)
 	}
-	if behind.isLayout() && d.followSpecials(now) {
+	// Only the schedule is outlasted: somebody who switches the display off wants it dark now
+	isFinishing := d.special != nil && d.special.CannotWait && behind == view{Off, BecauseSchedule}
+	switch {
+	case behind.isLayout() && d.followSpecials(now), isFinishing && d.endSpecial():
 		next = view{Special, Special}
-	} else if !next.isLayout() {
+	case !next.isLayout():
 		d.special = nil
 	}
 	d.musicBegan = next.because == BecauseMusic &&
@@ -374,7 +377,8 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 	return false
 }
 
-// decide applies the order of precedence, except that a piece for a special day goes before every layout.
+// decide applies the order of precedence, except that a piece for a special day goes before every layout, and one
+// that cannot wait and is playing also before the schedule's "off".
 func (d *Director) decide(plan *Plan, notice *Notice, now time.Time, clockSynced bool) view {
 	if plan.TestPattern != "" {
 		return view{Test, Test}
@@ -442,12 +446,18 @@ func (d *Director) followMusic(now time.Time) {
 	}
 }
 
-// followSpecials ends the piece that is over, begins one whose time has come, and reports whether one plays.
-func (d *Director) followSpecials(now time.Time) (isPlaying bool) {
+// endSpecial lets go of the piece that is over or was stopped, and reports whether one still plays.
+func (d *Director) endSpecial() (isPlaying bool) {
 	isOver := d.sceneName == specialScene && d.special != nil && d.special.Scene.Done(&d.inputs)
 	if d.isStopAsked.Swap(false) || isOver {
 		d.special = nil
 	}
+	return d.special != nil
+}
+
+// followSpecials ends the piece that is over, begins one whose time has come, and reports whether one plays.
+func (d *Director) followSpecials(now time.Time) (isPlaying bool) {
+	d.endSpecial()
 	if d.starting {
 		return false
 	}
