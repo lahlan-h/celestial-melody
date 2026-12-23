@@ -335,11 +335,11 @@ reload_radio() {
 start_try() {
   case "$1" in
     try-1)
-      # Word for word what the app does
+      # What the app did up to 0.4.0 as first installed: nmcli chooses the settings and saves the profile
       nm --wait 30 device wifi hotspot ifname "$INTERFACE" con-name "$1" ssid "$1" password "$TRY_PASSWORD"
       ;;
     try-2)
-      # The radio's firmware may announce protected management frames and not keep to them
+      # What the app does since. The radio's firmware may announce protected management frames and not keep to them
       with_password_only "$1"
       ;;
     try-3-open)

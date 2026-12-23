@@ -214,8 +214,42 @@ func TestStoppingAHotspotThatIsNotOnSucceeds(t *testing.T) {
 	}
 }
 
+func TestTheHotspotIsMadeAnewWithoutProtectedManagementFramesAndInMemoryOnly(t *testing.T) {
+	nmcli, script := scripted(rule{words: "connection delete", err: &exitError{"Error: unknown connection 'Hotspot'.", 10}})
+	if err := nmcli.StartHotspot(t.Context(), "k7m2x9qphd4t"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"connection delete id Hotspot",
+		"connection add save no type wifi ifname wlan0 con-name Hotspot autoconnect no ssid celestial-melody-setup" +
+			" 802-11-wireless.mode ap ipv4.method shared ipv6.method ignore" +
+			" wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.pairwise ccmp wifi-sec.group ccmp" +
+			" wifi-sec.pmf disable wifi-sec.psk k7m2x9qphd4t",
+		"--wait 30 connection up id Hotspot",
+	}
+	if !slices.Equal(script.calls, want) {
+		t.Errorf("nmcli was asked %q", script.calls)
+	}
+}
+
+func TestAHotspotThatCannotBeMadeIsNotStartedAndItsPasswordStaysOutOfTheComplaint(t *testing.T) {
+	for name, failing := range map[string]string{
+		"the old one stays": "connection delete", "none is added": "connection add", "it does not come up": "connection up",
+	} {
+		t.Run(name, func(t *testing.T) {
+			nmcli, script := scripted(rule{words: failing, err: &exitError{"Error: no, not with k7m2x9qphd4t.", 4}})
+			err := nmcli.StartHotspot(t.Context(), "k7m2x9qphd4t")
+			if err == nil || strings.Contains(err.Error(), "k7m2x9qphd4t") {
+				t.Errorf("the complaint is %v", err)
+			}
+			if last := script.calls[len(script.calls)-1]; !strings.Contains(last, failing) {
+				t.Errorf("it went on to %q", last)
+			}
+		})
+	}
+}
+
 func TestTheHotspotHasTheConfiguredNameOrTheDefault(t *testing.T) {
-	const command = "--wait 30 device wifi hotspot ifname wlan0 con-name Hotspot ssid "
 	for _, test := range []struct {
 		configured, want string
 		logs             bool
@@ -234,7 +268,7 @@ func TestTheHotspotHasTheConfiguredNameOrTheDefault(t *testing.T) {
 		if err := nmcli.StartHotspot(t.Context(), "k7m2x9qphd4t"); err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(script.calls, []string{command + test.want + " password k7m2x9qphd4t"}) ||
+		if len(script.calls) != 3 || !strings.Contains(script.calls[1], " ssid "+test.want+" 802-11-wireless.mode ap ") ||
 			nmcli.HotspotName() != test.want || (logged.Len() > 0) != test.logs {
 			t.Errorf("%q: %q, logged %q", test.configured, script.calls, logged)
 		}

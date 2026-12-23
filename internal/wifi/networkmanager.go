@@ -15,7 +15,7 @@ import (
 var HotspotAddress = netip.AddrFrom4([4]byte{10, 42, 0, 1})
 
 // NetworkManager is what the display needs of it. The calls that take a context run a program and are slow;
-// each gives up by itself after at most about a minute.
+// each gives up by itself after a minute or two at most.
 type NetworkManager interface {
 	IsRunning(ctx context.Context) bool
 	// SavedNetworks returns the ids of the networks the device can join by itself, however they were saved: one
