@@ -174,25 +174,8 @@ EOF
   install -m 0755 /device/test/stubs/selector /root/selector
 }
 
-# Leaves the given trace of v0.2.3's pi/setup.sh on the card, and checks that both scripts refuse it
-expect_refusal_over() {
-  local trace="$1"
-
-  mkdir -p "$(dirname "$trace")"
-  touch "$trace"
-  expect "provision.sh refuses a card with $trace, even with --force" \
-    '! /device/provision.sh --force /root/release /root/selector > /tmp/over.log 2>&1 && grep -qF "($trace is there)" /tmp/over.log'
-  expect "and does not replace a factory copy there either" \
-    '! /device/provision.sh --factory-only /root/release > /tmp/over.log 2>&1 && grep -qF "($trace is there)" /tmp/over.log'
-  expect "install-release.sh refuses it before it copies anything" \
-    '! /device/install-release.sh provision /root/release /root/selector > /tmp/over.log 2>&1 && grep -qF "($trace is there)" /tmp/over.log && [[ ! -e /root/celestial-install ]]'
-  expect "in both its modes" \
-    '! /device/install-release.sh factory /root/release > /tmp/over.log 2>&1 && grep -qF "($trace is there)" /tmp/over.log && [[ ! -e /root/celestial-install ]]'
-  rm "$trace"
-}
-
 phase_provision() {
-  local before inode boot_dot=/etc/systemd/system/celestial-melody-boot-dot.service
+  local before inode
 
   prepare_fake_pi
 
@@ -206,25 +189,13 @@ phase_provision() {
     '! /device/provision.sh --force /root/damaged-release /root/selector > /tmp/damaged.log 2>&1'
   expect "and says which file" 'grep -q "release file panel is not" /tmp/damaged.log'
 
-  echo "-- a card that is set up for v0.2.3 is refused"
+  echo "-- install-release.sh hands over to provision.sh"
   # install-release.sh's way to "the Pi", which is this container
   install -m 0755 /device/test/stubs/ssh /usr/local/bin/ssh
   printf '#!/bin/sh\nexec "$@"\n' > /usr/local/bin/sudo
   chmod 0755 /usr/local/bin/sudo
-  expect_refusal_over "$boot_dot"
-  expect_refusal_over /etc/systemd/system/celestial-melody-boot-light.service
-  expect_refusal_over /var/lib/docker/volumes/celestial-melody_celestial-melody-data
-  expect "the message names the README's section and the flag" \
-    'grep -q "Going back to" /tmp/over.log && grep -q "device/README.md" /tmp/over.log && grep -q -- "--over-v0.2.3" /tmp/over.log'
-  # What stops these two is the check that follows the guard, so they change nothing either
-  touch "$boot_dot"
-  expect "--over-v0.2.3 takes provision.sh past it" \
-    '! /device/provision.sh --force --over-v0.2.3 /root/damaged-release /root/selector > /tmp/over.log 2>&1 && grep -q "release file panel is not" /tmp/over.log'
-  expect "--over-v0.2.3 takes install-release.sh past it, on both computers" \
-    '! /device/install-release.sh provision /root/release /root/selector --over-v0.2.3 > /tmp/over.log 2>&1 && grep -q "not a Raspberry Pi running Debian trixie arm64" /tmp/over.log'
-  rm -r "$boot_dot" /root/celestial-install
-  expect "a card without v0.2.3 is not refused by install-release.sh" \
-    '! /device/install-release.sh provision /root/release /root/selector > /tmp/over.log 2>&1 && grep -q "not a Raspberry Pi running Debian trixie arm64" /tmp/over.log'
+  expect "it copies the release, the selector and device/, and provision.sh runs from the copy" \
+    '! /device/install-release.sh provision /root/release /root/selector > /tmp/install.log 2>&1 && grep -q "not a Raspberry Pi running Debian trixie arm64" /tmp/install.log && [[ -x /root/celestial-install/selector && -x /root/celestial-install/device/provision.sh ]] && cmp -s /root/release/MANIFEST /root/celestial-install/release/MANIFEST'
   rm -r /root/celestial-install
 
   expect "nothing has been changed by any of these" '[[ ! -e /usr/local/lib/celestial && ! -e /data ]] && ! getent passwd celestial > /dev/null'

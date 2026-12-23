@@ -3,15 +3,15 @@
 Everything that turns a freshly flashed SD card into the celestial-melody device, and the tools for the
 hardware acceptance run.
 
-**Nothing in this folder has been run on a real Raspberry Pi.** It was written from documentation and
-source code (listed at the end) and checked in a Debian trixie container with the same systemd as the Pi.
+**Only the first part of this folder has been run on a real Raspberry Pi.** It was written from documentation
+and source code (listed at the end) and checked in a Debian trixie container with the same systemd as the Pi; one
+Pi has since been set up with it, shown its pictures and been set up from a phone.
 [What has and has not been checked](#what-has-and-has-not-been-checked) says exactly where that line is.
 
 | Path | What it is |
 | --- | --- |
 | `provision.sh` | Run once on the Pi: sets the system up and installs the factory copy of the release. |
 | `install-release.sh` | Run on the laptop: copies everything to the Pi over one SSH connection and runs `provision.sh`. |
-| `refuse-v0.2.3-card.sh` | Run by both of them first: stops the setup on a card that is set up for v0.2.3. |
 | `units/` | The systemd units. Their names are a contract with the selector and the updater. |
 | `helpers/` | Five small shell scripts the units run. Installed once beside the selector and never updated. |
 | `acceptance/` | The hardware acceptance procedure (`acceptance/README.md`) and its scripts. |
@@ -38,9 +38,11 @@ that the display itself can forget (see [Wi-Fi setup](#wi-fi-setup)).
 ### 2. First boot
 
 Put the card in, power the Pi, and wait about three minutes: the first boot grows the root filesystem to
-fill the card and runs cloud-init. Then check that it answers:
+fill the card and runs cloud-init. A newly written card has a new SSH identity, so let the laptop forget an
+earlier card's, then check that it answers and accept the identity it shows:
 
 ```
+ssh-keygen -R celestial.local
 ssh pi@celestial.local true
 ```
 
@@ -59,11 +61,10 @@ to `~/celestial-install` on the Pi, and runs `sudo celestial-install/device/prov
 asks for the password in the same terminal. The data filesystem is 4 GiB unless `--data-size=<GiB>` is
 given. At the end it offers to restart the Pi; the setup is not complete until it has restarted.
 
-Both scripts refuse a card that is [set up for v0.2.3](#going-back-to-v023), before anything is copied to it
-or changed on it. `provision.sh` also refuses to run on anything but a Raspberry Pi with Debian trixie arm64
-(unless `--force`), checks the release against its MANIFEST and runs each program's `--version` before it
-changes anything, and says what it does at every step. It can be run again at any time: a step that is
-already done says so and changes nothing, and an existing data filesystem is never touched.
+`provision.sh` refuses to run on anything but a Raspberry Pi with Debian trixie arm64 (unless `--force`),
+checks the release against its MANIFEST and runs each program's `--version` before it changes anything, and
+says what it does at every step. It can be run again at any time: a step that is already done says so and
+changes nothing, and an existing data filesystem is never touched.
 
 ### 4. After the restart
 
@@ -86,7 +87,7 @@ the Pi, and runs the survey itself.
 | `config.txt`: graphics | `dtoverlay=vc4-kms-v3d` is commented out (`#celestial# ` in front). | The device has no screen. The overlay loads the graphics driver, which reserves memory (CMA) on a 512 MB board for nothing. |
 | `config.txt`: `gpu_mem=16` | Only if `start_cd.elf` and `fixup_cd.dat` are on the boot partition. | Gives the memory the firmware keeps for graphics back to Linux. 16 selects the cut-down firmware, which must be there or the Pi does not start; hence the check. |
 | `config.txt`: Bluetooth | `dtoverlay=disable-bt`; `bluetooth.service` and `hciuart.service` disabled if present. | Not used. One less radio and one less source of interrupts. |
-| `config.txt`: crash log | `dtoverlay=ramoops,total-size=0x20000,console-size=0x10000` | Keeps the kernel's last messages in 128 KiB of memory across a reset. After the restart they are in `/var/lib/systemd/pstore/`. The old resets left nothing behind; this is so the next one does. |
+| `config.txt`: crash log | `dtoverlay=ramoops,total-size=0x20000,console-size=0x10000` | Keeps the kernel's last messages in 128 KiB of memory across a reset. After the restart they are in `/var/lib/systemd/pstore/`. With earlier software this Pi reset and left nothing behind; this is so the next reset does. |
 | Sound module | `/etc/modprobe.d/blacklist-rgb-matrix.conf` with `blacklist snd_bcm2835`, then `update-initramfs -u`. | As above. The initramfs has its own copy of the blacklist. |
 | Governor | `/etc/udev/rules.d/60-ondemand-governor.rules -> /dev/null` | Raspberry Pi OS sets the `ondemand` governor through this udev rule. The matrix library sets `performance` when the panel starts, which is now early in the boot; the rule could undo it seconds later. The library tries once and says nothing if it fails, so the kernel command line asks for `performance` as well; without either the kernel would use `ondemand`. |
 | Wi-Fi | `/etc/NetworkManager/conf.d/wifi-powersave-off.conf` (`wifi.powersave = 2`) | A dozing radio answers a phone slowly. |
@@ -314,87 +315,6 @@ Until the Pi is next restarted, or an update is installed, it runs the factory c
 by the updater is the current one. Releases do not otherwise arrive this way: the updater installs only what the
 registry serves.
 
-## Going back to v0.2.3
-
-v0.2.3 is the last release of the first build (TypeScript in Docker, updated by Watchtower). It lives on the
-`v0.2.3` tag, which is where `main` stood until this build was merged into it, and its image is
-`ghcr.io/lahlan-h/celestial-melody:latest` (also `:v0.2.3`). Nothing in this build touches the tag or the
-images: the release workflow here publishes only `:v<version>` and `:stable`. The two builds share nothing on the Pi either. This build runs no Docker, and
-`provision.sh` is written for a freshly flashed card, not for a card that runs v0.2.3.
-
-So the way back is the SD card, and there are two routes.
-
-### Route 1: keep the v0.2.3 card (two minutes)
-
-Set this build up on a **second SD card**, and leave the card that runs v0.2.3 exactly as it is: do not
-run `install-release.sh` or `provision.sh` against the Pi while that card is in it. Label the two cards. If
-the wrong card is in, both scripts stop with "This card is set up for v0.2.3" and leave it as it was. They
-know it by the boot dot's unit (the boot light's, before v0.1.2) and by the Docker volume with the PIN and
-the Spotify login.
-
-To go back: unplug the display, swap the cards, plug it in. v0.2.3 starts as it was, with its Wi-Fi, PIN
-and Spotify login, because all of them are on that card. On the laptop, forget the other card's SSH
-identity before connecting:
-
-```
-ssh-keygen -R celestial.local
-```
-
-Two things to expect:
-
-- Linking Spotify on this build may log the v0.2.3 card out (both use the same Spotify app). v0.2.3 then
-  shows its QR code for linking again, which takes a minute.
-- Both cards answer as `celestial.local`, and the router may give them different addresses.
-
-### Route 2: rebuild v0.2.3 on a card (about half an hour)
-
-For when the v0.2.3 card is gone or has been overwritten. It needs the `.env` file v0.2.3 was set up with
-(`packages/core/.env` in the folder where v0.2.3 was built: the Spotify client id and secret, the redirect
-address and the hotspot's name and password), so keep that file. Git ignores it, so it stays in that folder
-when `main` moves on to this build.
-
-1. Flash the card with Raspberry Pi Imager as for this build (Raspberry Pi OS Lite 64-bit, hostname
-   `celestial`, user `pi`, your Wi-Fi, SSH with your key), start the Pi and wait a few minutes.
-2. In a checkout of the `v0.2.3` tag (`git worktree add ../celestial-melody-v0.2.3 v0.2.3`), with `.env`
-   copied into its `packages/core/` and `PORT=80` in it:
-
-   ```
-   ssh-keygen -R celestial.local
-   ssh pi@celestial.local mkdir -p celestial-melody
-   scp -r compose.yaml pi packages/core/.env pi@celestial.local:celestial-melody/
-   ssh -t pi@celestial.local "sudo celestial-melody/pi/setup.sh && sudo reboot"
-   ```
-
-   `pi/setup.sh` installs Docker and starts `ghcr.io/lahlan-h/celestial-melody:latest`, which is v0.2.3 for
-   as long as nobody pushes another tag on the old build.
-3. The display shows its QR code for linking Spotify. The PIN is gone with the old card: Wi-Fi came from the
-   Imager, so v0.2.3 asks for none.
-
-To be certain of getting v0.2.3 itself whatever `latest` names by then, change the image line of
-`compose.yaml` on the Pi to `ghcr.io/lahlan-h/celestial-melody:v0.2.3` before step 2's `setup.sh`.
-
-### Setting up over a v0.2.3 card
-
-Only when there is no second card, and going back by Route 2 is good enough. `--over-v0.2.3` makes both
-scripts go ahead; `--force` does not. The flag only lifts the refusal: it does not remove or stop v0.2.3,
-whose container would go on using the panel and port 80 beside this build. So stop it for good first:
-
-```
-ssh -t pi@celestial.local sudo systemctl disable --now docker.service docker.socket containerd.service celestial-melody-boot-dot.service
-device/install-release.sh provision build/release build/selector --over-v0.2.3
-```
-
-v0.2.3's files stay on the card, so every later `install-release.sh` or `provision.sh` on it needs the flag
-too. This way has never been tried on a Pi; a freshly flashed card is the one this folder is written for.
-
-### What keeps the way back open
-
-- Never push another `v0.2.x`-style tag on a commit of the old build unless you mean to release it: the
-  workflow at that commit moves `latest`. A tag on this build runs this build's workflow, which does not.
-- Do not delete the `v0.2.3` image or the `latest` tag from the package's page on GitHub.
-- Keep `packages/core/.env` from the folder where v0.2.3 was built. This build takes the same Spotify values
-  and hotspot name in `/etc/celestial/device.env`; it makes the hotspot's password itself.
-
 ## When something is wrong
 
 In order of how much is lost:
@@ -434,8 +354,8 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
 
 - Every script parses (`bash -n`, `sh -n`) and passes shellcheck 0.10.0; every unit passes
   `systemd-analyze verify`.
-- `provision.sh` and `install-release.sh` refusing a card with each trace of v0.2.3, and going past the
-  refusal with `--over-v0.2.3`. The traces are empty stand-ins, and `ssh` and `sudo` are too.
+- `install-release.sh provision` copying the release, the selector and `device/` and starting `provision.sh` from
+  the copy, with stand-ins for `ssh` and `sudo`, up to where `provision.sh` refuses a computer that is not a Pi.
 - In a container whose first process is systemd, with stand-ins for the selector, the panel, the app and
   the updater: `provision.sh` on a copy of the stock `config.txt`, `cmdline.txt` and `fstab`, run twice,
   with the second run changing nothing; the boot; a restart of the app leaving the panel alone; a new
@@ -448,31 +368,33 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
 - `install-release.sh` on macOS (bash 3.2, bsdtar) with stand-ins for `ssh` and `sudo`, and its tar stream
   unpacked by GNU tar.
 
-**Never run on a real Pi, which is everything that matters about it:**
+Run on one Pi Zero 2 W with release 0.4.0, in stages 0 and 1 of [acceptance/README.md](acceptance/README.md):
 
-- `provision.sh` as a whole on Raspberry Pi OS: the real `config.txt`, `cmdline.txt` and `fstab` of the
-  card you flash, the real `update-initramfs`, NetworkManager, cloud-init and the real list of timers.
-- That the Pi **starts** with `gpu_mem=16` and without `vc4-kms-v3d`, and that `vcgencmd` and the throttle
-  flags still work then. No source was found that tests exactly this board with this system; the evidence
-  is indirect (the overlay only loads the graphics driver; the documentation describes `gpu_mem=16` and the
-  cut-down firmware). If it does not start, see "Changing config.txt" above.
-- `isolcpus=3` and `cpufreq.default_governor=performance` taking effect, and the governor staying at `performance`
-  with the udev rule masked.
+- `install-release.sh provision` over a real SSH connection with a key that needs a touch, on a freshly written
+  card, twice, and `install-release.sh factory` once. `provision.sh` did every step and left none undone.
+- The Pi starts with `gpu_mem=16` and without `vc4-kms-v3d`, and `vcgencmd` still answers.
+- `isolcpus=3` in effect, and the governor at `performance` on every core.
+- The units with the real `selector`, `panel`, `app` and `updater`: the five test pictures of `acceptance/look.sh`
+  were right on the LED matrix, and `acceptance/survey.sh` found nothing bad, the watchdog's 15 s and Wi-Fi power
+  saving off among what it read.
+- Wi-Fi setup on the Pi's own radio: the move of the Imager's Wi-Fi, a reset, the hotspot, an iPhone joining it by
+  the code, the setup page, and the display back on the home Wi-Fi. `acceptance/hotspot.sh` found why nothing
+  could join the hotspot that `nmcli device wifi hotspot` makes.
+
+**Never run on a real Pi:**
+
 - The `ramoops` overlay: that a crash log survives a watchdog reset and appears in
   `/var/lib/systemd/pstore/`.
-- `RuntimeWatchdogSec=15s` with the Pi's watchdog hardware, and that the Pi resets when systemd hangs.
-- The boot order with the real card: how long after power the dot appears, and that the selector always
-  runs after the mount of `/data` has finished.
-- Wi-Fi setup on the Pi's own radio: the hotspot, a phone joining it and scanning the codes, and the move of the
-  Imager's Wi-Fi.
-- The units with the real `selector`, `panel`, `app` and `updater`. The container used stand-ins: nothing
-  here has driven the LED matrix, the panel socket, or the real selector's state.
+- That the Pi resets when systemd hangs: the watchdog is armed, and has never had to bite.
+- How long after power the dot appears, and that the selector always runs after the mount of `/data` has
+  finished.
+- An update from a published release, and the selector going back to the last good one.
+- An Android phone on the hotspot, and scanning the codes from across a room.
 - The loop-mounted image on the real card: its speed, and its behaviour over power cuts.
-- Wi-Fi power saving off and Bluetooth off on this board with this system.
-- `install-release.sh` over a real SSH connection with a key that needs a touch.
-- `acceptance/loads.sh wifi` and `sd`, `acceptance/blind.sh loads`, and the other acceptance scripts (`survey.sh`,
-  `look.sh`, `faults.sh`, `boots.sh`, `wifi.sh`, `cycle.sh`, `soak.sh`, `soaks.sh`) on the Pi's own `/proc` and `/sys` and with
-  the real panel, and every number in `acceptance/README.md`.
+- Bluetooth off on this board with this system.
+- `acceptance/loads.sh wifi` and `sd`, `acceptance/blind.sh loads`, and the other acceptance scripts (`faults.sh`,
+  `boots.sh`, `wifi.sh`, `cycle.sh`, `soak.sh`, `soaks.sh`) on the Pi's own `/proc` and `/sys` and with the real
+  panel, and every number in `acceptance/README.md` from stage 2 on.
 - How long the check, a repair and an erase of the 4 GiB image take on the card, during which the panel
   is dark.
 
@@ -509,5 +431,5 @@ util-linux 2.41.5, the versions of Raspberry Pi OS trixie):
   the `snd_bcm2835` blacklist, the CPU isolation advice, what the library writes in `/sys` and `/proc/sys`.
 - The manual pages of systemd 257: `systemd.unit(5)`, `systemd.service(5)` (`RestartMode=`),
   `systemd.mount(5)` (`x-systemd.requires=`, `nofail`), `systemd.exec(5)`, `systemd.timer(5)`.
-- This project's own survey of the old Pi (the stock `config.txt` and command line, `cgroup_disable=memory`,
+- This project's own survey of the Pi with earlier software (the stock `config.txt` and command line, `cgroup_disable=memory`,
   the 7.6 s cloud-init, the watchdog's 15 s).

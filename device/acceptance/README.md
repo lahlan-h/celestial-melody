@@ -1,28 +1,30 @@
-# Hardware acceptance: the first run on the Pi
+# Hardware acceptance: the run on the Pi
 
 One procedure, from a blank SD card to "this can be given away". It is in the order that wastes least of your time:
 stage 1 takes about a quarter of an hour and says whether the rest is worth doing.
 
-**None of this has ever run on a Pi.** The scripts were run in a container with stand-ins for the panel and the app.
-Numbers marked *estimated* were worked out on a laptop; pass marks marked *proposed* are first guesses, to be argued
-with before the run and not after. If a script misbehaves, paste its output back all the same.
+**Only stages 0 and 1 have been gone through on a Pi.** The scripts of the later stages were run in a container
+with stand-ins for the panel and the app. Numbers marked *estimated* were worked out on a laptop; pass marks marked
+*proposed* are first guesses, to be argued with before the run and not after. If a script misbehaves, paste its output
+back all the same.
 
-## Stop, and go back to v0.2.3 at once, if
+## Stop at once, if
 
 1. **Anything gets too hot to keep a finger on, smells, or crackles**: the supply, its plug, the Pi, the panel's cable.
    Pull the plug first, then read on.
 2. **There is no picture and no answer to SSH** five minutes after power on, twice in a row (while preparing the card,
    try "It does not start" in stage 0 first).
 3. **The Pi restarts by itself** while nobody touches it, or the kernel names the SD card (`mmc0 ... error`, `timeout`,
-   `I/O error`). That is the fault the first build had, and nothing below cures it.
+   `I/O error`). That is the fault this Pi had with earlier software, and nothing below cures it.
 
-Going back takes two minutes: unplug, put the v0.2.3 card in, plug in. On the laptop: `ssh-keygen -R celestial.local`.
-Keep the second card as it is, for its evidence. More in [device/README.md](../README.md#going-back-to-v023).
+Unplug the display, leave it unplugged, and report what you saw, with whatever the scripts printed last. For 3, if
+the Pi still answers and nothing is hot, run the survey of 1.2 first: the kernel's messages are in memory and go with
+the power. There is no other build to go back to: it stays off until the cause is found. Keep the card as it is, for
+its evidence.
 
 ## What you need, and how long it takes
 
-- **A second SD card**, 16 GB or more, labelled "new". The v0.2.3 card, labelled "v0.2.3", stays out of the Pi from
-  now on.
+- **An SD card**, 16 GB or more.
 - The laptop with a card reader, Docker, this repository, and the SSH key.
 - **An iPhone, and an Android phone if you can borrow one.** A third phone or a tablet helps once.
 - The power supply and the cable that will be given away, and the housing.
@@ -74,11 +76,11 @@ In every table, **blocks** says whether a bad answer keeps the display from bein
 ## Stage 0: prepare the card
 
 1. On the laptop, from the committed tree: `make release-dir`.
-2. Write the second card and give it its first start as in [device/README.md](../README.md#from-a-blank-sd-card),
-   steps 1 and 2. The Imager's settings, in short: Raspberry Pi OS Lite (64-bit), hostname `celestial`, user `pi` with
+2. Write the card and give it its first start as in [device/README.md](../README.md#from-a-blank-sd-card), steps 1
+   and 2. The Imager's settings, in short: Raspberry Pi OS Lite (64-bit), hostname `celestial`, user `pi` with
    a password, your Wi-Fi and country, your time zone, SSH on with your public key only, Raspberry Pi Connect off.
-3. The new card has a new SSH identity: `ssh-keygen -R celestial.local`, then `ssh pi@celestial.local true` (touch 1)
-   and accept the identity it shows.
+3. A newly written card has a new SSH identity: `ssh-keygen -R celestial.local`, then `ssh pi@celestial.local true`
+   (touch 1) and accept the identity it shows.
 4. Set it up (touch 2). Answer `y` when it offers to restart the Pi:
 
    ```
@@ -144,7 +146,7 @@ For a `BAD` line after the pictures:
 | BAD | What it means and what to do | Blocks |
 | --- | --- | --- |
 | bars: colours in another order | The panel wants another colour order. No setting for it: send a photo. | yes |
-| scroll: the line of text appears at more than one height, in bright and complete copies, or in broken pieces (the QR code of stage 0 is broken too) | The panel's fifth address line does not arrive (the Bonnet's "E" pads). The same panel and Bonnet ran v0.2.3, so look at the cable first. Send a photo. | yes |
+| scroll: the line of text appears at more than one height, in bright and complete copies, or in broken pieces (the QR code of stage 0 is broken too) | The panel's fifth address line does not arrive (the Bonnet's "E" pads). This panel and Bonnet are known to work together, so the pads are right: look at the cable first. Send a photo. | yes |
 | bars: nothing lit, though the app says it shows something | `sudo journalctl -b -u celestial-panel` is in the survey under "What the panel program said": paste it back. | yes |
 | grey or white: flicker | Do [2.1, the supply](#21-the-supply-10-min) first, then 2.3 and 2.4. | yes, if none of them cures it |
 | white: sparkling or stray pixels | [2.2](#22-stray-pixels-only-if-white-or-checker-showed-any-3-min). | yes, if it does not cure it |
@@ -177,7 +179,7 @@ For a `BAD` line at the end of the survey:
 | the picture does not wait for the network or the clock | Without a router the display would start late or not at all. | yes |
 | Wi-Fi power saving is off | Only makes the dashboard slow. If the line says "unknown", the tool is missing. | no |
 | the hotspot's password is the app's alone | `sudo chown celestial:celestial /data/app/hotspot-password && sudo chmod 600 /data/app/hotspot-password`, and paste back. | yes |
-| no trouble with the SD card | Another card, from stage 0. With two different cards: [stop](#stop-and-go-back-to-v023-at-once-if). | yes |
+| no trouble with the SD card | Another card, from stage 0. With two different cards: [stop](#stop-at-once-if). | yes |
 
 "start: Startup is not finished yet" only means that the survey ran too soon after the start.
 
@@ -519,7 +521,7 @@ temperature.
 
 ### 4.2 Fifty restarts of the picture (12 min, *estimated*)
 
-The first build's resets came while the display was stopped and started:
+With earlier software this Pi reset while the display was stopped and started:
 
 ```
 on_pi sudo $A/cycle.sh 50 | tee $OUT/4-cycle.txt
@@ -544,7 +546,7 @@ the kernel keeps over every ordinary restart are not in it.
 | Bad | What to do | Blocks |
 | --- | --- | --- |
 | The Pi stays dead after three minutes | The hardware watchdog does not work. Unplug it, plug it in, and paste back a new survey. | yes |
-| It restarts, `crash_logs=0` | The `ramoops` line does not work on this board, or the memory does not survive the reset. A later fault would leave no trace, as in the first build. | no |
+| It restarts, `crash_logs=0` | The `ramoops` line does not work on this board, or the memory does not survive the reset. A later fault would leave no trace. | no |
 
 ### 4.4 Twenty cold boots (30 min)
 
@@ -677,7 +679,7 @@ Every verdict of run 4 should be `good`:
 | BAD | Blocks |
 | --- | --- |
 | the app answered every sample; nothing was restarted | yes |
-| `uptime_s` starts again in the middle: the Pi restarted | yes, [stop](#stop-and-go-back-to-v023-at-once-if) |
+| `uptime_s` starts again in the middle: the Pi restarted | yes, [stop](#stop-at-once-if) |
 | never three frames in a row repeated (one second in sixty is seen) | if you saw it |
 | the panel never waited for the SD card | yes |
 | nothing was killed for memory; no new crash log | yes |
@@ -799,7 +801,6 @@ try without hardware, **A** the sections of this file before it was rewritten. S
 | N | setup on a card that takes no writes | left out: rare, and 4.5 shows the storage page; the app's tests cover the refusal |
 | N | whether the updater's low weights keep the picture smoother | 3.3, by eye |
 | N | the GitHub release workflow | not the Pi's: the first published release, which 3.3 needs |
-| N | the way back to v0.2.3 | the second card is the way back; do it once if you want to have seen it |
 | H | the hotspot, NetworkManager and polkit on a real radio | 1.3, 3.5, 3.7 |
 | H | whether phones keep their session | 3.7, the next day |
 | H | the registry's permission after an hour | 5.4 |

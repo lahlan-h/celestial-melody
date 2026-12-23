@@ -4,7 +4,7 @@
 set -euo pipefail
 cd /device
 
-bash_scripts=(provision.sh install-release.sh refuse-v0.2.3-card.sh acceptance/*.sh test/*.sh test/stubs/selector test/stubs/ssh)
+bash_scripts=(provision.sh install-release.sh acceptance/*.sh test/*.sh test/stubs/selector test/stubs/ssh)
 sh_scripts=(helpers/*)
 
 echo "== bash -n and sh -n"
