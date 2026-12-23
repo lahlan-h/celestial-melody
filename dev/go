@@ -11,4 +11,5 @@ exec docker run --rm \
   --volume celestial-melody-go-modules:/go/pkg/mod \
   --volume celestial-melody-go-build:/root/.cache/go-build \
   --env CGO_ENABLED=0 \
+  --env GOFLAGS=-buildvcs=false \
   golang:1.27-trixie go "$@"

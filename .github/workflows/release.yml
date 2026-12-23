@@ -7,17 +7,20 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   test:
     # The Pi runs 64-bit Raspberry Pi OS, so everything is tested and built on an arm64 machine
     runs-on: ubuntu-24.04-arm
+    # About fifteen minutes when all is well. A test that hangs would otherwise hold the runner for hours.
+    timeout-minutes: 45
     steps:
-      # The whole history, because the update tests build the previous version from its commit
+      # The whole history, because the update tests build the previous version from its commit. Without the
+      # token left behind in .git, which the containers of the tests are given with the rest of the checkout.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # The panel first: with it built, `make test` also runs the Go panel client against it
       - name: build the panel and run its protocol test
@@ -35,6 +38,11 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    # Only this job publishes
+    permissions:
+      contents: read
+      packages: write
     env:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
