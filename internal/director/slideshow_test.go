@@ -172,8 +172,10 @@ func TestAPhotoRemovedDuringMusicIsGoneAfterwards(t *testing.T) {
 }
 
 func TestAPhotoThatCannotBeReadIsSkipped(t *testing.T) {
-	inFreshBubble(t, photoPlan(), []string{"a", "b", "c", "d"}, func(t *testing.T, r *rig) {
+	// The photos come after the spoiling, or the loader could have read the first one by then
+	inFreshBubble(t, photoPlan(), nil, func(t *testing.T, r *rig) {
 		r.spoil("a", "c")
+		r.SetPlaylist([]string{"a", "b", "c", "d"})
 		r.frame()
 		r.after(startupLength)
 		if got, want := r.photosShown(4), []string{"b", "d", "b", "d"}; !slices.Equal(got, want) {
@@ -191,8 +193,9 @@ func TestAPhotoThatCannotBeReadIsSkipped(t *testing.T) {
 }
 
 func TestWhenNoPhotoCanBeReadThePlanetsAreShownAndTheyAreTriedAgain(t *testing.T) {
-	inFreshBubble(t, photoPlan(), []string{"a", "b"}, func(t *testing.T, r *rig) {
+	inFreshBubble(t, photoPlan(), nil, func(t *testing.T, r *rig) {
 		r.spoil("a", "b")
+		r.SetPlaylist([]string{"a", "b"})
 		r.frame()
 		r.after(startupLength)
 		r.wantView("unreadable", Planets, BecauseNoPhotos)
