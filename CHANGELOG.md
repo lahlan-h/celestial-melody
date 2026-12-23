@@ -1,0 +1,70 @@
+# Changelog
+
+What changed in each release, newest first. A release is a `v<version>` tag: see [Releasing](README.md#releasing).
+
+## 0.5.0
+
+Nobody could look at a real panel for this release. Everything below was checked in the preview (`make dev`), in
+golden frames and on the simulated device of `make test-update`, and not on the hardware:
+[what that leaves open](#what-050-has-not-been-checked-on).
+
+### New
+
+- **Christmas Day.** All day on 25 December snow falls over whatever the display shows, with lights along the
+  edges. It begins and ends at midnight by the display's own clock. "Christmas" in Settings, "Special days",
+  switches it off.
+- **Birthday decorations.** All day on the birthday confetti falls instead, with bunting along the top and
+  streamers down the sides. The day is the one already set under "Special days"; without a date nothing happens,
+  and a 29 February birthday is kept on 28 February in other years. A birthday on 25 December is a birthday. The
+  piece that winds the planets back still plays at 8:00 and 20:00. "Birthday decorations" switches the confetti
+  off.
+- **Christmas countdown.** From 30 November to 24 December a corner of the Planets screen can count the days
+  until Christmas. It is offered in "Corners and orbits" on those days only, and stands in place of what that
+  corner shows until the 25th. A corner that was chosen counts again the next year, until it is set to "Off".
+- **Forecast preview.** Looking ahead on the dashboard's Weather page, by dragging the sun or opening a coming
+  day, shows that weather on the panel too, with `+2H` or `+1D` under the temperature so that nobody takes it for
+  the weather now. The panel goes back to what it was showing when the looking is over: at once when the page is
+  left or the phone is locked, after 20 seconds when the phone has gone without a word, and after two minutes
+  when the page stays open on an entry that nobody touches. It works from the last forecast the display fetched,
+  so also without the internet.
+
+The decorations are drawn over the four screens only: not over a setup code, a test pattern, a piece for a
+special day or the start-up. The lights, the bunting and the streamers go only where the picture is dark, so they
+cover nothing. A photo that fills the panel therefore gets the snow or the confetti without them.
+
+### For whoever works on it
+
+- `make dev` can pretend any date and time: "Pretended time" in the Preview sheet, or `now` in `PATCH /api/dev`.
+- `make test-update` now also updates a device from 0.4.0 with settings, a PIN, photos, a Spotify login and a
+  forecast on the card, lets a trial of this release fail and roll back, and goes back by hand.
+- `dev/go test -run '^$' -bench Render ./internal/director/` times a whole frame on an ordinary day, on Christmas
+  Day and on the birthday.
+- New in the API: `planets.christmas_countdown`, `special_days.christmas_decorations` and
+  `special_days.birthday_decorations` in the settings; `display.christmas_countdown_offered` and the reason
+  `forecast` in the status; `PUT` and `DELETE /api/display/forecast-preview`.
+- `dev/go` builds without the stamp of the commit, which failed on GitHub's runners, and the workflow gives only
+  its release job the right to publish and both jobs a time limit.
+
+### Updating from 0.4.0
+
+Install it from Settings, "Software", as any release. Everything on the card is kept. The three new settings
+are unknown to 0.4.0, which keeps them in the file untouched, so going back to 0.4.0 and forward again loses
+nothing.
+
+### What 0.5.0 has not been checked on
+
+- **The real panel.** How the snow, the confetti and the lights look in LEDs, their brightness, and whether they
+  stay smooth on a Pi Zero 2 W are known only from the preview and from drawing times measured on a laptop:
+  on Christmas Day a whole frame takes about two millionths of a second longer, which is 3% of the dearest
+  screen's, and nothing is allocated.
+- **An update on a real device.** No device has installed a release over the air yet. The update tests run the
+  real programs of both versions, but on a simulated device with a simulated panel.
+- **GitHub Actions.** The workflow that publishes a release has not passed yet, for reasons older than this
+  release. One is mended here without having been run there; the other is a test of `internal/sdnotify` that
+  hangs on GitHub's runners and nowhere else.
+
+## 0.4.0
+
+The first release of the display as it is now: four programs under systemd, releases that are kept only once
+they have proved healthy, the Planets, Weather, Photos and Music screens, a schedule, and four pieces for special
+days.

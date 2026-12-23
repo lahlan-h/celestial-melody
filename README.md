@@ -10,9 +10,11 @@ are still owed.
 ## What it does
 
 - **Planets.** The solar system as it stands today, with the time under it and a small widget in each corner: the
-  date, the temperature, the weather, the high and low, sunrise, sunset, the moon, or nothing.
+  date, the temperature, the weather, the high and low, sunrise, sunset, the moon, or nothing. From 30 November to
+  24 December one corner can count the days until Christmas instead, and does so again the next year.
 - **Weather.** The weather over Australia, seen from space. It comes from [Open-Meteo](https://open-meteo.com) and
-  needs no account. The clock follows the place chosen for it.
+  needs no account. The clock follows the place chosen for it. Looking through the coming hours and days on the
+  dashboard shows each of them on the panel, marked `+2H` or `+1D`, for as long as somebody is looking.
 - **Photos.** Albums, added from a phone and shown as a slideshow, with the time and weather on top if wanted, and
   if wanted with Planets and Weather after every few photos.
 - **Music.** What is on Spotify, as a turning record. By default music takes over whatever else is showing.
@@ -27,6 +29,11 @@ are still owed.
   Once begun, the end of the year plays out even if the schedule switches the display off at midnight.
   The two dates are kept on the device and nowhere else, and "Reset this display" forgets them. The two sky pieces
   need a place for the weather, in the southern hemisphere.
+- **Christmas Day and the birthday.** From midnight to midnight snow falls over whatever the display shows on
+  25 December, with lights along the edges, and confetti on the birthday, with bunting and streamers. The lights
+  and the bunting go only where the picture is dark, so they cover nothing, and a photo that fills the panel gets
+  the snow or the confetti alone. Each has its own switch under "Special days". A birthday on 29 February is kept
+  on the 28th in other years, and one on 25 December is a birthday.
 
 Everything is chosen on a dashboard that the display serves itself, at `http://celestial.local`: from a phone on
 the same Wi-Fi, behind a 4-digit PIN. The first time, the display opens a hotspot and shows a QR code to join it,
@@ -96,7 +103,8 @@ builds the dashboard and starts the app without a panel at <http://localhost:808
 the panel would get. The first time it has a few drawn photos and, if it can reach the internet, Melbourne's
 weather; what is changed is kept in `build/dev-data`, and deleting that starts afresh. Settings has a "Preview"
 sheet with switches for what only the device can do: music, no internet, an unset clock, a full memory card, heat,
-first-time setup and the stages of an update. "Special days" plays each of the four pieces on any day.
+first-time setup and the stages of an update, and a field for the time the display pretends it is, which is how
+Christmas Day is seen in June. "Special days" plays each of the four pieces on any day.
 
 The preview is for content: it cannot show flicker, brightness or smoothness, which belong to the real panel. To
 work on the dashboard alone, see [web/README.md](web/README.md).
@@ -106,7 +114,7 @@ work on the dashboard alone, see [web/README.md](web/README.md).
 | `make test` | Checks the dashboard, vets the Go code and runs the quick tests. |
 | `make web` | The dashboard alone: its checks, then its build. |
 | `make test-panel` | Builds the real panel program and runs the app's side of the protocol against it, without hardware. |
-| `make test-update` | Installs good and bad releases on a simulated device: a bad image, a failed health check, a lost connection, a power cut. About three minutes. |
+| `make test-update` | Installs good and bad releases on a simulated device: a bad image, a failed health check, a lost connection, a power cut. Also updates a device from the previous version with an owner's settings, PIN, photos and forecast on the card, and goes back. About four minutes. |
 | `make image` | Builds the release image. `docker run -p 8080:8080` on it is a preview, without weather because the image holds no certificates. |
 | `make release-dir` | Puts a release and the selector in `build/`, for setting up a Pi. |
 | `device/test/run.sh` | Sets up a container as if it were the Pi and drives the systemd units through their failures. About fifteen minutes. |
@@ -131,6 +139,12 @@ schedule and the status.
   the schedule meanwhile, the answer is 409 and nothing is replaced.
 - `PUT /api/pin` sets or changes the PIN, and `DELETE /api/pin {"current": "1234"}` takes it away.
 - `GET /api/weather` has the present hour and the 24 after it, and seven days.
+- `PUT /api/display/forecast-preview {"hour": "2026-12-24T15:00:00+11:00"}`, or `{"day": "2026-12-25"}`, shows
+  that entry of the forecast on the panel for 20 seconds, so a page that is still looking asks again before then.
+  `DELETE` ends it at once. An hour or a day that the kept forecast does not have is answered with 409. Meanwhile
+  the status says `showing: "weather"` `because: "forecast"`.
+- `display.christmas_countdown_offered` in the status is true on the days when `planets.christmas_countdown` in
+  the settings has something to count.
 - `GET /api/art/screens/{layout}` is a picture of a screen as the panel would draw it now, `/api/art/widgets/{widget}`
   one of a corner widget alone, and `/api/art/weather/rain-night.png` the panel's sign for a kind of weather.
 
@@ -157,6 +171,7 @@ cmd/        app, updater, selector: flags and start-up only
 internal/   what they are made of
   frame, scene            pictures, with the letters and numbers on them
   special, orbit          the pieces for special days and when they are due, and where the planets are
+  occasion                the days that are dressed up, and the snow, confetti and trimmings drawn over them
   frametest               golden frames and contact sheets, for tests
   director                which scene is on, and how one gives way to the next
   library, qr             photos and QR codes
