@@ -51,7 +51,7 @@ COPY --from=web /src/internal/webui/dist internal/webui/dist
 # The test of the Go panel client against the real panel finds it here
 COPY --from=panel /src/panel/build/panel panel/build/panel
 
-# -short leaves out the three-minute update tests (`make test-update`, and CI, run those)
+# -short leaves out the four-minute update tests (`make test-update`, and CI, run those)
 RUN --mount=type=cache,target=/root/.cache/go-build \
   go vet ./... && go test -short ./...
 

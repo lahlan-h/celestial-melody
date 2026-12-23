@@ -36,8 +36,12 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/registry/registrytest"
 )
 
-var requirePanel = flag.Bool("require-panel", false,
-	"fail instead of skipping when panel/build/panel has not been built")
+var (
+	requirePanel = flag.Bool("require-panel", false,
+		"fail instead of skipping when panel/build/panel has not been built")
+	requirePrevious = flag.Bool("require-previous", false,
+		"fail instead of skipping when the previous version's source is not in build/previous")
+)
 
 const (
 	factoryVersion = "0.0.1-factory"
@@ -53,27 +57,28 @@ const (
 
 // programs are the real binaries every test's device runs, built once.
 type programs struct {
-	selector string
 	// version is what the panel binary was built to report. A release is refused unless all three of
 	// its programs report its VERSION, so the releases these tests publish carry this version.
 	version string
 	panel   string
-	// app and updater by the version they report
-	app     map[string]string
-	updater map[string]string
+	// app, updater and selector by the version they report
+	app      map[string]string
+	updater  map[string]string
+	selector map[string]string
 }
 
 var (
 	buildOnce sync.Once
-	built     programs
-	buildErr  string
+	// built also has the previous version's programs when `make test-update` has put its source in previousSource.
+	built    programs
+	buildErr string
 )
 
 // buildPrograms builds the Go programs and finds the panel, or skips the test when that is not on.
 func buildPrograms(t *testing.T) programs {
 	t.Helper()
 	if testing.Short() {
-		t.Skip("the update tests take about three minutes; run them without -short (make test-update)")
+		t.Skip("the update tests take about four minutes; run them without -short (make test-update)")
 	}
 	panel, err := filepath.Abs("../../panel/build/panel")
 	if err != nil {
@@ -110,30 +115,39 @@ func build(panel string) (failure string) {
 	if err != nil {
 		return "the panel did not report its version: " + err.Error()
 	}
-	directory, err := os.MkdirTemp("", "programs-")
+	const source = "../.."
+	built = newPrograms(strings.TrimSpace(string(reported)), panel)
+	failure = built.compile(source, factoryVersion) + built.compile(source, built.version)
+	if _, err := os.Stat(previousSource); err == nil {
+		if built.version == previousVersion {
+			return "the VERSION file still says " + previousVersion + ", the previous version: an update needs a later one"
+		}
+		failure += built.compile(previousSource, previousVersion)
+	}
+	return failure
+}
+
+func newPrograms(version, panel string) programs {
+	return programs{version: version, panel: panel,
+		app: map[string]string{}, updater: map[string]string{}, selector: map[string]string{}}
+}
+
+// compile adds the Go programs of a source tree, which are to report the version.
+func (p programs) compile(source, version string) (failure string) {
+	// Not removed: the test binary exits right after the last test, and a later run starts afresh
+	output, err := os.MkdirTemp("", "programs-")
 	if err != nil {
 		return err.Error()
 	}
-	// Not removed: the test binary exits right after the last test, and a later run starts afresh
-
-	built = programs{
-		version: strings.TrimSpace(string(reported)),
-		panel:   panel,
-		app:     map[string]string{},
-		updater: map[string]string{},
+	command := exec.Command("go", "build", "-trimpath", "-ldflags", "-X "+versionPackage+"="+version,
+		"-o", output+"/", "./cmd/app", "./cmd/updater", "./cmd/selector")
+	command.Dir = source
+	if said, err := command.CombinedOutput(); err != nil {
+		return "go build in " + source + " failed: " + err.Error() + "\n" + string(said)
 	}
-	for _, version := range []string{factoryVersion, built.version} {
-		output := filepath.Join(directory, version)
-		command := exec.Command("go", "build", "-trimpath", "-ldflags", "-X "+versionPackage+"="+version,
-			"-o", output+"/", "./cmd/app", "./cmd/updater", "./cmd/selector")
-		command.Dir = "../.."
-		if said, err := command.CombinedOutput(); err != nil {
-			return "go build failed: " + err.Error() + "\n" + string(said)
-		}
-		built.app[version] = filepath.Join(output, "app")
-		built.updater[version] = filepath.Join(output, "updater")
-		built.selector = filepath.Join(output, "selector")
-	}
+	p.app[version] = filepath.Join(output, "app")
+	p.updater[version] = filepath.Join(output, "updater")
+	p.selector[version] = filepath.Join(output, "selector")
 	return ""
 }
 
@@ -146,12 +160,12 @@ func (p programs) read(t *testing.T, path string) string {
 	return string(content)
 }
 
-// factoryFiles are the programs of the factory release. Its panel is the same real panel; nothing
+// factoryFiles are the programs of a factory release of that version. Its panel is the same real panel; nothing
 // asks a factory release's panel for its version after provisioning.
-func (p programs) factoryFiles() map[string]string {
+func (p programs) factoryFiles(version string) map[string]string {
 	files := map[string]string{}
 	for name, path := range map[string]string{
-		"app": p.app[factoryVersion], "updater": p.updater[factoryVersion], "panel": p.panel,
+		"app": p.app[version], "updater": p.updater[version], "panel": p.panel,
 	} {
 		content, err := os.ReadFile(path)
 		if err != nil {
@@ -519,6 +533,26 @@ func TestAPowerCutBetweenTheRenameAndTheSwitchLeavesTheOldReleaseRunning(t *test
 // that is not the loopback, with the session cookie unless it is nil.
 func (d *device) fromTheNetwork(path string, session *http.Cookie) (code int) {
 	d.t.Helper()
+	request, err := http.NewRequest(http.MethodPost, d.onTheNetwork(d.updaterURL)+path, strings.NewReader("{}"))
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	request.Header.Set("X-Celestial", "1")
+	request.Header.Set("Content-Type", "application/json")
+	if session != nil {
+		request.AddCookie(session)
+	}
+	response, err := httpClient.Do(request)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	response.Body.Close()
+	return response.StatusCode
+}
+
+// onTheNetwork returns the address under which others on the network reach what is at a loopback address here.
+func (d *device) onTheNetwork(loopbackURL string) string {
+	d.t.Helper()
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
 		d.t.Fatal(err)
@@ -528,26 +562,11 @@ func (d *device) fromTheNetwork(path string, session *http.Cookie) (code int) {
 		if !isNetwork || network.IP.IsLoopback() || network.IP.To4() == nil {
 			continue
 		}
-		_, port, _ := net.SplitHostPort(strings.TrimPrefix(d.updaterURL, "http://"))
-		request, err := http.NewRequest(http.MethodPost, "http://"+net.JoinHostPort(network.IP.String(), port)+path,
-			strings.NewReader("{}"))
-		if err != nil {
-			d.t.Fatal(err)
-		}
-		request.Header.Set("X-Celestial", "1")
-		request.Header.Set("Content-Type", "application/json")
-		if session != nil {
-			request.AddCookie(session)
-		}
-		response, err := httpClient.Do(request)
-		if err != nil {
-			d.t.Fatal(err)
-		}
-		response.Body.Close()
-		return response.StatusCode
+		_, port, _ := net.SplitHostPort(strings.TrimPrefix(loopbackURL, "http://"))
+		return "http://" + net.JoinHostPort(network.IP.String(), port)
 	}
 	d.t.Fatal("this machine has no address but the loopback")
-	return 0
+	return ""
 }
 
 // Proves that the updater and the app agree about the PIN: the recovery page changes nothing for a phone that has

@@ -41,8 +41,10 @@ const (
 // that reaches its start limit triggers `selector fallback <unit>`; and `systemctl restart
 // celestial-select.service`, as the selector calls it, stops the three and starts a new generation.
 type device struct {
-	t        *testing.T
-	root     string
+	t    *testing.T
+	root string
+	// madeWith is the version of the factory release.
+	madeWith string
 	data     string
 	run      string
 	selector string
@@ -141,11 +143,16 @@ func writeFile(t *testing.T, path, content string, permissions os.FileMode) {
 	}
 }
 
-// newDevice lays out a provisioned device whose factory release is the real programs, with its own
-// registry, and does not start it.
+// newDevice is a device whose factory release is this source's programs.
 func newDevice(t *testing.T) *device {
 	t.Helper()
-	built := buildPrograms(t)
+	return provision(t, buildPrograms(t), factoryVersion)
+}
+
+// provision lays out a provisioned device whose factory release and selector are the real programs of that
+// version, with its own registry, and does not start it.
+func provision(t *testing.T, built programs, version string) *device {
+	t.Helper()
 
 	// Short, because the panel's socket lives under it and a socket path may be about 100 bytes
 	root, err := os.MkdirTemp("", "pi-")
@@ -155,6 +162,7 @@ func newDevice(t *testing.T) *device {
 	d := &device{
 		t:        t,
 		root:     root,
+		madeWith: version,
 		data:     filepath.Join(root, "data"),
 		run:      filepath.Join(root, "run"),
 		selector: filepath.Join(root, "selector"),
@@ -170,10 +178,10 @@ func newDevice(t *testing.T) *device {
 		}
 	}
 
-	for name, content := range built.factoryFiles() {
+	for name, content := range built.factoryFiles(version) {
 		writeFile(t, filepath.Join(factory, name), content, 0o755)
 	}
-	writeFile(t, filepath.Join(factory, bundle.VersionName), factoryVersion+"\n", 0o644)
+	writeFile(t, filepath.Join(factory, bundle.VersionName), version+"\n", 0o644)
 	if err := bundle.WriteManifest(factory); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +206,7 @@ for argument in "$@"; do
     exec /bin/sleep 3600
   fi
 done
-exec `+built.selector+` --factory=`+factory+` --systemctl=`+systemctl+
+exec `+built.selector[version]+` --factory=`+factory+` --systemctl=`+systemctl+
 		` --require-mount=false --fallback-wait=1s "$@"
 `, 0o755)
 
@@ -218,7 +226,7 @@ exec `+built.selector+` --factory=`+factory+` --systemctl=`+systemctl+
 		"app": {
 			name: "app",
 			arguments: []string{"--data=" + filepath.Join(d.data, "app"),
-				"--listen=127.0.0.1:" + strconv.Itoa(appPort),
+				"--listen=:" + strconv.Itoa(appPort),
 				"--panel-socket=" + filepath.Join(d.run, "panel.sock"), "--updater-url=" + d.updaterURL},
 			environment: []string{path, "NOTIFY_SOCKET=" + notifySocket, "WATCHDOG_USEC=4000000"},
 			burst:       5, restartDelay: 200 * time.Millisecond,
@@ -629,7 +637,7 @@ func (d *device) bootFromFactory() {
 	d.awaitUpdater("the factory release, idle", 30*time.Second, func(status updaterStatus) bool {
 		return status.runs("factory", "factory") && status.Phase == "idle" && status.DataUsable
 	})
-	d.awaitHealthyApp(factoryVersion)
+	d.awaitHealthyApp(d.madeWith)
 }
 
 // publish puts a release in the device's registry under the channel tag and returns its id.

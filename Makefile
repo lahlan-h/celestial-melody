@@ -2,7 +2,8 @@
 #   make dev           the preview, on http://localhost:8080
 #   make test          the quick checks
 #   make web           the dashboard alone: its checks, then its build
-#   make test-update   the update tests: bad image, failed health check, network drop, power cut
+#   make test-update   the update tests: bad image, failed health check, network drop, power cut, and the way
+#                      from the previous version and back
 #   make image         the release image, runnable as a preview on port 8080
 
 VERSION := $(shell cat VERSION)
@@ -18,10 +19,17 @@ PANEL := panel/build/panel
 # installs in web/node_modules hold programs for a Mac.
 DASHBOARD := internal/webui/dist/index.html
 WEB_SOURCES := $(shell find web -name node_modules -prune -o -type f -print)
-NPM := docker run --rm --volume "$(CURDIR)":/src --workdir /src/web \
-  --volume celestial-melody-node-modules:/src/web/node_modules node:24-trixie-slim sh -ec
+npm = docker run --rm --volume "$(1)":/src --workdir /src/web \
+  --volume $(2):/src/web/node_modules node:24-trixie-slim sh -ec
+NPM := $(call npm,$(CURDIR),celestial-melody-node-modules)
 NPM_INSTALL := cmp -s package-lock.json node_modules/installed || { npm ci --no-fund --no-audit; \
   cp package-lock.json node_modules/installed; }
+
+# The version that devices update from, whose programs the update tests put on their simulated one. Named by its
+# commit because the tag v0.4.0 was put on the wrong commit, one of an earlier build.
+PREVIOUS_COMMIT := f7dcb41b8ba173d1ef1f580c0203e728fbb6b365
+PREVIOUS := build/previous
+PREVIOUS_DASHBOARD := $(PREVIOUS)/internal/webui/dist/index.html
 
 .PHONY: web test test-panel test-update image release-dir dev clean
 
@@ -32,7 +40,16 @@ web:
 $(DASHBOARD): $(WEB_SOURCES)
 	$(NPM) '$(NPM_INSTALL); npm run build'
 
-# Checks the dashboard, vets the Go code and runs every test except the three-minute update tests
+# The previous version's source, with its own dashboard built into it. Made again when the commit above changes.
+$(PREVIOUS_DASHBOARD): Makefile
+	rm -rf $(PREVIOUS)
+	mkdir -p $(PREVIOUS)
+	git archive --output build/previous.tar $(PREVIOUS_COMMIT)
+	tar -xf build/previous.tar -C $(PREVIOUS)
+	rm build/previous.tar
+	$(call npm,$(CURDIR)/$(PREVIOUS),celestial-melody-previous-node-modules) '$(NPM_INSTALL); npm run build'
+
+# Checks the dashboard, vets the Go code and runs every test except the four-minute update tests
 test: web
 	dev/go vet ./...
 	dev/go test -short -count=1 ./...
@@ -46,10 +63,10 @@ $(PANEL): VERSION panel/build.sh $(wildcard panel/src/* panel/test/*)
 test-panel: $(PANEL)
 	dev/go test -count=1 -v ./test/panel/ -args -require-panel
 
-# Installs good and bad releases on a simulated device with the real programs (about three minutes). An app
+# Installs good and bad releases on a simulated device with the real programs (about four minutes). An app
 # without its dashboard answers its front page with an error, for which the updater rightly gives it up.
-test-update: $(PANEL) $(DASHBOARD)
-	dev/go test -count=1 -v -timeout 15m ./test/update/ -args -require-panel
+test-update: $(PANEL) $(DASHBOARD) $(PREVIOUS_DASHBOARD)
+	dev/go test -count=1 -v -timeout 15m ./test/update/ -args -require-panel -require-previous
 
 # Builds the release image, tests included
 image:

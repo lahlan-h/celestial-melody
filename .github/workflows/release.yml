@@ -14,7 +14,10 @@ jobs:
     # The Pi runs 64-bit Raspberry Pi OS, so everything is tested and built on an arm64 machine
     runs-on: ubuntu-24.04-arm
     steps:
+      # The whole history, because the update tests build the previous version from its commit
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # The panel first: with it built, `make test` also runs the Go panel client against it
       - name: build the panel and run its protocol test
