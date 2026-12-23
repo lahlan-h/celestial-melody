@@ -62,13 +62,20 @@ type Settings struct {
 	TestPattern string `json:"test_pattern"`
 }
 
-// Planets is how the solar-system clock looks. It has the fields of scene.PlanetsLook, and converts to it.
+// Planets is how the solar-system clock looks.
 type Planets struct {
 	Orbits bool `json:"orbits"`
 	Trails bool `json:"trails"`
 	// Corners is the widget at the top left, the top right, the bottom left and the bottom right.
 	Corners [4]scene.Widget `json:"corners"`
+	// ChristmasCountdown is the corner that counts the days until Christmas from 30 November to 24 December, one
+	// of CountdownCorners. It is kept apart from Corners, which a version that knows no countdown could not read.
+	ChristmasCountdown string `json:"christmas_countdown"`
 }
+
+// CountdownCorners are the places of the Christmas countdown: nowhere, then the corners in the order of
+// Planets.Corners.
+var CountdownCorners = []string{"none", "top-left", "top-right", "bottom-left", "bottom-right"}
 
 // Photos is how the slideshow runs.
 type Photos struct {
@@ -127,6 +134,10 @@ type SpecialDays struct {
 	Anniversary *Date `json:"anniversary"`
 	Valentines  bool  `json:"valentines"`
 	NewYear     bool  `json:"new_year"`
+	// ChristmasDecorations is the snow and the lights over every screen on 25 December, and BirthdayDecorations
+	// the confetti and the bunting on the day of Birthday.
+	ChristmasDecorations bool `json:"christmas_decorations"`
+	BirthdayDecorations  bool `json:"birthday_decorations"`
 }
 
 // Date is a day of the calendar, at midnight UTC. In JSON it is written like "2006-01-02".
@@ -140,14 +151,16 @@ func Defaults() Settings {
 		Brightness: 60,
 		Layout:     "planets",
 		Power:      "on",
-		Planets: Planets{Orbits: true, Corners: [4]scene.Widget{
+		Planets: Planets{Orbits: true, ChristmasCountdown: "none", Corners: [4]scene.Widget{
 			scene.WidgetDate, scene.WidgetTemperature, scene.WidgetWeather, scene.WidgetMoon,
 		}},
-		Photos:      Photos{Overlay: "none", IntervalSeconds: 30, Order: "ordered", Transition: "crossfade"},
-		Weather:     Weather{Units: "celsius"},
-		Music:       Music{TakesOver: true},
-		Schedule:    Schedule{Entries: []ScheduleEntry{}},
-		SpecialDays: SpecialDays{Valentines: true, NewYear: true},
+		Photos:   Photos{Overlay: "none", IntervalSeconds: 30, Order: "ordered", Transition: "crossfade"},
+		Weather:  Weather{Units: "celsius"},
+		Music:    Music{TakesOver: true},
+		Schedule: Schedule{Entries: []ScheduleEntry{}},
+		SpecialDays: SpecialDays{
+			Valentines: true, NewYear: true, ChristmasDecorations: true, BirthdayDecorations: true,
+		},
 	}
 }
 

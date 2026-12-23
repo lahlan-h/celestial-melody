@@ -43,6 +43,8 @@ func (s *earth) Draw(f *frame.Frame, in *Inputs) {
 	s.drawShower(f, step, showers[condition])
 	s.drawFlakes(f, step, flakesFalling[condition])
 	drawWeatherLine(f, in)
+	// Under the temperature, where the sky is dark and no star comes, as the second line of a widget
+	DrawText(f, 0, secondLine, in.Weather.Ahead, aheadColor)
 }
 
 func (s *earth) drawGlobe(f *frame.Frame, step uint64, isDay bool, clouds *cover) {
@@ -154,6 +156,9 @@ func (s *earth) drawStars(f *frame.Frame, step uint64) {
 		}
 	}
 }
+
+// aheadColor is for how far ahead a forecast is, which must not be taken for part of the weather now.
+var aheadColor = frame.Color{R: 255, G: 186, B: 40}
 
 // earthWords is the weather in a word short enough to stand between the temperature and the sign.
 var earthWords = [len(covers)]string{

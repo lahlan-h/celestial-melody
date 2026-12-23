@@ -11,7 +11,7 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/sky"
 )
 
-const compactLines = "ABCDEFGHIJKLM NOPQRSTUVWXYZ 0123456789 :-,.*=° 11:10"
+const compactLines = "ABCDEFGHIJKLM NOPQRSTUVWXYZ 0123456789 :-+,.*=° 11:10"
 
 var lettersColor = frame.Color{R: 200, G: 120, B: 40}
 

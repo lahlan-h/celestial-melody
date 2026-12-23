@@ -123,7 +123,7 @@ func (a *App) playSpecial(response http.ResponseWriter, request *http.Request) {
 		return
 	}
 	a.director.PlaySpecial(&director.SpecialPiece{
-		Name: string(wanted.Piece), Scene: made, Until: time.Now().Add(askedPieceWaits),
+		Name: string(wanted.Piece), Scene: made, Until: a.display.now().Add(askedPieceWaits),
 	})
 	writeJSON(response, http.StatusOK, a.displayStatus())
 }

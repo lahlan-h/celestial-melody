@@ -11,6 +11,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/director"
 	"github.com/lahlan-h/celestial-melody/internal/library"
+	"github.com/lahlan-h/celestial-melody/internal/occasion"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
 	"github.com/lahlan-h/celestial-melody/internal/updater"
@@ -239,5 +240,33 @@ func TestMarksBeginOncePerCause(t *testing.T) {
 				t.Errorf("%s, step %d: mark %q, want %q", name, number+1, got, step.want)
 			}
 		}
+	}
+}
+
+func TestThePlanCarriesThePlanetsLookAndTheDaysThatAreDressedUp(t *testing.T) {
+	a := &App{settings: settings.Load(t.TempDir())}
+	chosen := settings.Defaults()
+
+	plan := a.planOf(chosen)
+	wantLook := scene.PlanetsLook{Orbits: true, Corners: [4]scene.Widget{
+		scene.WidgetDate, scene.WidgetTemperature, scene.WidgetWeather, scene.WidgetMoon}}
+	if plan.Planets != wantLook {
+		t.Errorf("the scene is given %+v, want %+v", plan.Planets, wantLook)
+	}
+	// Christmas needs no date, and without a date there is no birthday to dress up for
+	if want := (occasion.Kept{Christmas: true, BirthdayDecorations: true}); plan.Occasions != want {
+		t.Errorf("a display nobody has configured keeps %+v, want %+v", plan.Occasions, want)
+	}
+
+	chosen.Planets.ChristmasCountdown = "bottom-left"
+	chosen.SpecialDays.Birthday = &settings.Date{Time: time.Date(1996, time.February, 29, 0, 0, 0, 0, time.UTC)}
+	chosen.SpecialDays.ChristmasDecorations = false
+	plan = a.planOf(chosen)
+	if plan.Planets.CountdownCorner != 3 {
+		t.Errorf("the countdown at the bottom left is corner %d, want 3", plan.Planets.CountdownCorner)
+	}
+	want := occasion.Kept{Birthday: occasion.Day{Month: time.February, Day: 29}, BirthdayDecorations: true}
+	if plan.Occasions != want {
+		t.Errorf("the plan keeps %+v, want %+v", plan.Occasions, want)
 	}
 }

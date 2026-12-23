@@ -84,14 +84,16 @@ const everything = `{
 	"layout": "weather",
 	"power": "off",
 	"switched_off_at": "2026-06-01T21:00:00Z",
-	"planets": {"orbits": false, "trails": true, "corners": ["high-low", "none", "sunrise", "sunrise"]},
+	"planets": {"orbits": false, "trails": true, "corners": ["high-low", "none", "sunrise", "sunrise"],
+		"christmas_countdown": "bottom-right"},
 	"photos": {"overlay": "clock", "interval_seconds": 5, "order": "shuffled", "transition": "fade", "info_every": 2},
 	"clock": {"twenty_four_hour": true},
 	"weather": {"place": {"name": "Melbourne", "region": "Victoria", "country": "Australia", "latitude": -37.81,
 		"longitude": 144.96, "timezone": "Australia/Melbourne"}, "units": "fahrenheit"},
 	"music": {"takes_over": false},
 	"schedule": {"enabled": true, "entries": [{"from": "22:30", "to": "07:00", "show": "off"}]},
-	"special_days": {"birthday": "2001-02-28", "anniversary": "2011-11-11", "valentines": false, "new_year": false},
+	"special_days": {"birthday": "2001-02-28", "anniversary": "2011-11-11", "valentines": false, "new_year": false,
+		"christmas_decorations": false, "birthday_decorations": false},
 	"test_pattern": "sweep"
 }`
 
@@ -103,7 +105,7 @@ func everythingChanged() Settings {
 	switchedOffAt := time.Date(2026, time.June, 1, 21, 0, 0, 0, time.UTC)
 	return Settings{
 		Brightness: 35, Layout: "weather", Power: "off", SwitchedOffAt: &switchedOffAt,
-		Planets: Planets{Trails: true, Corners: [4]scene.Widget{
+		Planets: Planets{Trails: true, ChristmasCountdown: "bottom-right", Corners: [4]scene.Widget{
 			scene.WidgetHighLow, scene.WidgetNone, scene.WidgetSunrise, scene.WidgetSunrise}},
 		Photos: Photos{Overlay: "clock", IntervalSeconds: 5, Order: "shuffled", Transition: "fade", InfoEvery: 2},
 		Clock:  Clock{TwentyFourHour: true}, Weather: Weather{Place: &melbourne, Units: "fahrenheit"},
@@ -120,11 +122,13 @@ func TestAMissingFileGivesTheDefaultsAndWritesNothing(t *testing.T) {
 
 	content, err := json.Marshal(store.Current())
 	want := `{"brightness":60,"layout":"planets","power":"on","switched_off_at":null,` +
-		`"planets":{"orbits":true,"trails":false,"corners":["date","temperature","weather","moon"]},` +
+		`"planets":{"orbits":true,"trails":false,"corners":["date","temperature","weather","moon"],` +
+		`"christmas_countdown":"none"},` +
 		`"photos":{"overlay":"none","interval_seconds":30,"order":"ordered","transition":"crossfade","info_every":0},` +
 		`"clock":{"twenty_four_hour":false},"weather":{"place":null,"units":"celsius"},` +
 		`"music":{"takes_over":true},"schedule":{"enabled":false,"entries":[]},` +
-		`"special_days":{"birthday":null,"anniversary":null,"valentines":true,"new_year":true},"test_pattern":""}`
+		`"special_days":{"birthday":null,"anniversary":null,"valentines":true,"new_year":true,` +
+		`"christmas_decorations":true,"birthday_decorations":true},"test_pattern":""}`
 	if err != nil || string(content) != want {
 		t.Fatalf("the defaults are %s (%v)\nwant %s", content, err, want)
 	}
@@ -440,15 +444,6 @@ func TestTheMomentOfAnEarlierTimeOffIsForgottenAtTheNext(t *testing.T) {
 	patch(t, store, `{"power": "off"}`)
 	if kept := Load(directory).Current(); kept.Power != "off" || kept.SwitchedOffAt != nil {
 		t.Errorf("switched off again, the card holds %s since %v", kept.Power, kept.SwitchedOffAt)
-	}
-}
-
-func TestThePlanetsAreGivenToTheSceneAsTheyAre(t *testing.T) {
-	got := scene.PlanetsLook(Defaults().Planets)
-	want := scene.PlanetsLook{Orbits: true, Corners: [4]scene.Widget{
-		scene.WidgetDate, scene.WidgetTemperature, scene.WidgetWeather, scene.WidgetMoon}}
-	if got != want {
-		t.Errorf("the scene is given %+v, want %+v", got, want)
 	}
 }
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -22,7 +23,7 @@ func (r *running) flip(patch string) map[string]any {
 func TestThePreviewsSwitchesStandInForTheDevice(t *testing.T) {
 	r := startApp(t, true, nil)
 	if code, body := r.get("/api/dev"); code != http.StatusOK || string(body) != `{"music":false,"offline":false,`+
-		`"temperature_c":48,"clock_synced":true,"storage_full":false,"setup":"done","update":"none"}`+"\n" {
+		`"temperature_c":48,"clock_synced":true,"storage_full":false,"setup":"done","update":"none","now":""}`+"\n" {
 		t.Errorf("the switches are %d %s", code, body)
 	}
 
@@ -58,6 +59,49 @@ func TestThePreviewsSwitchesStandInForTheDevice(t *testing.T) {
 			t.Errorf("%s answered %d", bad, code)
 		}
 	}
+}
+
+func TestThePreviewsClockCanBeSetToAnyDay(t *testing.T) {
+	r := startApp(t, true, nil)
+	isOffered := func(want bool) func(map[string]any) bool {
+		return func(display map[string]any) bool { return display["christmas_countdown_offered"] == want }
+	}
+
+	if body := r.flip(`{"now":"2026-11-30T23:59"}`); body["now"] != "2026-11-30T23:59" {
+		t.Errorf("the preview says that it is %v", body["now"])
+	}
+	r.statusBecomes("the last day of November", "time", func(now map[string]any) bool {
+		return strings.HasPrefix(now["now"].(string), "2026-11-30T23:59")
+	})
+	r.statusBecomes("a countdown on offer on 30 November", "display", isOffered(true))
+
+	r.flip(`{"now":"2026-12-25T00:00"}`)
+	r.statusBecomes("no countdown on Christmas Day", "display", isOffered(false))
+
+	if body := r.flip(`{"now":""}`); body["now"] != "" {
+		t.Errorf("back at the real time the preview says that it is %v", body["now"])
+	}
+	if code, _ := r.change(http.MethodPatch, "/api/dev", `{"now":"tomorrow"}`); code != http.StatusBadRequest {
+		t.Errorf("a time that is none answered %d", code)
+	}
+}
+
+// A piece that is asked for may wait a minute for the start-up, by the same clock that the display goes by.
+func TestAPieceThatIsAskedForPlaysOnAPretendedDayToo(t *testing.T) {
+	r := startApp(t, true, nil)
+	// Anything that stands before the layouts ends the start-up, which a piece would wait for
+	r.set(`{"power":"off"}`)
+	r.shows("off", "power")
+	r.set(`{"power":"on"}`)
+	r.flip(`{"now":"2031-03-10T12:00"}`)
+	// The address code stays up until a page has asked for its session
+	r.get("/api/session")
+	r.statusBecomes("a layout", "display", func(display map[string]any) bool { return display["because"] == "chosen" })
+
+	if code, body := r.post("/api/display/special", `{"piece":"new-year"}`); code != http.StatusOK {
+		t.Fatalf("the piece answered %d %v", code, body)
+	}
+	r.plays("new-year")
 }
 
 func TestOfflineCutsThePreviewOffFromTheInternet(t *testing.T) {

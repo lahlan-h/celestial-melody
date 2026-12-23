@@ -108,6 +108,10 @@ func (s *planets) Draw(f *frame.Frame, in *Inputs) {
 			// The mark would cut off a part of it
 			continue
 		}
+		if days, isShown := daysCountedAt(corner(index), in); isShown {
+			drawCountdown(f, corner(index), days)
+			continue
+		}
 		drawWidget(f, corner(index), widget, in)
 	}
 	now, c := timeNow(in), mixed(timeColor, gildedColor, gilding)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/device"
 	"github.com/lahlan-h/celestial-melody/internal/director"
+	"github.com/lahlan-h/celestial-melody/internal/occasion"
 	"github.com/lahlan-h/celestial-melody/internal/panelclient"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
@@ -99,6 +100,9 @@ type displayStatus struct {
 	Between string `json:"between"`
 	// Piece is the piece for a special day that is playing, or empty.
 	Piece string `json:"piece"`
+	// ChristmasCountdownOffered is true from 30 November to 24 December by the display's own calendar, while a
+	// corner of the planets can count the days.
+	ChristmasCountdownOffered bool `json:"christmas_countdown_offered"`
 	outlook
 	Brightness int `json:"brightness"`
 	// Scene is the test pattern, or empty, and Scenes are the ones there are.
@@ -252,6 +256,9 @@ func (a *App) displayStatus() displayStatus {
 	report := displayStatus{
 		Showing: shown.Showing, Because: shown.Because, Layout: shown.Layout, Paused: shown.Paused,
 		Brightness: chosen.Brightness, Scene: chosen.TestPattern, Scenes: scene.TestPatterns(),
+	}
+	if a.display.clockSynced.Load() {
+		_, report.ChristmasCountdownOffered = occasion.DaysUntilChristmas(a.display.now())
 	}
 	if a.display.governed.Load().PanelOff {
 		report.Showing, report.Because = director.Off, becauseHeat

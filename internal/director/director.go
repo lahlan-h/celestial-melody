@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/occasion"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 )
 
@@ -97,6 +98,16 @@ type Notice struct {
 	LightsOffDisplay bool
 }
 
+// ForecastPreview is the weather of a coming hour or day, which takes the place of whatever layout is showing
+// while somebody looks through the forecast.
+type ForecastPreview struct {
+	// Weather says in its Ahead how far ahead it is.
+	Weather *scene.Weather
+	// Until is when the preview ends by itself, for a phone that went away without a word. It must carry a
+	// monotonic reading, as time.Now().Add does.
+	Until time.Time
+}
+
 // view is what the display is to show, and why.
 type view struct{ showing, because string }
 
@@ -105,7 +116,6 @@ func (v view) isLayout() bool { return isLayout(v.showing) }
 
 // interruption is a scene that a notice took the place of.
 type interruption struct {
-	view      view
 	sceneName string
 	content   any
 	// shownFor is how long it had been up.
@@ -123,6 +133,8 @@ type Director struct {
 	playing atomic.Pointer[scene.Track]
 	notice  atomic.Pointer[Notice]
 	mark    atomic.Pointer[markOrder]
+	// forecast is the preview that somebody asked for, also once its time is up.
+	forecast atomic.Pointer[ForecastPreview]
 	// offered is the piece that is due next, and asked one that somebody wants to see now. Render empties the
 	// slot of the piece it begins.
 	offered, asked atomic.Pointer[SpecialPiece]
@@ -138,7 +150,10 @@ type Director struct {
 	inputs    scene.Inputs
 	published Status
 	view      view
-	starting  bool
+	// underneath is what was last showing other than a notice or a preview of the forecast, which both give the
+	// display back to it.
+	underneath string
+	starting   bool
 
 	scene     scene.Scene
 	sceneName string
@@ -160,6 +175,8 @@ type Director struct {
 
 	// special is the piece for a special day that is playing, nil while none is.
 	special *SpecialPiece
+	// previewed is the forecast that this frame may show in place of a layout, nil when there is none.
+	previewed *ForecastPreview
 
 	// track is what the display shows as playing: for a moment longer than anything is.
 	track        *scene.Track
@@ -235,6 +252,10 @@ func (d *Director) SetTrack(track *scene.Track) { d.playing.Store(track) }
 
 // SetNotice sets the picture that takes the whole display, nil for none.
 func (d *Director) SetNotice(notice *Notice) { d.notice.Store(notice) }
+
+// PreviewForecast shows the weather of a coming hour or day in place of any layout until its time is up, and nil
+// ends that at once. It lights no display that is off and stands behind everything that a layout stands behind.
+func (d *Director) PreviewForecast(preview *ForecastPreview) { d.forecast.Store(preview) }
 
 // OfferSpecial hands in the piece that is due next, which waits until its time has come and the display shows
 // a layout. It replaces one that is still waiting, and nil withdraws that.
@@ -318,6 +339,9 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 	d.followMusic(now)
 	d.followSlideshow(now)
 	d.takeInputs(plan, now, clockSynced, ticksPerSecond)
+	if d.previewed = d.forecast.Load(); d.previewed != nil && !now.Before(d.previewed.Until) {
+		d.previewed = nil
+	}
 	if d.sceneName == startupScene && !d.holding.Load() && now.Sub(d.since) >= d.config.StartupLength {
 		d.starting = false
 	}
@@ -340,16 +364,16 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 	case !next.isLayout():
 		d.special = nil
 	}
+	// Music that was playing before somebody looked through the forecast does not begin again after it
 	d.musicBegan = next.because == BecauseMusic &&
-		(d.musicBegan || d.view.isLayout() && d.view.showing != NowPlaying)
-	before := d.view
-	if before.showing == Setup {
-		before = d.interrupted.view
-	}
+		(d.musicBegan || d.view.isLayout() && d.view.showing != NowPlaying && d.view.because != BecauseForecast)
 	if next.showing == Setup && d.view.showing != Setup {
-		d.interrupted = interruption{d.view, d.sceneName, d.content, now.Sub(d.since)}
-	} else if next.showing != Setup && next.showing != before.showing {
+		d.interrupted = interruption{d.sceneName, d.content, now.Sub(d.since)}
+	}
+	// What comes back after a notice or a preview of the forecast goes on from where it was
+	if next.showing != Setup && next.because != BecauseForecast && next.showing != d.underneath {
 		d.between, d.photosInARow = nil, 1
+		d.underneath = next.showing
 	}
 	d.view = next
 
@@ -371,14 +395,27 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 	if notice != nil {
 		d.inputs.Notice = notice.Picture
 	}
+	if next.because == BecauseForecast {
+		d.inputs.Weather = d.previewed.Weather
+		if d.sceneName == earthScene {
+			// The live weather that comes back between two photos has its whole turn again, as a photo has
+			d.since = now
+		}
+	}
 	d.show(name, plan, now)
 	d.draw(f)
+	// Only the layouts are dressed up: a code has to stay readable and a piece is a picture of its own. Without
+	// the right time nobody knows what day it is.
+	if clockSynced && next.isLayout() && name != startupScene {
+		occasion.Draw(f, occasion.On(now, plan.Occasions), d.inputs.Tick, d.inputs.TicksPerSecond)
+	}
 	scene.DrawMark(f, mark, d.inputs.Tick-d.markSinceTick, d.inputs.TicksPerSecond)
 	return false
 }
 
 // decide applies the order of precedence, except that a piece for a special day goes before every layout, and one
-// that cannot wait and is playing also before the schedule's "off".
+// that cannot wait and is playing also before the schedule's "off". A forecast that somebody is looking through
+// stands where the layouts do, before the music.
 func (d *Director) decide(plan *Plan, notice *Notice, now time.Time, clockSynced bool) view {
 	if plan.TestPattern != "" {
 		return view{Test, Test}
@@ -407,6 +444,8 @@ func (d *Director) decideUsual(plan *Plan, now time.Time, clockSynced bool) view
 	switch {
 	case layout.showing == Off:
 		return layout
+	case d.previewed != nil:
+		return view{Weather, BecauseForecast}
 	case plan.MusicTakesOver && d.musicPresent && layout.showing != NowPlaying:
 		return view{NowPlaying, BecauseMusic}
 	case layout.showing == Photos && d.slide.picture == nil:
@@ -719,7 +758,7 @@ func (d *Director) drawTip(f *frame.Frame, isSwitchingOff bool) bool {
 func (d *Director) GoDark() {
 	d.forgetScene()
 	d.special, d.tipping = nil, false
-	d.view = view{}
+	d.view, d.underneath = view{}, ""
 	d.shown.Clear()
 }
 

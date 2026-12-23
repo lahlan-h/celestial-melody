@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/lahlan-h/celestial-melody/internal/occasion"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 )
 
@@ -27,6 +28,8 @@ const (
 	BecauseSchedule = "schedule"
 	BecauseMusic    = "music"
 	BecauseNoPhotos = "no-photos"
+	// BecauseForecast is for the weather of a coming hour or day, while somebody looks through the forecast.
+	BecauseForecast = "forecast"
 	// BecausePower is for a display that was switched off by hand.
 	BecausePower = "power"
 )
@@ -60,6 +63,8 @@ type Plan struct {
 	Planets        scene.PlanetsLook
 	// Southern is whether the place lies south of the equator.
 	Southern bool
+	// Occasions are the days on which every layout is dressed up.
+	Occasions occasion.Kept
 }
 
 // ScheduleEntry shows something else for a part of every day: from From until just before To. When To is

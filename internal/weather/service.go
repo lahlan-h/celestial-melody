@@ -180,6 +180,32 @@ func (service *Service) Panel() *scene.Weather {
 	return current.panel()
 }
 
+// HourAhead returns the weather for the panel at the coming hour that begins at the moment given, one of those that
+// View lists, or nil when there is no such hour after the present one. However old the forecast is, what it says of
+// an hour still to come can be shown, because its Ahead says that it is a forecast.
+func (service *Service) HourAhead(start time.Time) *scene.Weather {
+	service.mutex.Lock()
+	defer service.mutex.Unlock()
+
+	current, known := service.look()
+	if !known {
+		return nil
+	}
+	return current.hourAhead(start)
+}
+
+// DayAhead is HourAhead for a coming day, by its date at the place such as 2006-01-02. Today is not one.
+func (service *Service) DayAhead(date string) *scene.Weather {
+	service.mutex.Lock()
+	defer service.mutex.Unlock()
+
+	current, known := service.look()
+	if !known {
+		return nil
+	}
+	return current.dayAhead(date)
+}
+
 // HasFetched reports whether a forecast has arrived since the start. The age of one that was read from the
 // card is only as right as the wall clock.
 func (service *Service) HasFetched() bool {

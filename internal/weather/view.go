@@ -1,6 +1,7 @@
 package weather
 
 import (
+	"fmt"
 	"math"
 	"time"
 
@@ -99,16 +100,61 @@ func (s snapshot) panel() *scene.Weather {
 		return nil
 	}
 
-	today := days[0]
-	weather := &scene.Weather{
-		Condition:   kindOf(current.code).condition,
-		IsDay:       s.isDay(s.moment),
-		Temperature: current.temperature,
-		High:        today.high,
-		Low:         today.low,
+	return days[0].panel(current.code, s.isDay(s.moment), current.temperature)
+}
+
+// hourAhead returns the weather of the coming hour that begins at the moment given, or nil when the dashboard is
+// given no such hour.
+func (s snapshot) hourAhead(start time.Time) *scene.Weather {
+	hours := s.hoursFrom(s.moment)
+	for ahead, next := range hours[:min(len(hours), hoursShown)] {
+		if ahead == 0 || !next.start.Equal(start) {
+			continue
+		}
+		days := s.daysFrom(start)
+		if len(days) == 0 {
+			return nil
+		}
+		weather := days[0].panel(next.code, s.isDay(start), next.temperature)
+		weather.Ahead = fmt.Sprintf("+%dh", ahead)
+		return weather
 	}
-	if today.sunRisesAndSets() {
-		weather.Sunrise, weather.Sunset = today.sunrise, today.sunset
+	return nil
+}
+
+// dayAhead returns the weather of the coming day of that date at its warmest, or nil when there is none.
+func (s snapshot) dayAhead(date string) *scene.Weather {
+	days := s.daysFrom(s.moment)
+	for index, next := range days {
+		if index == 0 || next.date != date {
+			continue
+		}
+		weather := next.panel(next.code, true, next.high)
+		weather.Ahead = fmt.Sprintf("+%dd", daysBetween(days[0].date, date))
+		return weather
+	}
+	return nil
+}
+
+// daysBetween counts by the calendar, because a day the service has no numbers for is left out of the forecast.
+func daysBetween(from, to string) int {
+	// The dates are the forecast's own, so they can be read
+	first, _ := time.Parse(dateLayout, from)
+	last, _ := time.Parse(dateLayout, to)
+	return int(last.Sub(first) / (24 * time.Hour))
+}
+
+// panel puts weather of this day in the panel's terms.
+func (d day) panel(code int, isDay bool, temperature float64) *scene.Weather {
+	weather := &scene.Weather{
+		Condition:   kindOf(code).condition,
+		IsDay:       isDay,
+		Temperature: temperature,
+		High:        d.high,
+		Low:         d.low,
+	}
+	if d.sunRisesAndSets() {
+		weather.Sunrise, weather.Sunset = d.sunrise, d.sunset
 	}
 	return weather
 }

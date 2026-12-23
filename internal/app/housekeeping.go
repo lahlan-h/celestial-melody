@@ -7,6 +7,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/director"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/occasion"
 	"github.com/lahlan-h/celestial-melody/internal/qr"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
@@ -194,8 +195,12 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 		MusicTakesOver:  chosen.Music.TakesOver,
 		TwentyFourHour:  chosen.Clock.TwentyFourHour,
 		Fahrenheit:      chosen.Weather.Units == "fahrenheit",
-		Planets:         scene.PlanetsLook(chosen.Planets),
-		Southern:        chosen.Weather.Place != nil && chosen.Weather.Place.Latitude < 0,
+		Planets: scene.PlanetsLook{
+			Orbits: chosen.Planets.Orbits, Trails: chosen.Planets.Trails, Corners: chosen.Planets.Corners,
+			CountdownCorner: slices.Index(settings.CountdownCorners, chosen.Planets.ChristmasCountdown),
+		},
+		Southern:  chosen.Weather.Place != nil && chosen.Weather.Place.Latitude < 0,
+		Occasions: occasionsOf(chosen.SpecialDays),
 	}
 	if a.layoutByHand {
 		return plan
@@ -207,6 +212,15 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 		})
 	}
 	return plan
+}
+
+// occasionsOf puts the days that are dressed up in the director's terms.
+func occasionsOf(days settings.SpecialDays) occasion.Kept {
+	kept := occasion.Kept{Christmas: days.ChristmasDecorations, BirthdayDecorations: days.BirthdayDecorations}
+	if date := days.Birthday; date != nil {
+		kept.Birthday = occasion.Day{Month: date.Month(), Day: date.Day()}
+	}
+	return kept
 }
 
 // scheduleOf puts the schedule in the director's terms. One that is switched off has no entries.

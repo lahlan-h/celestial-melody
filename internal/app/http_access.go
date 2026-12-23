@@ -196,6 +196,7 @@ func (a *App) resetDevice(response http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	a.director.StopSpecial()
+	a.director.PreviewForecast(nil)
 	a.setup.Reset()
 	writeJSON(response, http.StatusAccepted, nothing{})
 }

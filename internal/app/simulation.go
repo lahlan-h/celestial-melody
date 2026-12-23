@@ -22,6 +22,9 @@ const (
 	setupPoll     = 50 * time.Millisecond
 
 	minimumTestCelsius, maximumTestCelsius = 0, 120
+
+	// pretendedTimeLayout is how the preview is told a time of the display's own clock.
+	pretendedTimeLayout = "2006-01-02T15:04"
 )
 
 // simulation stands in, in --dev, for what only the device has, with a switch for each thing that can go
@@ -75,6 +78,8 @@ type switches struct {
 	StorageFull  bool    `json:"storage_full"`
 	Setup        string  `json:"setup"`
 	Update       string  `json:"update"`
+	// Now is the time that the display pretends it is, by its own clock, or empty for the real one.
+	Now string `json:"now"`
 }
 
 func (a *App) switches() switches {
@@ -86,8 +91,30 @@ func (a *App) switches() switches {
 		Music: a.spotify.Demo(), Offline: a.preview.offline.Load(),
 		TemperatureC: a.preview.device.Temperature().Value,
 		ClockSynced:  a.preview.clockSynced.Load(), StorageFull: a.preview.storageFull.Load(),
-		Setup: string(setup), Update: a.preview.updater.state(),
+		Setup: string(setup), Update: a.preview.updater.state(), Now: a.pretendedNow(),
 	}
+}
+
+func (a *App) pretendedNow() string {
+	if a.display.clockAhead.Load() == 0 {
+		return ""
+	}
+	return a.display.now().Format(pretendedTimeLayout)
+}
+
+// pretendNow sets the display's clock to a time of its own zone, which then runs on from there, or back to
+// the real time for "". The weather keeps to the real time, because its forecast does.
+func (a *App) pretendNow(wanted string) error {
+	if wanted == "" {
+		a.display.clockAhead.Store(0)
+		return nil
+	}
+	pretended, err := time.ParseInLocation(pretendedTimeLayout, wanted, a.display.zone.Load())
+	if err != nil {
+		return err
+	}
+	a.display.clockAhead.Store(int64(time.Until(pretended)))
+	return nil
 }
 
 func (a *App) serveSwitches(response http.ResponseWriter, _ *http.Request) {
@@ -103,6 +130,7 @@ func (a *App) changeSwitches(response http.ResponseWriter, request *http.Request
 		StorageFull  *bool    `json:"storage_full"`
 		Setup        *string  `json:"setup"`
 		Update       *string  `json:"update"`
+		Now          *string  `json:"now"`
 	}
 	if !readJSON(response, request, &wanted) {
 		return
@@ -121,6 +149,12 @@ func (a *App) changeSwitches(response http.ResponseWriter, request *http.Request
 		return
 	}
 
+	if wanted.Now != nil {
+		if err := a.pretendNow(*wanted.Now); err != nil {
+			writeError(response, http.StatusBadRequest, "now must be a time such as 2026-12-25T08:00, or empty.")
+			return
+		}
+	}
 	if wanted.Music != nil {
 		a.spotify.SetDemo(*wanted.Music)
 	}

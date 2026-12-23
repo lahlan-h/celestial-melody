@@ -35,6 +35,9 @@ type display struct {
 	governed    atomic.Pointer[thermal.Output]
 	clockSynced atomic.Bool
 	zone        atomic.Pointer[time.Location]
+	// clockAhead is how far the clock that the preview pretends to have is ahead of the real one, in
+	// nanoseconds. On the device it is always 0.
+	clockAhead atomic.Int64
 	// isTrialJudged is true once it is known, and no longer guessed, whether this release is on trial
 	isTrialJudged atomic.Bool
 
@@ -116,8 +119,10 @@ func (d *display) render(f *frame.Frame) (brightness uint8, off bool) {
 	return uint8(governed.EffectiveBrightness(d.settings.Current().Brightness)), false
 }
 
-// now is the time in the display's zone.
-func (d *display) now() time.Time { return time.Now().In(d.zone.Load()) }
+// now is the time in the display's zone. Adding to the time keeps its monotonic reading.
+func (d *display) now() time.Time {
+	return time.Now().Add(time.Duration(d.clockAhead.Load())).In(d.zone.Load())
+}
 
 // runsOnTicker says that frames are paced by the app's own ticker, which stands in for a panel that
 // is connected and shows every frame.

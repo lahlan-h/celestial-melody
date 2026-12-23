@@ -200,6 +200,8 @@ func TestStatusHasEverySectionAndThePanelsOwnFieldNames(t *testing.T) {
 
 	display := report["display"].(map[string]any)
 	delete(display, "scenes")
+	// It follows the calendar: see TestThePreviewsClockCanBeSetToAnyDay
+	delete(display, "christmas_countdown_offered")
 	wantDisplay := map[string]any{"showing": "planets", "because": "chosen", "layout": "planets",
 		"paused": false, "photo": nil, "between": "", "brightness": 60.0, "scene": "", "piece": "",
 		"until": nil, "then": nil, "by_hand": false}

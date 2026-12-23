@@ -47,6 +47,9 @@ type Inputs struct {
 
 // Weather is the weather as the panel shows it. Temperatures are in Celsius; a scene converts them.
 type Weather struct {
+	// Ahead is empty for the weather now. For a forecast that somebody is looking through it says how far
+	// ahead it is, such as "+2h" or "+1d", and the weather scene writes it in a corner.
+	Ahead       string
 	Condition   sky.Condition
 	IsDay       bool
 	Temperature float64
@@ -61,6 +64,9 @@ type PlanetsLook struct {
 	Orbits, Trails bool
 	// Corners is what stands at the top left, the top right, the bottom left and the bottom right.
 	Corners [4]Widget
+	// CountdownCorner is the corner where the days until Christmas stand in place of its widget, for as long as
+	// they are counted: 1 to 4 in the order of Corners, or 0 for none.
+	CountdownCorner int
 }
 
 // Widget is what the owner may put in a corner of the solar-system clock. In JSON it is its name.
