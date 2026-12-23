@@ -125,14 +125,15 @@ func (nmcli *NMCLI) StartHotspot(ctx context.Context, password string) error {
 	if err := nmcli.deleteProfile(ctx, "id", hotspotProfile); err != nil {
 		return withoutPassword(err, password)
 	}
-	// Said outright and not left to "nmcli device wifi hotspot": on the Pi a phone could not join the hotspot which
-	// that command makes, and could join one with exactly these settings. Not saved on the card: it is made anew
-	// at every start.
+	// Said outright and not left to "nmcli device wifi hotspot": on the Pi no phone got as far as the radio noticing
+	// it on the hotspot which that command makes, and one joined a hotspot with exactly these settings at once. Not
+	// saved on the card: it is made anew at every start.
 	_, err := nmcli.ask(ctx, "connection", "add", "save", "no", "type", "wifi", "ifname", wifiInterface,
 		"con-name", hotspotProfile, "autoconnect", "no", "ssid", nmcli.hotspotName,
 		"802-11-wireless.mode", "ap", "ipv4.method", "shared", "ipv6.method", "ignore",
 		"wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp",
-		// Probably the one that matters, as that command does not set it: protected management frames
+		// The one that matters. Left to NetworkManager, the hotspot offers WPA3 (SAE) beside WPA2, and that is
+		// the hotspot nothing could join; with this it offers WPA2 alone.
 		"wifi-sec.pmf", "disable", "wifi-sec.psk", password)
 	if err == nil {
 		err = nmcli.activate(ctx, "connection", "up", "id", hotspotProfile)
