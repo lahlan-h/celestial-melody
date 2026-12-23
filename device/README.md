@@ -317,9 +317,9 @@ registry serves.
 ## Going back to v0.2.3
 
 v0.2.3 is the last release of the first build (TypeScript in Docker, updated by Watchtower). It lives on the
-`main` branch and the `v0.2.3` tag, and its image is `ghcr.io/lahlan-h/celestial-melody:latest` (also
-`:v0.2.3`). Nothing in this build touches any of those: the release workflow here publishes only
-`:v<version>` and `:stable`. The two builds share nothing on the Pi either. This build runs no Docker, and
+`v0.2.3` tag, which is where `main` stood until this build was merged into it, and its image is
+`ghcr.io/lahlan-h/celestial-melody:latest` (also `:v0.2.3`). Nothing in this build touches the tag or the
+images: the release workflow here publishes only `:v<version>` and `:stable`. The two builds share nothing on the Pi either. This build runs no Docker, and
 `provision.sh` is written for a freshly flashed card, not for a card that runs v0.2.3.
 
 So the way back is the SD card, and there are two routes.
@@ -349,13 +349,14 @@ Two things to expect:
 ### Route 2: rebuild v0.2.3 on a card (about half an hour)
 
 For when the v0.2.3 card is gone or has been overwritten. It needs the `.env` file v0.2.3 was set up with
-(`packages/core/.env` in the `main` checkout: the Spotify client id and secret, the redirect address and
-the hotspot's name and password), so keep that file.
+(`packages/core/.env` in the folder where v0.2.3 was built: the Spotify client id and secret, the redirect
+address and the hotspot's name and password), so keep that file. Git ignores it, so it stays in that folder
+when `main` moves on to this build.
 
 1. Flash the card with Raspberry Pi Imager as for this build (Raspberry Pi OS Lite 64-bit, hostname
    `celestial`, user `pi`, your Wi-Fi, SSH with your key), start the Pi and wait a few minutes.
-2. In a checkout of `main` (or `git worktree add ../celestial-melody-v0.2.3 v0.2.3`), with `.env` in
-   `packages/core/` and `PORT=80` in it:
+2. In a checkout of the `v0.2.3` tag (`git worktree add ../celestial-melody-v0.2.3 v0.2.3`), with `.env`
+   copied into its `packages/core/` and `PORT=80` in it:
 
    ```
    ssh-keygen -R celestial.local
@@ -365,7 +366,7 @@ the hotspot's name and password), so keep that file.
    ```
 
    `pi/setup.sh` installs Docker and starts `ghcr.io/lahlan-h/celestial-melody:latest`, which is v0.2.3 for
-   as long as nobody publishes from `main` again.
+   as long as nobody pushes another tag on the old build.
 3. The display shows its QR code for linking Spotify. The PIN is gone with the old card: Wi-Fi came from the
    Imager, so v0.2.3 asks for none.
 
@@ -388,10 +389,10 @@ too. This way has never been tried on a Pi; a freshly flashed card is the one th
 
 ### What keeps the way back open
 
-- Never push a `v0.2.x`-style tag from `main` unless you mean to release the old build: its workflow moves
-  `latest`. Tags pushed from this branch run this branch's workflow, which does not.
+- Never push another `v0.2.x`-style tag on a commit of the old build unless you mean to release it: the
+  workflow at that commit moves `latest`. A tag on this build runs this build's workflow, which does not.
 - Do not delete the `v0.2.3` image or the `latest` tag from the package's page on GitHub.
-- Keep `packages/core/.env` from the `main` checkout. This build takes the same Spotify values
+- Keep `packages/core/.env` from the folder where v0.2.3 was built. This build takes the same Spotify values
   and hotspot name in `/etc/celestial/device.env`; it makes the hotspot's password itself.
 
 ## When something is wrong
