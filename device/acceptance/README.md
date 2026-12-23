@@ -203,8 +203,25 @@ display", "Reset this display". **From here the Pi is off your Wi-Fi and SSH doe
 | The display is back on your Wi-Fi, and `open_pi` works again | *A red dot flashes and the first code comes back:* the name or the password was wrong; again from 2. *Neither:* unplug it and plug it in, wait six minutes and scan again. | yes |
 | The PIN is asked for and lets you in | | yes |
 
-If no phone gets in at all, the display cannot be given away. The laptop can still reach the Pi: join it to the hotspot
-with the letters, then `ssh pi@10.42.0.1` (nobody has tried that).
+If no phone gets in at all, the display cannot be given away, and the Pi is out of reach: no laptop gets in either.
+Write the card again and repeat stage 0. Then, **before any other reset**, find out why:
+
+```
+open_pi
+on_pi sudo $A/hotspot.sh start
+```
+
+It copies the Wi-Fi's profile, says what to do with the phone, watches for about twenty minutes what the Pi sees while
+phones try its hotspots, and brings the Pi back to your Wi-Fi by itself. When it is back:
+
+```
+open_pi
+on_pi sudo $A/hotspot.sh print | tee $OUT/1-hotspot.txt
+```
+
+**Paste back:** `1-hotspot.txt`. Until `on_pi sudo $A/hotspot.sh clean` the test goes on bringing the Pi back to that
+Wi-Fi every ten minutes, which saves a reset made while the hotspot is still broken and undoes every other one. Run
+`clean` once the hotspot is mended, before 1.3 is done again.
 
 ### 1.4 Touch it
 
@@ -708,8 +725,10 @@ running cool.
    on_pi "sudo mount -o remount,rw /boot/firmware && sudo rm /boot/firmware/network-config; sudo mount -o remount,ro /boot/firmware"
    ```
 
-4. Delete your photos, choose the test pattern "none", and "Reset this display". Good: it shows the setup code.
-5. In its new home, if the survey counted "addresses the internet could reach by IPv6" above 0: from a phone with its
+4. If `hotspot.sh` of 1.3 was ever run on this card: `on_pi sudo $A/hotspot.sh clean`. Without it the reset below is
+   undone within ten minutes, and your Wi-Fi's password stays on the card.
+5. Delete your photos, choose the test pattern "none", and "Reset this display". Good: it shows the setup code.
+6. In its new home, if the survey counted "addresses the internet could reach by IPv6" above 0: from a phone with its
    Wi-Fi **off** the display's own address must not open. If it opens, the router lets the internet in: set the
    router's IPv6 firewall, and keep a PIN on the display.
 
