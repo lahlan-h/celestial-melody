@@ -3,8 +3,9 @@
 A 64x64 LED display that runs by itself: a Raspberry Pi Zero 2 W driving an Adafruit LED matrix panel
 (ada5407) through an Adafruit RGB Matrix Bonnet (ada3211).
 
-**Status: built and tested on a laptop, never yet run on the Pi.** The
-[hardware acceptance run](device/acceptance/README.md) comes next.
+**Status: runs on the Pi.** One device has been set up from a blank card, has shown its test pictures and has been
+set up from a phone: stages 0 and 1 of the [hardware acceptance run](device/acceptance/README.md). The later stages
+are still owed.
 
 ## What it does
 
@@ -204,6 +205,39 @@ docker buildx imagetools create --prefer-index=false --tag ghcr.io/lahlan-h/cele
 
 [device/README.md](device/README.md) goes from a blank SD card to a running device, and says where everything
 is kept and what to do when something is wrong.
+
+## Preparing a display for its owner
+
+From nothing to a display that can be given away, in this order. Each step names the place that has the details.
+
+1. **Publish the release** it is to run, as in [Releasing](#releasing), and wait until GitHub Actions has moved
+   `stable`: that is what the display updates from once it has left.
+2. **Write the SD card and set the Pi up** from that version, with its tag checked out:
+   [device/README.md, "From a blank SD card"](device/README.md#from-a-blank-sd-card). In short: Raspberry Pi Imager
+   with your own Wi-Fi, three minutes for the first boot, then
+
+   ```bash
+   make release-dir
+   ```
+
+   ```bash
+   device/install-release.sh provision build/release build/selector
+   ```
+
+3. **Put the Spotify keys on the card**, if it is to show music: the three `SPOTIFY_` lines of
+   `/etc/celestial/device.env` on the Pi, then `sudo systemctl restart celestial-app.service` ([Spotify](#spotify)).
+   They belong to the card: a reset keeps them, and nobody can add them once the display has left. Add the owner's
+   Spotify account under "User Management" of the Spotify app too, or it cannot be linked.
+4. **Check it on the hardware**: [device/acceptance/README.md](device/acceptance/README.md). Whatever else is left
+   out, do an update from the published release (3.3): afterwards nobody can log in to mend the display, and an
+   update is the only way a fix reaches it.
+5. **Hand it over**: [stage 6](device/acceptance/README.md#stage-6-before-hand-over). It removes the Wi-Fi password
+   that the Imager left on the card and ends with "Reset this display" in Settings, which forgets your Wi-Fi, the
+   PIN, the Spotify login and the two dates, and shows the setup code. The photos and the other settings stay, so
+   delete the photos first.
+6. **What the owner does**: plugs it in, scans the code on the panel to join its hotspot, scans the next one for the
+   setup page, and enters their Wi-Fi and a PIN ([how that goes](device/README.md#wi-fi-setup)). Spotify is linked
+   in Settings afterwards.
 
 ## Licence
 
