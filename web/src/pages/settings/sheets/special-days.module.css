@@ -1,3 +1,8 @@
+/* They belong to the birthday above them, not to the date below */
+.decorations {
+  margin: -8px 0 12px;
+}
+
 /* It belongs to the row above it, not to the one below */
 .obstacle {
   margin: -14px 0 14px;

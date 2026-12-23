@@ -34,6 +34,9 @@ API_URL=http://localhost:8080 npm run dev      # the real app, under `make dev`
 Each scenario is a display of its own that keeps what is changed on it. `curl -X POST localhost:5190/mock/reset`
 starts them all again. For a request made by hand, add `?scenario=` to it.
 
+"Pretended time" on the Preview sheet, under Settings, sets the display's clock: that is how to see Christmas Day, a
+birthday, the countdown or a midnight on any day.
+
 ## Where things are
 
 ```
@@ -109,7 +112,7 @@ const EditAlbum = ({ details }: SheetProps) => <Sheet title="Edit album">…{det
 | Any number of several | `StarButton` |
 | The brightness | `MoonSlider`. It calls `setValue` when let go, so each call can be a save |
 | Typing | `Field`: `text`, `password`, `pin`, `search`, `time`, `date`, two in a `FieldPair`. Wrap them in a `form` |
-| A date that is a setting | `DateField`, which keeps it when the box is left |
+| A date that is a setting | `DateField`, which keeps it when the box is left; `hasTime` for a time of day with it |
 | The one main thing to do | `PrimaryButton`; without an `action` it submits its form |
 | Anything else to do | `TextButton`, `isDanger` for what takes something away. Several stand in `Actions` |
 | Anything hard to take back | A sheet that is a `ConfirmSheet`. It shows the wait and the failure itself |
@@ -153,7 +156,7 @@ const albums = useResource<Album[]>("/api/albums");
 - A list that should change at once: `const undo = albums.change((all) => …)`, and `undo()` if it is refused.
   `setResource(path, data)` puts an answer where every page finds it.
 - The header says "Saving…" for every `send` that takes longer than a moment. Pass `{ quiet: true }` when the control shows its own
-  progress, and `limitMs` for an upload.
+  progress, `limitMs` for an upload, and `keepalive` for what has to arrive although the page is going away.
 - `useStatus()` is the display's status, polled for everybody: never poll `/api/status` yourself. Call its
   `refresh()` after a change that alters what is showing.
 - Success that can be seen needs no message. `notify("Summer deleted", undo)` is for when the thing is gone. There is

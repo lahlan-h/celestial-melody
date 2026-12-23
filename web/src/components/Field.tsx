@@ -1,7 +1,7 @@
 import styles from "./Field.module.css";
 
 export interface FieldProps {
-  type: "text" | "pin" | "password" | "search" | "time" | "date";
+  type: "text" | "pin" | "password" | "search" | "time" | "date" | "datetime-local";
   label: string;
   value: string;
   setValue: (value: string) => void;

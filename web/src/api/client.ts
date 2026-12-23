@@ -117,6 +117,8 @@ interface ChangeOptions extends RequestOptions {
   quiet?: boolean;
   /** For something slow, such as a photo over a weak connection. */
   limitMs?: number;
+  /** Lets the change arrive although the page that sent it is gone. */
+  keepalive?: boolean;
 }
 
 const request = async <T>(
@@ -162,7 +164,7 @@ export const send = <T>(
   method: Method,
   path: string,
   body: unknown = {},
-  { signal, quiet = false, limitMs = REQUEST_LIMIT_MS }: ChangeOptions = {},
+  { signal, quiet = false, limitMs = REQUEST_LIMIT_MS, keepalive = false }: ChangeOptions = {},
 ): Promise<T> => {
   const isImage = body instanceof Blob;
   const change = request<T>(
@@ -172,6 +174,7 @@ export const send = <T>(
       // The display refuses a change without the first header: a page on another site cannot send it
       headers: { "X-Celestial": "1", "Content-Type": isImage ? body.type : "application/json" },
       body: isImage ? body : JSON.stringify(body),
+      keepalive,
     },
     limitMs,
     signal,

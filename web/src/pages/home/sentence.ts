@@ -42,6 +42,8 @@ const isLayout = (showing: DisplayStatus["showing"]): showing is Layout => showi
 export const findLayout = ({ showing, because, layout }: DisplayStatus): Layout => {
   // The planets only stand in for the photos then
   if (because === "no-photos") return "photos";
+  // The weather is only looked ahead at, and gives way again
+  if (because === "forecast") return layout;
   return isLayout(showing) ? showing : layout;
 };
 
@@ -133,6 +135,10 @@ export const describeHome = (facts: HomeFacts): SentencePart[] => {
     return ["The display is off until ", describeChange(display.until, facts), "."];
   }
   if (display.showing === "off" || !isOn) return ["The display is off."];
+
+  if (display.because === "forecast") {
+    return ["Showing the forecast that somebody is looking through. It goes away by itself."];
+  }
 
   switch (display.showing) {
     case "special":

@@ -1,7 +1,7 @@
 import type { Layout, Widget } from "../src/api/types.ts";
 import { image, Refusal, type Route } from "./http.ts";
 import { mix, paintCover, paintLandscape, toPNG, toSeeThroughPNG, type Color, type Painting } from "./picture.ts";
-import { displayTime } from "./schedule.ts";
+import { displayTime, isCountdownOffered } from "./schedule.ts";
 import { displayStatus, rotation } from "./status.ts";
 import type { World } from "./world.ts";
 
@@ -64,9 +64,10 @@ const PLANETS: readonly { orbit: number; radius: number; turnsPerMinute: number;
   { orbit: 28, radius: 2.8, turnsPerMinute: 0.2, color: [250, 210, 140] },
 ];
 
-/** Stands in for the Planets screen: the time in the middle, and a dot in each corner that is in use. */
+/** Stands in for the Planets screen: the time in the middle, and a dot in each corner that is in use, a red one for the countdown. */
 const drawPlanets = (world: World, now: number): Pixels => {
-  const { orbits, corners } = world.settings.settings.planets;
+  const { orbits, corners, christmas_countdown } = world.settings.settings.planets;
+  const countdown = isCountdownOffered(world) ? christmas_countdown : "none";
   const time = displayTime(world).slice(11, 16);
   const text = { text: time, left: Math.floor((SIZE - measureText(time, 1)) / 2), top: 30, scale: 1 };
   const places = PLANETS.map(({ orbit, turnsPerMinute, ...planet }) => {
@@ -79,6 +80,7 @@ const drawPlanets = (world: World, now: number): Pixels => {
     if (planet) return planet.color;
     const corner = (y < 32 ? 0 : 2) + (x < 32 ? 0 : 1);
     const isInCorner = Math.min(x, 63 - x) < 5 && Math.min(y, 63 - y) < 5;
+    if (isInCorner && countdown === `${y < 32 ? "top" : "bottom"}-${x < 32 ? "left" : "right"}`) return [230, 60, 50];
     if (isInCorner && corners[corner] !== "none") return [150, 170, 120];
     const distance = Math.hypot(x - 31.5, y - 31.5);
     return orbits && PLANETS.some(({ orbit }) => Math.abs(distance - orbit) < 0.5) ? [28, 40, 56] : BLACK;

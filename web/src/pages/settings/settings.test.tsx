@@ -22,13 +22,15 @@ const SETTINGS: AllSettings = {
   layout: "photos",
   power: "on",
   switched_off_at: null,
-  planets: { orbits: true, trails: false, corners: ["date", "temperature", "weather", "moon"] },
+  planets: { orbits: true, trails: false, corners: ["date", "temperature", "weather", "moon"], christmas_countdown: "none" },
   photos: { overlay: "none", interval_seconds: 30, order: "ordered", transition: "crossfade", info_every: 5 },
   clock: { twenty_four_hour: true },
   weather: { place: null, units: "celsius" },
   music: { takes_over: true },
   schedule: { enabled: true, entries: [{ from: "22:30", to: "07:00", show: "off" }] },
-  special_days: { birthday: null, anniversary: null, valentines: true, new_year: true },
+  special_days: {
+    birthday: null, anniversary: null, valentines: true, new_year: true, christmas_decorations: true, birthday_decorations: true,
+  },
   test_pattern: "",
 };
 const FULL = "The display's memory card is full.";
@@ -288,6 +290,41 @@ test("each switch of the special days changes its own day", async () => {
   expect(kept.special_days).toEqual({ ...SETTINGS.special_days, new_year: false });
 });
 
+const findSwitch = (name: string) => document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
+
+test.each([
+  ["Christmas", "christmas_decorations", "Snow and lights all day on 25 December"],
+  ["Birthday decorations", "birthday_decorations", "Confetti all day on the birthday"],
+] as const)("the decorations can be switched off and on again: %s", async (name, setting, note) => {
+  kept = { ...SETTINGS, special_days: { ...SETTINGS.special_days, birthday: "2001-02-28" } };
+  const before = kept.special_days;
+  await open("special-days");
+  expect(pageText()).toContain(note);
+  expect(findSwitch(name).getAttribute("aria-checked")).toBe("true");
+  await click(name);
+  await settle();
+  expect(kept.special_days).toEqual({ ...before, [setting]: false });
+  expect(findSwitch(name).getAttribute("aria-checked")).toBe("false");
+  await click(name);
+  await settle();
+  expect(kept.special_days).toEqual(before);
+});
+
+test("without a birthday its decorations cannot be switched, and the sheet says what is missing", async () => {
+  const requests = await open("special-days");
+  expect(findSwitch("Birthday decorations").disabled).toBe(true);
+  expect(findSwitch("Christmas").disabled).toBe(false);
+  expect(pageText()).toContain("Set the birthday first");
+  await type("Birthday", "2001-02-28");
+  await submit();
+  await settle();
+  expect(findSwitch("Birthday decorations").disabled).toBe(false);
+  expect(pageText()).not.toContain("Set the birthday first");
+  expect(requests.filter(({ method }) => method === "PATCH").map(({ body }) => body)).toEqual([
+    { special_days: { birthday: "2001-02-28" } },
+  ]);
+});
+
 test("a piece is played on request, or the display says beside it why it cannot", async () => {
   const REFUSED = "The display is off. Switch it on first.";
   answers["POST /api/display/special"] = { status: 409, body: { error: REFUSED } };
@@ -412,4 +449,29 @@ test("the preview's switches are offered only in the preview", async () => {
   await openPage();
   expect(document.querySelector("h1")!.textContent).toBe("Everything is working.");
   expect(pageText()).not.toContain("Preview");
+});
+
+test("the preview can pretend that it is another time, and go back to the real one", async () => {
+  const switches = {
+    music: false, offline: false, temperature_c: 48, clock_synced: true, storage_full: false, setup: "done", update: "none", now: "",
+  };
+  answers["GET /api/dev"] = { body: switches };
+  answers["PATCH /api/dev"] = { body: switches };
+  const requests = await open("preview");
+  const sent = () => requests.filter(({ method }) => method === "PATCH").map(({ path, body }) => [path, body]);
+  const box = () => document.querySelector<HTMLInputElement>('input[type="datetime-local"]')!;
+  expect(box().value).toBe("");
+  expect(pageText()).not.toContain("Clear");
+
+  await type("Pretended time", "2026-12-25T08:00");
+  expect(sent()).toEqual([]);
+  await submit();
+  await settle();
+  expect(sent()).toEqual([["/api/dev", { now: "2026-12-25T08:00" }]]);
+  expect(box().value).toBe("2026-12-25T08:00");
+
+  await click("Clear pretended time");
+  await settle();
+  expect(sent().slice(1)).toEqual([["/api/dev", { now: "" }]]);
+  expect(box().value).toBe("");
 });

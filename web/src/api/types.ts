@@ -17,6 +17,8 @@ export type Layout = "planets" | "weather" | "photos" | "now-playing";
 export type Widget = "none" | "date" | "temperature" | "weather" | "high-low" | "sunrise" | "sunset" | "moon";
 /** The four corners: top left, top right, bottom left, bottom right. */
 export type Corners = readonly [Widget, Widget, Widget, Widget];
+/** The corner of the Planets screen that counts the days until Christmas. */
+export type CountdownCorner = "none" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
 /** A piece for a special day. */
 export type Piece = "birthday" | "anniversary" | "valentines" | "new-year";
 export type Showing = Layout | "off" | "setup" | "test" | "special";
@@ -29,7 +31,9 @@ export type Because =
   | "heat"
   | "special"
   | "setup"
-  | "test";
+  | "test"
+  // The weather of a coming hour or day, while somebody looks through the forecast
+  | "forecast";
 
 export interface DisplayStatus {
   showing: Showing;
@@ -51,6 +55,8 @@ export interface DisplayStatus {
   /** The piece for a special day that is playing, or empty. */
   piece: Piece | "";
   brightness: number;
+  /** From 30 November to 24 December, by the display's own calendar. */
+  christmas_countdown_offered: boolean;
   /** A test pattern's name, or empty. */
   scene: string;
   scenes: string[];
@@ -169,7 +175,13 @@ export interface Settings {
   power: "on" | "off";
   /** The display's own note of when that was, or null. */
   switched_off_at: string | null;
-  planets: { orbits: boolean; trails: boolean; corners: Corners };
+  planets: {
+    orbits: boolean;
+    trails: boolean;
+    corners: Corners;
+    /** While it is offered it stands in place of what that corner holds, and otherwise it does nothing. */
+    christmas_countdown: CountdownCorner;
+  };
   photos: {
     overlay: "none" | "clock" | "clock-weather";
     interval_seconds: number;
@@ -183,7 +195,16 @@ export interface Settings {
   music: { takes_over: boolean };
   schedule: { enabled: boolean; entries: ScheduleEntry[] };
   /** The dates are "YYYY-MM-DD", or null while none is set. */
-  special_days: { birthday: string | null; anniversary: string | null; valentines: boolean; new_year: boolean };
+  special_days: {
+    birthday: string | null;
+    anniversary: string | null;
+    valentines: boolean;
+    new_year: boolean;
+    /** Snow and lights over every screen, all day on 25 December. */
+    christmas_decorations: boolean;
+    /** Confetti and bunting over every screen, all day on the birthday. */
+    birthday_decorations: boolean;
+  };
   test_pattern: string;
 }
 
@@ -267,6 +288,9 @@ export interface Weather {
   daily: DailyWeather[];
 }
 
+/** One entry of the forecast to preview on the panel, by its time or date exactly as Weather has it. */
+export type ForecastEntry = { hour: string } | { day: string };
+
 /** The days that the owner keeps and that cannot be played, with the display's reason for each. */
 export interface SpecialDaysReport {
   refusals: Partial<Record<Piece, string>>;
@@ -290,4 +314,6 @@ export interface DevSwitches {
   storage_full: boolean;
   setup: "needed" | "done";
   update: "none" | "available" | "installing" | "failed";
+  /** The time that the display pretends it is, by its own clock: "YYYY-MM-DDTHH:MM", or empty for the real one. */
+  now: string;
 }

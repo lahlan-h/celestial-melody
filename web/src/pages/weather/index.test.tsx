@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, useState } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { StatusProvider } from "../../api/status";
@@ -29,22 +29,41 @@ const FORECAST: WeatherReport = {
   ],
 };
 
+const PREVIEW_PATH = "/api/display/forecast-preview";
+
 const read = () => document.body.textContent;
 const readSentence = () => document.querySelector("h1")!.textContent;
 
-const open = async (report: WeatherReport, isClockSet = true) => {
-  fakeDisplay(({ path }) => {
+let leavePage: () => Promise<void>;
+
+const Page = () => {
+  const [isOpen, setIsOpen] = useState(true);
+  leavePage = () => act(async () => setIsOpen(false));
+  return isOpen && <Weather />;
+};
+
+/** Opens the page, and returns what the display is told to preview: the entry, or null for the end of it. */
+const open = async (report: WeatherReport, isClockSet = true, refusal?: number) => {
+  const requests = fakeDisplay(({ path }) => {
+    if (path === PREVIEW_PATH && refusal) return { status: refusal, body: { error: "There is no such hour ahead." } };
     if (path === "/api/weather") return { body: report };
     if (path === "/api/status") return { body: { time: { synced: isClockSet } } };
     return { body: path === "/api/settings" ? { clock: { twenty_four_hour: true } } : {} };
   });
   await render(
     <StatusProvider>
-      <Weather />
+      <Page />
     </StatusProvider>,
   );
   await settle();
+  return () =>
+    requests.filter(({ path }) => path === PREVIEW_PATH).map(({ method, body }) => (method === "PUT" ? body : null));
 };
+
+const tapDay = (index: number) =>
+  act(async () => document.querySelectorAll<HTMLElement>("li button")[index]!.click());
+const toHour = (hour: number) => ({ hour: `2026-12-22T${hour}:00:00+09:00` });
+const TOMORROW = { day: "2026-12-23" };
 
 const slideTo = (hour: number) =>
   act(async () => {
@@ -115,4 +134,89 @@ test("the place in the sentence opens its sheet", async () => {
   await open(FORECAST);
   await click("Tokyo.");
   expect(readSheets()).toEqual([{ name: "place", details: {} }]);
+});
+
+test("the panel previews the hour that is looked at, and not the present one", async () => {
+  const told = await open(FORECAST);
+  expect(told()).toEqual([]);
+  await slideTo(1);
+  await slideTo(4);
+  expect(told()).toEqual([toHour(10), toHour(13)]);
+  await slideTo(0);
+  expect(told()).toEqual([toHour(10), toHour(13), null]);
+});
+
+test("the way back to now ends the preview at once, and the hours the sun passes on it are not previewed", async () => {
+  const told = await open(FORECAST);
+  await slideTo(4);
+  // The times that jsdom gives its frames are on another clock than performance.now
+  vi.stubGlobal("requestAnimationFrame", (step: FrameRequestCallback) => setTimeout(() => step(performance.now()), 16));
+  await click("Back to now");
+  expect(told()).toEqual([toHour(13), null]);
+  expect(read()).toContain("Back to now");
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 500))));
+  expect(read()).not.toContain("Back to now");
+  expect(told()).toEqual([toHour(13), null]);
+});
+
+test("the panel previews a day while it is open, and never today", async () => {
+  const told = await open(FORECAST);
+  await tapDay(0);
+  expect(told()).toEqual([]);
+  await tapDay(1);
+  expect(told()).toEqual([TOMORROW]);
+  await tapDay(1);
+  expect(told()).toEqual([TOMORROW, null]);
+  await tapDay(1);
+  await tapDay(0);
+  expect(told()).toEqual([TOMORROW, null, TOMORROW, null]);
+});
+
+test("of an hour and a day the panel previews what was touched last, and the hour again once the day is closed", async () => {
+  const told = await open(FORECAST);
+  await slideTo(2);
+  await tapDay(1);
+  await slideTo(3);
+  expect(told()).toEqual([toHour(11), TOMORROW, toHour(12)]);
+  await tapDay(1);
+  expect(told()).toEqual([toHour(11), TOMORROW, toHour(12)]);
+  await tapDay(1);
+  await tapDay(1);
+  expect(told()).toEqual([toHour(11), TOMORROW, toHour(12), TOMORROW, toHour(12)]);
+});
+
+test("going back to now ends the preview although a day is still open", async () => {
+  const told = await open(FORECAST);
+  await tapDay(1);
+  await slideTo(2);
+  await slideTo(0);
+  expect(told()).toEqual([TOMORROW, toHour(11), null]);
+});
+
+test("leaving the page ends the preview", async () => {
+  const told = await open(FORECAST);
+  await slideTo(2);
+  await leavePage();
+  expect(told()).toEqual([toHour(11), null]);
+});
+
+test("leaving the page without having looked ahead sends nothing", async () => {
+  const told = await open(FORECAST);
+  await leavePage();
+  expect(told()).toEqual([]);
+});
+
+test("an old forecast, which is all there is without the internet, is previewed too", async () => {
+  const told = await open({ ...FORECAST, stale: true, error: "Couldn't reach the weather service." });
+  await slideTo(2);
+  expect(told()).toEqual([toHour(11)]);
+});
+
+test("a preview that is refused changes nothing on the page", async () => {
+  const told = await open(FORECAST, true, 409);
+  await slideTo(4);
+  expect(readSentence()).toBe("Today at 13:00, 12° and clear in Tokyo.");
+  expect(read()).not.toContain("no such hour");
+  await slideTo(3);
+  expect(told()).toEqual([toHour(13), toHour(12)]);
 });

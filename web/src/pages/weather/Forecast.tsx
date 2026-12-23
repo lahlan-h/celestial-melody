@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
-import type { Weather } from "../../api/types";
+import type { ForecastEntry, Weather } from "../../api/types";
 import Note from "../../components/Note";
 import Sentence from "../../components/Sentence";
 import TextButton from "../../components/TextButton";
@@ -11,6 +11,7 @@ import Credit from "./Credit";
 import { describeAhead, describeNow, describeOld } from "./describeWeather";
 import { createOutlook, createSunDay, findHour, HOUR_MS, readHeight } from "./outlook";
 import SkyAhead from "./SkyAhead";
+import { useForecastPreview } from "./useForecastPreview";
 import { useLookAhead } from "./useLookAhead";
 import Week from "./Week";
 import styles from "./Weather.module.css";
@@ -48,6 +49,18 @@ const Forecast = ({ report, isTwentyFourHour }: ForecastProps) => {
     if (hour) return describeAhead(hour, here, isTwentyFourHour);
     return report.stale ? describeOld(report, isTwentyFourHour, now) : describeNow(report);
   };
+  const [openDate, setOpenDate] = useState<string | null>(null);
+  // Null also while the sun runs back, when the hours it passes are not what is looked at
+  const [lastTouched, setLastTouched] = useState<"sky" | "day" | null>(null);
+
+  const findPreviewed = (): ForecastEntry | null => {
+    // The present hour and today are not ahead
+    if (lastTouched === "sky") return hour && hour !== outlook.hours[0] ? { hour: hour.time } : null;
+    const isAhead = report.daily.findIndex(({ date }) => date === openDate) > 0;
+    return lastTouched === "day" && isAhead ? { day: openDate! } : null;
+  };
+  useForecastPreview(findPreviewed());
+
   const { opening, closing, note } = describe();
 
   return (
@@ -66,7 +79,10 @@ const Forecast = ({ report, isTwentyFourHour }: ForecastProps) => {
         outlook={outlook}
         days={days}
         moment={moment}
-        look={look}
+        look={(next) => {
+          setLastTouched("sky");
+          look(next);
+        }}
         condition={(hour ?? report.current!).condition}
         temperatureNow={report.current!.temperature}
         nowText={report.stale ? formatTime(writeNow(outlook.start, here), isTwentyFourHour) : "Now"}
@@ -78,10 +94,25 @@ const Forecast = ({ report, isTwentyFourHour }: ForecastProps) => {
         {moment === null ? (
           `Drag the ${readHeight(days, outlook.start) > 0 ? "sun" : "moon"} to look ahead.`
         ) : (
-          <TextButton text="Back to now" action={goBack} />
+          <TextButton
+            text="Back to now"
+            action={() => {
+              setLastTouched(null);
+              goBack();
+            }}
+          />
         )}
       </div>
-      <Week days={report.daily} isTwentyFourHour={isTwentyFourHour} />
+      <Week
+        days={report.daily}
+        isTwentyFourHour={isTwentyFourHour}
+        openDate={openDate}
+        setOpenDate={(date) => {
+          // With the day closed, an hour that was looked at before is what is left
+          setLastTouched(date === null ? "sky" : "day");
+          setOpenDate(date);
+        }}
+      />
       <Credit report={report} isTwentyFourHour={isTwentyFourHour} now={now} />
     </>
   );

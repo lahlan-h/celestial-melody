@@ -1,7 +1,7 @@
 import type { DisplayStatus, Layout, Piece, Status } from "../src/api/types.ts";
 import type { MockPhoto } from "../src/pages/photos/mock.ts";
 import { json, Refusal, type Route } from "./http.ts";
-import { DEFAULT_ZONE, displayTime, findEntry, findNextChange, isByHand } from "./schedule.ts";
+import { displayTime, findEntry, findNextChange, isByHand, isCountdownOffered, readZone } from "./schedule.ts";
 import { patchSettings, updaterStatus } from "./settings.ts";
 import type { World } from "./world.ts";
 
@@ -33,6 +33,7 @@ const chooseShowing = (world: World): Pick<DisplayStatus, "showing" | "because">
   if (settings.power === "off") return { showing: "off", because: "power" };
   if (entry?.show === "off") return { showing: "off", because: "schedule" };
   if (special && Date.now() < special.until) return { showing: "special", because: "special" };
+  if (Date.now() < world.weather.previewedUntil) return { showing: "weather", because: "forecast" };
   if (dev.music && settings.music.takes_over) return { showing: "now-playing", because: "music" };
 
   const layout = entry?.show ?? settings.layout;
@@ -72,6 +73,7 @@ export const displayStatus = (world: World): DisplayStatus => {
     between: "",
     piece: what.showing === "special" ? world.settings.special!.piece : "",
     brightness: settings.brightness,
+    christmas_countdown_offered: isCountdownOffered(world),
     scene: settings.test_pattern,
     scenes: SCENES,
   };
@@ -98,7 +100,7 @@ const fullStatus = (world: World): Status => {
     },
     time: {
       now: displayTime(world),
-      zone: settings.settings.weather.place?.timezone ?? DEFAULT_ZONE,
+      zone: readZone(world),
       synced: settings.dev.clock_synced,
     },
     storage: {

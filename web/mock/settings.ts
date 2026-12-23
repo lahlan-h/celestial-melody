@@ -2,7 +2,7 @@ import type { DevSwitches, Piece, ScheduleEntry, Settings, SpecialDaysReport, Sp
 import { image, json, Refusal, type Route } from "./http.ts";
 import { paintCover, toPNG } from "./picture.ts";
 import type { Scenario } from "./scenarios.ts";
-import { displayTime, findEntry } from "./schedule.ts";
+import { displayTime, findEntry, measureAhead } from "./schedule.ts";
 import type { World } from "./world.ts";
 import { MELBOURNE } from "../src/pages/weather/mock.ts";
 
@@ -15,7 +15,9 @@ const PREVIOUS_ID = "08de".repeat(16);
 
 export interface SettingsWorld {
   settings: Settings;
-  dev: DevSwitches;
+  dev: Omit<DevSwitches, "now">;
+  /** How far the clock that the display pretends to have is ahead of the real one, or 0. */
+  clockAheadMs: number;
   spotify: { linked: boolean };
   /**
    * The entry of the schedule that a choice by hand stands over, or null. It holds until another entry's turn,
@@ -41,13 +43,25 @@ const DEFAULTS: Settings = {
   layout: "planets",
   power: "on",
   switched_off_at: null,
-  planets: { orbits: true, trails: false, corners: ["date", "temperature", "weather", "moon"] },
+  planets: {
+    orbits: true,
+    trails: false,
+    corners: ["date", "temperature", "weather", "moon"],
+    christmas_countdown: "none",
+  },
   photos: { overlay: "none", interval_seconds: 30, order: "ordered", transition: "crossfade", info_every: 0 },
   clock: { twenty_four_hour: false },
   weather: { place: null, units: "celsius" },
   music: { takes_over: true },
   schedule: { enabled: false, entries: [] },
-  special_days: { birthday: null, anniversary: null, valentines: true, new_year: true },
+  special_days: {
+    birthday: null,
+    anniversary: null,
+    valentines: true,
+    new_year: true,
+    christmas_decorations: true,
+    birthday_decorations: true,
+  },
   test_pattern: "",
 };
 
@@ -81,6 +95,7 @@ export const createSettings = (scenario: Scenario): SettingsWorld => ({
     setup: scenario.setup ?? "done",
     update: scenario.update ?? "none",
   },
+  clockAheadMs: 0,
   overriddenEntry: null,
   special: null,
   spotify: { linked: !scenario.isFresh && !scenario.isSpotifyMissing },
@@ -175,8 +190,10 @@ const requireIdle = (world: World) => {
 
 const LAYOUTS = ["planets", "weather", "photos", "now-playing"];
 const WIDGETS = ["none", "date", "temperature", "weather", "high-low", "sunrise", "sunset", "moon"];
+const COUNTDOWN_CORNERS = ["none", "top-left", "top-right", "bottom-left", "bottom-right"];
 const DATE = /^\d{4}-\d\d-\d\d$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE_AND_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;
 
 const isWhole = (value: unknown, from: number, to: number) =>
   Number.isInteger(value) && Number(value) >= from && Number(value) <= to;
@@ -189,6 +206,9 @@ const findWrongField = (settings: Settings): string | null => {
   if (!["on", "off"].includes(power)) return "power is not one of its choices";
   if (planets.corners.length !== 4 || !planets.corners.every((widget) => WIDGETS.includes(widget))) {
     return "planets.corners must be four of the widgets there are";
+  }
+  if (!COUNTDOWN_CORNERS.includes(planets.christmas_countdown)) {
+    return "planets.christmas_countdown is not one of its choices";
   }
   if (!["none", "clock", "clock-weather"].includes(photos.overlay)) return "photos.overlay is not one of its choices";
   if (!isWhole(photos.interval_seconds, 5, 3_600)) return "photos.interval_seconds must be from 5 to 3600";
@@ -261,13 +281,31 @@ const spotifyStatus = ({ settings, scenario }: World): Spotify => ({
     : null,
 });
 
-const patchDev = (world: World, patch: Record<string, unknown>): DevSwitches => {
+const readDev = (world: World): DevSwitches => ({
+  ...world.settings.dev,
+  now: world.settings.clockAheadMs === 0 ? "" : displayTime(world).slice(0, 16),
+});
+
+/** Sets the display's clock, which then runs on from there. The weather keeps to the real time. */
+const pretendNow = (world: World, wanted: unknown) => {
+  if (wanted === "") {
+    world.settings.clockAheadMs = 0;
+    return;
+  }
+  if (typeof wanted !== "string" || !DATE_AND_TIME.test(wanted) || Number.isNaN(Date.parse(wanted))) {
+    throw new Refusal(400, "now must be a time such as 2026-12-25T08:00, or empty.");
+  }
+  world.settings.clockAheadMs = measureAhead(world, wanted);
+};
+
+const patchDev = (world: World, { now, ...patch }: Record<string, unknown>): DevSwitches => {
   const { settings, access } = world;
+  if (now !== undefined) pretendNow(world, now);
   Object.assign(settings.dev, patch);
   if (patch.setup !== undefined) access.setup = settings.dev.setup;
   if (patch.update === "installing") settings.update.startedAt = Date.now();
   if (patch.update === "failed") settings.update.lastResult = FAILED_UPDATE;
-  return settings.dev;
+  return readDev(world);
 };
 
 const specialDaysReport = ({ settings: { settings } }: World): SpecialDaysReport => {
@@ -337,6 +375,6 @@ export const settingsRoutes: Route[] = [
     return {};
   }, 202),
 
-  json("GET", "/api/dev", ({ world }) => world.settings.dev),
+  json("GET", "/api/dev", ({ world }) => readDev(world)),
   json("PATCH", "/api/dev", ({ world, body }) => patchDev(world, body)),
 ];

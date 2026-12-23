@@ -92,7 +92,7 @@ const describeNewYearObstacle = ({ enabled, entries }: Settings["schedule"]): st
     ? "The schedule has the display off by then, so this won't play."
     : undefined;
 
-/** The days that have a piece of their own, which takes the display over for a few seconds. */
+/** The days that have a piece of their own, which takes the display over for a few seconds, or decorations. */
 const SpecialDays = () => {
   const { change, answered } = useSettings();
   const { data: report, refresh: refreshReport } = useResource<SpecialDaysReport>("/api/special-days");
@@ -109,9 +109,9 @@ const SpecialDays = () => {
   return (
     <Sheet title="Special days">
       <div className={settingsStyles.words}>
-        <Note>On these days the display plays a short surprise.</Note>
+        <Note>On these days the display plays a short surprise, is decorated all day, or both.</Note>
       </div>
-      <WithSettings rows={5}>
+      <WithSettings rows={7}>
         {({ special_days: days, schedule, weather: { place } }) => (
           <>
             <DateField
@@ -120,6 +120,15 @@ const SpecialDays = () => {
               latest={today}
               setDate={(birthday) => changeDays({ birthday })}
             />
+            <div className={styles.decorations}>
+              <SwitchRow
+                name="Birthday decorations"
+                note={days.birthday === null ? "Set the birthday first" : "Confetti all day on the birthday"}
+                isOn={days.birthday_decorations}
+                setIsOn={(isOn) => changeDays({ birthday_decorations: isOn })}
+                disabled={days.birthday === null}
+              />
+            </div>
             <DateField
               label="Anniversary"
               date={days.anniversary}
@@ -134,6 +143,12 @@ const SpecialDays = () => {
               setIsOn={(valentines) => changeDays({ valentines })}
             />
             <Obstacle text={describeRefusal(report?.refusals.valentines, place)} />
+            <SwitchRow
+              name="Christmas"
+              note="Snow and lights all day on 25 December"
+              isOn={days.christmas_decorations}
+              setIsOn={(isOn) => changeDays({ christmas_decorations: isOn })}
+            />
             <SwitchRow
               name={PIECE_NAMES["new-year"]}
               note="The last ten seconds of the year"

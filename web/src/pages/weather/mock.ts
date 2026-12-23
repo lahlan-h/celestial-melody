@@ -45,6 +45,8 @@ export interface WeatherWorld {
   isEmpty: boolean;
   /** When a place was chosen whose forecast is still on its way, or 0. */
   awaitedUntil: number;
+  /** The panel previews an entry of the forecast until then. */
+  previewedUntil: number;
 }
 
 export const createWeather = (scenario: Scenario): WeatherWorld => ({
@@ -52,6 +54,7 @@ export const createWeather = (scenario: Scenario): WeatherWorld => ({
   ageMs: scenario.isOffline ? 3 * HOUR_MS : 7 * MINUTE_MS,
   isEmpty: scenario.isEmpty ?? false,
   awaitedUntil: 0,
+  previewedUntil: 0,
 });
 
 /** Melbourne's summer offset stands in for every place's: only the hours' shape matters here. */
@@ -120,6 +123,20 @@ const forecast = (world: World): Weather => {
   };
 };
 
+const PREVIEW_LASTS_MS = 20_000;
+
+const previewForecast = (world: World, { hour, day }: Record<string, unknown>) => {
+  if ((typeof hour === "string") === (typeof day === "string")) {
+    throw new Refusal(400, "The body must name an hour or a day of the forecast.");
+  }
+  const { hourly, daily } = forecast(world);
+  // The first of each is the present one
+  const isAhead = hourly.slice(1).some(({ time }) => time === hour) || daily.slice(1).some(({ date }) => date === day);
+  if (!isAhead) throw new Refusal(409, "The forecast has nothing ahead for that time.");
+  world.weather.previewedUntil = Date.now() + PREVIEW_LASTS_MS;
+  return {};
+};
+
 // The panel's own signs, as internal/scene/signs.go has them
 const INKS: Record<string, Color> = {
   y: [255, 176, 56],
@@ -158,6 +175,11 @@ export const weatherRoutes: Route[] = [
     if (world.weather.isEmpty) return [];
     const wanted = (query.get("q") ?? "").trim().toLowerCase();
     return PLACES.filter((place) => wanted !== "" && place.name.toLowerCase().startsWith(wanted));
+  }),
+  json("PUT", "/api/display/forecast-preview", ({ world, body }) => previewForecast(world, body)),
+  json("DELETE", "/api/display/forecast-preview", ({ world }) => {
+    world.weather.previewedUntil = 0;
+    return {};
   }),
   image("/api/art/weather/:name.png", ({ params }) => {
     const [, condition, time] = /^(.*)-(day|night)$/.exec(params.name!) ?? [];

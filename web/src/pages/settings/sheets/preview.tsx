@@ -2,6 +2,7 @@ import { send, toApiError } from "../../../api/client";
 import { useStatus } from "../../../api/status";
 import type { DevSwitches } from "../../../api/types";
 import { useResource } from "../../../api/useResource";
+import DateField from "../../../components/DateField";
 import Note from "../../../components/Note";
 import OpenRow from "../../../components/OpenRow";
 import Placeholder from "../../../components/Placeholder";
@@ -62,7 +63,7 @@ const Preview = () => {
       <WhenLoaded
         resource={switches}
         failure="The preview's switches couldn't be loaded."
-        placeholder={<Placeholder kind="rows" count={7} />}
+        placeholder={<Placeholder kind="rows" count={8} />}
         isPart
       >
         {(now) => (
@@ -91,6 +92,12 @@ const Preview = () => {
               choices={UPDATES}
               value={now.update}
               setValue={(update) => void change({ update })}
+            />
+            <DateField
+              label="Pretended time"
+              hasTime
+              date={now.now || null}
+              setDate={(time) => void change({ now: time ?? "" })}
             />
             <OpenRow
               name="First-time set-up"

@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { toWeatherPicture } from "../../api/display";
 import type { DailyWeather } from "../../api/types";
 import { formatTime, readTime } from "../../display/format";
@@ -9,11 +7,13 @@ import styles from "./Weather.module.css";
 interface WeekProps {
   days: readonly DailyWeather[];
   isTwentyFourHour: boolean;
+  /** The date of the day that says more, or null. */
+  openDate: string | null;
+  setOpenDate: (date: string | null) => void;
 }
 
 /** The coming days, each with a bar from its low to its high on the scale of the whole week. A tap says more. */
-const Week = ({ days, isTwentyFourHour }: WeekProps) => {
-  const [openDate, setOpenDate] = useState<string | null>(null);
+const Week = ({ days, isTwentyFourHour, openDate, setOpenDate }: WeekProps) => {
   const coldest = Math.min(...days.map(({ low }) => low));
   const warmest = Math.max(...days.map(({ high }) => high));
   // A week that is as warm as it is cold has bars of no length rather than of no number

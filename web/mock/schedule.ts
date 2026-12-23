@@ -1,22 +1,42 @@
 import type { Layout, ScheduleEntry } from "../src/api/types.ts";
 import type { World } from "./world.ts";
 
-export const DEFAULT_ZONE = "Australia/Melbourne";
+const DEFAULT_ZONE = "Australia/Melbourne";
 
-/** The time at the display as RFC 3339, with the offset of its zone. */
-export const displayTime = ({ scenario, settings }: World): string => {
-  const zone = settings.settings.weather.place?.timezone ?? DEFAULT_ZONE;
+export const readZone = ({ settings }: World): string => settings.settings.weather.place?.timezone ?? DEFAULT_ZONE;
+
+/** A moment as RFC 3339, with the offset of the zone. */
+const writeTime = (moment: number, zone: string): string => {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
       timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
       hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "longOffset",
     })
-      .formatToParts(new Date())
+      .formatToParts(moment)
       .map(({ type, value }) => [type, value]),
   );
   const offset = parts.timeZoneName!.replace("GMT", "") || "+00:00";
-  const clock = scenario.clock ?? `${parts.hour}:${parts.minute}`;
-  return `${parts.year}-${parts.month}-${parts.day}T${clock}:${parts.second}${offset}`;
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}${offset}`;
+};
+
+/** The time at the display. */
+export const displayTime = (world: World): string => {
+  const { clockAheadMs } = world.settings;
+  const time = writeTime(Date.now() + clockAheadMs, readZone(world));
+  const { clock } = world.scenario;
+  return clock === undefined || clockAheadMs !== 0 ? time : `${time.slice(0, 11)}${clock}${time.slice(16)}`;
+};
+
+/** How far the real time is behind a time of the display's own clock, "YYYY-MM-DDTHH:MM". */
+export const measureAhead = (world: World, wanted: string): number => {
+  const offset = writeTime(Date.parse(`${wanted}Z`), readZone(world)).slice(19);
+  return Date.parse(`${wanted}:00${offset}`) - Date.now();
+};
+
+/** Whether the display counts the days until Christmas: from 30 November to 24 December. */
+export const isCountdownOffered = (world: World): boolean => {
+  const day = displayTime(world).slice(5, 10);
+  return world.settings.dev.clock_synced && day >= "11-30" && day <= "12-24";
 };
 
 const findEntryAt = ({ settings }: World, time: string): ScheduleEntry | null => {

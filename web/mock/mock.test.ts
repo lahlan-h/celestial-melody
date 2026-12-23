@@ -1,9 +1,10 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { DisplayStatus, Settings, Status } from "../src/api/types.ts";
+import { weatherRoutes } from "../src/pages/weather/mock.ts";
+import type { DevSwitches, DisplayStatus, Settings, Status, Weather } from "../src/api/types.ts";
 import { accessRoutes, isLocked } from "./access.ts";
 import { artRoutes } from "./frames.ts";
-import { matchPath, type MockRequest } from "./http.ts";
+import { matchPath, type MockRequest, type Refusal } from "./http.ts";
 import type { Scenario } from "./scenarios.ts";
 import { settingsRoutes } from "./settings.ts";
 import { statusRoutes } from "./status.ts";
@@ -15,7 +16,7 @@ let world: World;
 
 /** Asks the simulated display. A refusal is thrown. */
 const ask = <T>(method: string, path: string, body: Record<string, unknown> = {}): T => {
-  for (const route of [...accessRoutes, ...statusRoutes, ...settingsRoutes, ...artRoutes]) {
+  for (const route of [...accessRoutes, ...statusRoutes, ...weatherRoutes, ...settingsRoutes, ...artRoutes]) {
     const params = route.method === method ? matchPath(route.path, path) : null;
     if (params) return route.answer({ world, params, body } as unknown as MockRequest).body as T;
   }
@@ -108,4 +109,120 @@ test("a reset forgets the two dates and keeps the other settings", () => {
   const { brightness, special_days: days } = ask<Settings>("GET", "/api/settings");
   expect(brightness).toBe(35);
   expect(days).toMatchObject({ birthday: null, anniversary: null, valentines: true });
+});
+
+test("the countdown is off and the decorations are on until somebody changes them, and what they cannot be is refused", () => {
+  const { planets, special_days: days } = ask<Settings>("GET", "/api/settings");
+  expect(planets.christmas_countdown).toBe("none");
+  expect(days).toMatchObject({ christmas_decorations: true, birthday_decorations: true });
+
+  const patch = { planets: { christmas_countdown: "bottom-left" }, special_days: { christmas_decorations: false } };
+  expect(ask<Settings>("PATCH", "/api/settings", patch)).toMatchObject(patch);
+  expect(() => ask("PATCH", "/api/settings", { planets: { christmas_countdown: "middle" } })).toThrow("_");
+  expect(ask<Settings>("GET", "/api/settings")).toMatchObject(patch);
+});
+
+const pretend = (now: unknown) => ask<DevSwitches>("PATCH", "/api/dev", { now }).now;
+const readStatus = () => ask<Status>("GET", "/api/status");
+
+test("the display pretends that it is another time, which runs on from there, until it is told the real one", () => {
+  expect(ask<DevSwitches>("GET", "/api/dev").now).toBe("");
+  // Summer time has begun by then
+  expect(pretend("2026-12-24T23:59")).toBe("2026-12-24T23:59");
+  expect(readStatus().time.now).toBe("2026-12-24T23:59:00+11:00");
+  vi.advanceTimersByTime(60_000);
+  expect(readStatus().time.now).toBe("2026-12-25T00:00:00+11:00");
+  expect(ask<DevSwitches>("GET", "/api/dev").now).toBe("2026-12-25T00:00");
+  for (const wrong of ["tomorrow", "2026-12-25", "2026-13-25T08:00", "2026-12-25T08:00:00+11:00", 5]) {
+    expect(() => pretend(wrong)).toThrow("now must be a time");
+  }
+  expect(readStatus().time.now).toBe("2026-12-25T00:00:00+11:00");
+  expect(pretend("")).toBe("");
+  expect(readStatus().time.now).toBe("2026-06-10T09:01:00+10:00");
+});
+
+test("a time that is pretended stands over the scenario's own", () => {
+  open({ clock: "22:45" });
+  pretend("2026-12-25T08:00");
+  expect(readStatus().time.now).toBe("2026-12-25T08:00:00+11:00");
+  pretend("");
+  expect(readStatus().time.now).toBe("2026-06-10T22:45:00+10:00");
+});
+
+test.each([
+  ["2026-11-29T23:59", false],
+  ["2026-11-30T00:00", true],
+  ["2026-12-24T23:59", true],
+  ["2026-12-25T00:00", false],
+  ["2027-01-01T00:00", false],
+])("whether the countdown is offered at %s: %s", (now, isOffered) => {
+  pretend(now);
+  expect(readStatus().display.christmas_countdown_offered).toBe(isOffered);
+});
+
+test("a display whose clock is not set offers no countdown", () => {
+  pretend("2026-12-10T12:00");
+  ask("PATCH", "/api/dev", { clock_synced: false });
+  expect(readStatus().display.christmas_countdown_offered).toBe(false);
+});
+
+const PREVIEW = "/api/display/forecast-preview";
+const readShowing = () => {
+  const { showing, because } = readStatus().display;
+  return [showing, because];
+};
+
+test("a coming hour or day is previewed for twenty seconds after it was last asked for, or until its end", () => {
+  const { hourly, daily } = ask<Weather>("GET", "/api/weather");
+  const before = readShowing();
+  expect(before[1]).not.toBe("forecast");
+  expect(ask("PUT", PREVIEW, { hour: hourly[2]!.time })).toEqual({});
+  expect(readShowing()).toEqual(["weather", "forecast"]);
+  vi.advanceTimersByTime(15_000);
+  ask("PUT", PREVIEW, { day: daily[1]!.date });
+  vi.advanceTimersByTime(19_999);
+  expect(readShowing()).toEqual(["weather", "forecast"]);
+  vi.advanceTimersByTime(1);
+  expect(readShowing()).toEqual(before);
+
+  ask("PUT", PREVIEW, { day: daily[1]!.date });
+  expect(ask("DELETE", PREVIEW)).toEqual({});
+  expect(readShowing()).toEqual(before);
+  expect(ask("DELETE", PREVIEW)).toEqual({});
+});
+
+test("only what is ahead in the forecast can be previewed", () => {
+  const { hourly, daily } = ask<Weather>("GET", "/api/weather");
+  const readRefusal = (body: Record<string, unknown>) => {
+    try {
+      ask("PUT", PREVIEW, body);
+    } catch (error) {
+      return (error as Refusal).status;
+    }
+    return 200;
+  };
+  expect(readRefusal({ hour: hourly[0]!.time })).toBe(409);
+  expect(readRefusal({ day: daily[0]!.date })).toBe(409);
+  expect(readRefusal({ day: "2030-01-01" })).toBe(409);
+  for (const malformed of [{}, { hour: 3 }, { hour: hourly[1]!.time, day: daily[1]!.date }]) {
+    expect(readRefusal(malformed)).toBe(400);
+  }
+  expect(readShowing()[1]).not.toBe("forecast");
+});
+
+test("a preview takes the place of the music, but lights no display that is off", () => {
+  open({ isMusicOn: true });
+  const [, next] = ask<Weather>("GET", "/api/weather").hourly;
+  ask("PUT", PREVIEW, { hour: next!.time });
+  expect(readShowing()).toEqual(["weather", "forecast"]);
+  ask("PATCH", "/api/settings", { power: "off" });
+  expect(readShowing()).toEqual(["off", "power"]);
+});
+
+test("a display without the internet previews the forecast it still has", () => {
+  open({ isOffline: true });
+  const { hourly, stale } = ask<Weather>("GET", "/api/weather");
+  expect(stale).toBe(true);
+  ask("PUT", PREVIEW, { hour: hourly[5]!.time });
+  expect(readShowing()).toEqual(["weather", "forecast"]);
 });

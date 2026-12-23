@@ -246,3 +246,10 @@ test("a step through the photos is followed by the photo that is then on the pan
   await followPanel();
   expect(readSentence()).toBe("Paused on a photo from Winter.");
 });
+
+test("a forecast that somebody looks through is said to be that, and the chosen screen stays chosen", async () => {
+  await open({ display: { showing: "weather", because: "forecast", layout: "planets" } });
+  expect(readSentence()).toBe("Showing the forecast that somebody is looking through. It goes away by itself.");
+  expect(findPicture("Planets").getAttribute("aria-pressed")).toBe("true");
+  expect(findPicture("Weather").getAttribute("aria-pressed")).toBe("false");
+});

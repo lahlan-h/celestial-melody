@@ -14,6 +14,7 @@ const DISPLAY: DisplayStatus = {
   photo: null,
   between: "",
   piece: "",
+  christmas_countdown_offered: false,
   brightness: 60,
   scene: "",
   scenes: [],
@@ -163,6 +164,11 @@ test.each<[Changes, string]>([
   ],
   [{ display: { showing: "special", because: "special", piece: "birthday" } }, "Playing the birthday surprise."],
   [{ display: { showing: "special", because: "special", piece: "valentines" } }, "Playing the Valentine's Day surprise."],
+  [
+    { display: { showing: "weather", because: "forecast", ...PHOTOS_AT_SEVEN } },
+    "Showing the forecast that somebody is looking through. It goes away by itself.",
+  ],
+  [{ display: { showing: "weather", because: "forecast" }, isOn: false }, "The display is off."],
   [{ display: { showing: "test", because: "test" } }, "Showing a [test pattern](device)."],
   [{ display: { showing: "setup", because: "setup" } }, "Showing the QR code that opens this page. It goes away by itself."],
 ])("%j is said", (facts, sentence) => {
@@ -173,6 +179,7 @@ test.each<[Partial<DisplayStatus>, DisplayStatus["layout"]]>([
   [{ showing: "weather", because: "schedule" }, "weather"],
   [{ showing: "now-playing", because: "music" }, "now-playing"],
   [{ showing: "planets", because: "no-photos" }, "photos"],
+  [{ showing: "weather", because: "forecast", layout: "photos" }, "photos"],
   [{ showing: "off", because: "power", layout: "photos" }, "photos"],
 ])("the layout whose turn it is in %j", (display, layout) => {
   expect(findLayout({ ...DISPLAY, ...display })).toBe(layout);

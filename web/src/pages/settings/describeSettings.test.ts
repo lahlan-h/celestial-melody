@@ -20,7 +20,7 @@ test("the schedule says when the display is off, or how many times there are", (
 });
 
 test("the special days are named by their day of the year", () => {
-  const days = { birthday: null, anniversary: null, valentines: true, new_year: true };
+  const days = { birthday: null, anniversary: null, valentines: true, new_year: true, christmas_decorations: true, birthday_decorations: true };
   expect(describeSpecialDays(days)).toBe("Add a birthday or an anniversary");
   expect(describeSpecialDays({ ...days, birthday: "2001-02-28", anniversary: "2003-01-01" })).toBe(
     "Birthday 28 February, Anniversary 1 January",

@@ -8,11 +8,12 @@ import LedPicture from "../../../components/LedPicture";
 import Note from "../../../components/Note";
 import PictureButton from "../../../components/PictureButton";
 import Placeholder from "../../../components/Placeholder";
+import SelectRow from "../../../components/SelectRow";
 import Sheet from "../../../components/Sheet";
 import SwitchRow from "../../../components/SwitchRow";
 import WhenLoaded from "../../../components/WhenLoaded";
 import Word from "../../../components/Word";
-import { CORNER_NAMES, needsPlace, WIDGET_NAMES, WIDGETS } from "../../../display/options";
+import { CORNER_NAMES, COUNTDOWN_CHOICES, needsPlace, WIDGET_NAMES, WIDGETS } from "../../../display/options";
 import { openSheet } from "../../../router/sheets";
 import { placeWidget } from "../corners";
 import { usePictureVersion } from "../usePictureVersion";
@@ -45,12 +46,19 @@ interface PlanetsFormProps {
 }
 
 const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
-  const { corners, orbits, trails } = settings.planets;
+  const { corners, orbits, trails, christmas_countdown: countdown } = settings.planets;
+  const { data: status } = useStatus();
+  const isCountdownOffered = status?.display.christmas_countdown_offered;
+  // The first choice is no corner
+  const countingCorner = isCountdownOffered ? COUNTDOWN_CHOICES.findIndex(({ value }) => value === countdown) - 1 : -1;
   const hasPlace = settings.weather.place !== null;
-  const version = usePictureVersion(answered, useStatus().data?.time);
+  const version = usePictureVersion(answered, status?.time);
   const [corner, setCorner] = useState(0);
   const [swappedWith, setSwappedWith] = useState<number | null>(null);
   const cornerName = CORNER_NAMES[corner]!;
+
+  const nameContent = (index: number) =>
+    index === countingCorner ? "Christmas countdown" : WIDGET_NAMES[corners[index]!];
 
   const fillCorner = async (widget: Widget) => {
     const placed = placeWidget(corners, corner, widget);
@@ -70,7 +78,7 @@ const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
               type="button"
               className={styles.corner}
               data-corner={name}
-              aria-label={`${capitalise(name)}: ${WIDGET_NAMES[corners[index]!]}`}
+              aria-label={`${capitalise(name)}: ${nameContent(index)}`}
               aria-pressed={index === corner}
               onClick={() => {
                 setCorner(index);
@@ -78,7 +86,9 @@ const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
               }}
             >
               <span className={styles.mark} />
-              {corners[index] === "none" && index !== corner && <span className={styles.plus}>+</span>}
+              {corners[index] === "none" && index !== corner && index !== countingCorner && (
+                <span className={styles.plus}>+</span>
+              )}
             </button>
           ))}
         </div>
@@ -110,6 +120,15 @@ const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
       )}
 
       <div className={styles.switches}>
+        {isCountdownOffered && (
+          <SelectRow
+            name="Christmas countdown"
+            note="In place of what that corner shows, until 24 December"
+            choices={COUNTDOWN_CHOICES}
+            value={countdown}
+            setValue={(corner) => void change({ planets: { christmas_countdown: corner } })}
+          />
+        )}
         <SwitchRow
           name="Show orbits"
           isOn={orbits}
