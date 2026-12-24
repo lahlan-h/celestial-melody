@@ -34,9 +34,10 @@ PREVIOUS := build/previous
 PREVIOUS_DASHBOARD := $(PREVIOUS)/internal/webui/dist/index.html
 
 # `go run` for a program that serves the dashboard on port 8080 of the address given: the same container as dev/go,
-# plus the port and a terminal
+# plus the port and a terminal. The app is given what a display has in its device.env from the file .env, if there is
+# one: see .env.example.
 RUN_WITHOUT_HARDWARE = docker run --rm --interactive --tty --name celestial-melody-dev \
-  --publish $(1):8080:8080 \
+  --publish $(1):8080:8080 $(if $(wildcard .env),--env-file .env) \
   --volume "$(CURDIR)":/src --workdir /src \
   --volume celestial-melody-go-modules:/go/pkg/mod \
   --volume celestial-melody-go-build:/root/.cache/go-build \

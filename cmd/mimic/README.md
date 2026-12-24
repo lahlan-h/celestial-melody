@@ -100,6 +100,20 @@ asked for the PIN if one is set, and while set-up is under way it gets the set-u
 | Christmas, a birthday, a midnight | Set "Pretended time" on the dashboard's Preview sheet. |
 | A display behind a PIN | Set a PIN in the dashboard's Settings, then open the address on the phone. |
 
+### Settings from a .env file
+
+What a display has in its `device.env`, the mimic takes from a file called `.env` at the top of the repository, as
+`make dev` does. Git ignores it.
+
+```bash
+cp .env.example .env
+```
+
+Take the `#` off the lines to use, fill them in without quotes, and start the mimic again: the file is read at
+start. Only the three `SPOTIFY_` keys matter here, for linking a real account in Settings instead of pretending
+music with `m` ([Spotify](../../README.md#spotify)). The other keys of `device.env` belong to the panel, the
+hotspot and the updater, which the mimic does not run.
+
 ### When something is wrong
 
 | What happens | What to do |
