@@ -10,6 +10,8 @@ struct Options {
   int pwm_lsb_nanoseconds = 65;
   int pwm_bits = 11;
   int gpio_slowdown = 1;
+  // Clockwise: 0, 90, 180 or 270
+  int rotate_degrees = 0;
   bool busy_wait = false;
   int max_temperature_c = 82;
   bool simulate = false;

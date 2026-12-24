@@ -23,6 +23,7 @@ constexpr char kHelp[] =
     "  --pwm-lsb-ns=N             lit time of the dimmest colour bit, nanoseconds [65]\n"
     "  --pwm-bits=N               colour bits per channel [11]\n"
     "  --gpio-slowdown=N          slow the signal to the panel down by this much [1]\n"
+    "  --rotate-degrees=N         turn the picture clockwise by 0, 90, 180 or 270 degrees [0]\n"
     "  --busy-wait                hold the refresh rate by spinning, not sleeping (for comparison)\n"
     "  --max-temperature-c=N      turn the panel off at this processor temperature [82]\n"
     "  --simulate                 no hardware: keep the frame boundaries with a timer\n"
@@ -53,6 +54,7 @@ enum Flag {
   kPwmLsbNs,
   kPwmBits,
   kGpioSlowdown,
+  kRotateDegrees,
   kBusyWait,
   kMaxTemperatureC,
   kSimulate,
@@ -68,6 +70,7 @@ constexpr option kFlags[] = {
     {"pwm-lsb-ns", required_argument, nullptr, kPwmLsbNs},
     {"pwm-bits", required_argument, nullptr, kPwmBits},
     {"gpio-slowdown", required_argument, nullptr, kGpioSlowdown},
+    {"rotate-degrees", required_argument, nullptr, kRotateDegrees},
     {"busy-wait", no_argument, nullptr, kBusyWait},
     {"max-temperature-c", required_argument, nullptr, kMaxTemperatureC},
     {"simulate", no_argument, nullptr, kSimulate},
@@ -105,6 +108,13 @@ Options ParseOptions(int argc, char **argv) {
         break;
       case kGpioSlowdown:
         options.gpio_slowdown = ParseNumber("gpio-slowdown", optarg, 0, 100);
+        break;
+      // The panel is square, so it can hang any of four ways up
+      case kRotateDegrees:
+        options.rotate_degrees = ParseNumber("rotate-degrees", optarg, 0, 270);
+        if (options.rotate_degrees % 90 != 0) {
+          RejectCommandLine("--rotate-degrees must be 0, 90, 180 or 270, not ", optarg);
+        }
         break;
       case kBusyWait:
         options.busy_wait = true;

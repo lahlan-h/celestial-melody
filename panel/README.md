@@ -29,6 +29,7 @@ hardware.
 | `--pwm-lsb-ns=N` | 65 | Lit time of the dimmest colour bit, in nanoseconds. |
 | `--pwm-bits=N` | 11 | Colour bits per channel. |
 | `--gpio-slowdown=N` | 1 | How much the signal to the panel is slowed down. |
+| `--rotate-degrees=N` | 0 | Turn the picture clockwise by 0, 90, 180 or 270 degrees, for a display that hangs another way up. Everything turns together, the boot dot included. The app and the dashboard's preview know nothing of it. |
 | `--busy-wait` | off | Hold the refresh rate by spinning instead of sleeping. Only for comparing the two on the hardware. |
 | `--max-temperature-c=N` | 82 | Turn the panel off when the processor reaches this; exit, to be started again, when it is 10 °C cooler. |
 | `--simulate` | off | No hardware. Frame boundaries are kept with a timer, so the protocol, the statistics, off, the boot dot's timing and the temperature cut-off all behave as on the device. Needs no root and runs on any Linux. |
@@ -125,6 +126,8 @@ flag in `CELESTIAL_PANEL_ARGS` and a `systemctl restart celestial-panel`:
 - **Slowdown 1 against 2**: only if a full-white picture shows stray or sparkling pixels.
 - **The boot dot's brightness**: `kDimmestBlue` and `kBrightestBlue` in `src/boot_dot.h` were chosen on
   paper.
+- **A turned picture**: `--simulate` lights nothing, so `--rotate-degrees` has been seen by nobody. With 90
+  the boot dot must sit in the bottom right corner, and with 180 in the bottom left.
 - **The start-up line** `refresh thread ... runs at SCHED_FIFO priority 99 on core 3` must appear in
   the journal. A `WARNING` there means the service's sandboxing or limits took the priority away.
 

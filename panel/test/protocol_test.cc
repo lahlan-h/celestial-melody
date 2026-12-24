@@ -322,7 +322,8 @@ void PrintsTheVersionItWasBuiltWithAndExitsZero() {
 
 void RejectsACommandLineItDoesNotUnderstandWithStatusTwo() {
   const std::vector<std::string> bad_flags = {"--frobnicate", "--refresh-hz=0", "--refreshes-per-frame=256",
-                                              "--refresh-hz=fast", "--socket", "stray"};
+                                              "--refresh-hz=fast", "--socket", "stray",
+                                              "--rotate-degrees=45", "--rotate-degrees=360"};
   for (const std::string &flag : bad_flags) {
     PanelProcess panel;
     panel.StartWith({panel_binary, "--simulate", flag});
@@ -341,6 +342,8 @@ void GreetsANewClientWithItsPacingAndSize() {
   const Case cases[] = {
       {{}, 150, 5},
       {{"--refresh-hz=120", "--refreshes-per-frame=4"}, 120, 4},
+      // A turned picture is the same frame to the app
+      {{"--rotate-degrees=270"}, 150, 5},
   };
 
   for (const Case &expected : cases) {

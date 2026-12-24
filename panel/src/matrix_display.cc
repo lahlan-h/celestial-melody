@@ -1,5 +1,7 @@
 #include <stdio.h>
 
+#include <string>
+
 #include "display.h"
 #include "led-matrix.h"
 #include "protocol.h"
@@ -64,6 +66,10 @@ std::unique_ptr<Display> CreateMatrixDisplay(const Options &options) {
   // The central setting: a refresh thread that sleeps out the rest of each refresh, where the library's
   // default spins on core 3 at the highest realtime priority and starves the kernel's own work there.
   matrix.disable_busy_waiting = !options.busy_wait;
+  // The library's "Rotate" turns clockwise, and does it once, in its table of where each pixel is wired:
+  // a turned picture costs nothing per frame. It reads the text only while the matrix is created.
+  const std::string rotation = "Rotate:" + std::to_string(options.rotate_degrees);
+  if (options.rotate_degrees != 0) matrix.pixel_mapper_config = rotation.c_str();
 
   rgb_matrix::RuntimeOptions runtime;
   runtime.gpio_slowdown = options.gpio_slowdown;

@@ -242,7 +242,8 @@ install_settings_file() {
 # Only for testing failure paths against a registry on a laptop. Plain http is accepted only here.
 #CELESTIAL_REGISTRY_URL=https://ghcr.io
 
-# Extra flags for the panel program, for example the settings chosen in the hardware acceptance run.
+# Extra flags for the panel program, for example the settings chosen in the hardware acceptance run, or
+# --rotate-degrees=180 (or 90 or 270, clockwise) for a display that hangs another way up.
 #CELESTIAL_PANEL_ARGS=
 
 # The name of the setup hotspot, 23 characters at most. Its password is random, made by the display, and shown
