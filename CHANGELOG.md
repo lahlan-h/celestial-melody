@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. A release is a `v<version>` tag: see [Releasing](README.md#releasing).
 
+## 0.5.2
+
+- **The device in a terminal.** `make mimic` runs the preview and draws the picture the panel would show beside
+  the Wi-Fi network and the rest of the device's state ([Development](README.md#development)). It is for working
+  on the display without one; nothing on a device changes.
+
 ## 0.5.1
 
 - **A display that hangs another way up.** `--rotate-degrees=90`, `180` or `270` in `CELESTIAL_PANEL_ARGS`

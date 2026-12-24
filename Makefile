@@ -1,5 +1,6 @@
 # The owner's laptop has Docker and no Go, so every target runs in a container.
 #   make dev           the preview, on http://localhost:8080
+#   make mimic         the preview with the panel and the device's state drawn in this terminal
 #   make test          the quick checks
 #   make web           the dashboard alone: its checks, then its build
 #   make test-update   the update tests: bad image, failed health check, network drop, power cut, and the way
@@ -31,7 +32,17 @@ PREVIOUS_COMMIT := f7dcb41b8ba173d1ef1f580c0203e728fbb6b365
 PREVIOUS := build/previous
 PREVIOUS_DASHBOARD := $(PREVIOUS)/internal/webui/dist/index.html
 
-.PHONY: web test test-panel test-update image release-dir dev clean
+# `go run` for a program that serves the dashboard on port 8080: the same container as dev/go, plus the port and a
+# terminal
+RUN_WITHOUT_HARDWARE := docker run --rm --interactive --tty --name celestial-melody-dev \
+  --publish 127.0.0.1:8080:8080 \
+  --volume "$(CURDIR)":/src --workdir /src \
+  --volume celestial-melody-go-modules:/go/pkg/mod \
+  --volume celestial-melody-go-build:/root/.cache/go-build \
+  --env CGO_ENABLED=0 golang:1.27-trixie go run \
+  -ldflags "-X github.com/lahlan-h/celestial-melody/internal/buildinfo.Version=$(VERSION)"
+
+.PHONY: web test test-panel test-update image release-dir dev mimic clean
 
 # Type checks and tests the dashboard, then builds it
 web:
@@ -83,16 +94,15 @@ release-dir: image
 	$(BUILD) --target selector --output type=local,dest=build .
 	ls -l build/release build/selector
 
-# Runs the app without a panel or a Pi, on http://localhost:8080 (the same container as dev/go, plus the port).
-# Photos and settings stay in build/dev-data; delete it to start afresh.
+# Runs the app without a panel or a Pi, on http://localhost:8080. Photos and settings stay in build/dev-data; delete
+# it to start afresh.
 dev: $(DASHBOARD)
-	docker run --rm --interactive --tty --name celestial-melody-dev --publish 127.0.0.1:8080:8080 \
-	  --volume "$(CURDIR)":/src --workdir /src \
-	  --volume celestial-melody-go-modules:/go/pkg/mod \
-	  --volume celestial-melody-go-build:/root/.cache/go-build \
-	  --env CGO_ENABLED=0 golang:1.27-trixie go run \
-	  -ldflags "-X github.com/lahlan-h/celestial-melody/internal/buildinfo.Version=$(VERSION)" \
-	  ./cmd/app --dev --data=build/dev-data
+	$(RUN_WITHOUT_HARDWARE) ./cmd/app --dev --data=build/dev-data
+
+# The same, with the picture the panel would show and the device's state drawn in this terminal. It needs a window of
+# 108 columns by 36 rows, and shares the port and the data of `make dev`, so one of the two runs at a time.
+mimic: $(DASHBOARD)
+	$(RUN_WITHOUT_HARDWARE) ./cmd/mimic --data=build/dev-data
 
 # Removes what the targets above built
 clean:

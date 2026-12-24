@@ -92,6 +92,14 @@ This builds the dashboard and starts the app without a panel at <http://localhos
 frames the panel would get, and the "Preview" sheet in Settings has switches for what only the device can do. It
 cannot show flicker, brightness or smoothness, which belong to the real panel.
 
+```bash
+make mimic
+```
+
+The same preview with the device in the terminal: the picture the panel would show, and beside it the Wi-Fi
+network and the rest of what the device says about itself. The dashboard is at the same address, so a change made
+there shows in the terminal. It needs a window of 108 columns by 36 rows, and Ctrl-C stops it.
+
 | Command | What it does |
 | --- | --- |
 | `make test` | Checks the dashboard, vets the Go code and runs the quick tests. |
@@ -103,7 +111,7 @@ cannot show flicker, brightness or smoothness, which belong to the real panel.
 
 ```
 panel/      the panel program and the protocol it speaks
-cmd/        app, updater, selector: flags and start-up only
+cmd/        app, updater, selector, mimic: flags and start-up only
 internal/   what they are made of
 web/        the dashboard (React), with a simulated display to work against
 device/     setting up a Pi, the systemd units, the hardware acceptance run
