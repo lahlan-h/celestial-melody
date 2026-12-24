@@ -1,6 +1,7 @@
 package sdnotify
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -75,6 +76,28 @@ func TestAnAbstractSocketIsReachedWithoutTouchingTheFilesystem(t *testing.T) {
 	if _, err := os.Lstat(address); !os.IsNotExist(err) {
 		t.Fatalf("a file named %s exists (Lstat: %v), so the socket was not abstract", address, err)
 	}
+}
+
+func TestASystemdThatHasStoppedReadingHoldsACallOnlyUntilTheDeadline(t *testing.T) {
+	listen(t, filepath.Join(t.TempDir(), "notify.sock"))
+
+	// The kernel keeps so many datagrams that nobody has read, ten unless the machine says otherwise, and has
+	// the sender of the next one wait
+	for range 5000 {
+		started := time.Now()
+		err := Watchdog()
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("the call that could not be queued failed with %v, want the deadline passing", err)
+		}
+		if waited := time.Since(started); waited < sendTimeout || waited > 2*sendTimeout {
+			t.Fatalf("the call waited %v, want about %v", waited, sendTimeout)
+		}
+		return
+	}
+	t.Fatal("5000 notifications that nobody read were all accepted")
 }
 
 func TestWithoutSystemdEveryCallDoesNothing(t *testing.T) {

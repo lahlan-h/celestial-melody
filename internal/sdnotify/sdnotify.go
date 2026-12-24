@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -82,7 +83,27 @@ func send(state string) error {
 	if err := connection.SetWriteDeadline(time.Now().Add(sendTimeout)); err != nil {
 		return fmt.Errorf("set the notification deadline: %w", err)
 	}
-	if _, err := connection.Write([]byte(state)); err != nil {
+	return sendDatagram(connection, state)
+}
+
+// sendDatagram sends with send(2) and not with the write(2) that connection.Write makes. Under AppArmor, which
+// confines every Docker container on Ubuntu, a write to a connected abstract socket crashes the thread inside
+// the kernel from 6.17 until the fix of CVE-2026-99848, and never returns: the tests hung on GitHub's runners.
+func sendDatagram(connection *net.UnixConn, state string) error {
+	descriptor, err := connection.SyscallConn()
+	if err != nil {
+		return fmt.Errorf("reach the notification socket's descriptor: %w", err)
+	}
+	var sendError error
+	err = descriptor.Write(func(socket uintptr) bool {
+		sendError = syscall.Sendto(int(socket), []byte(state), 0, nil)
+		// A full queue is waited out, until the deadline
+		return sendError != syscall.EAGAIN
+	})
+	if err == nil {
+		err = sendError
+	}
+	if err != nil {
 		return fmt.Errorf("notify systemd of %s: %w", state, err)
 	}
 	return nil
