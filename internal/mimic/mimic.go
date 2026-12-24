@@ -1,5 +1,6 @@
 // Package mimic draws a display that runs without its hardware in a terminal: the picture the panel would be sent,
-// beside what the device says about itself. It reads both from the app's own API, as a dashboard does.
+// beside what the device says about itself. It reads both from the app's own API, as a dashboard does, and its keys
+// turn the switches that the app has for what only hardware can do.
 package mimic
 
 import (
@@ -34,14 +35,18 @@ type Window interface {
 type Config struct {
 	// DeviceURL is where the app that runs without hardware answers, for example http://127.0.0.1:8080.
 	DeviceURL string
-	// DashboardURL is the address that the person at the terminal opens the dashboard at.
-	DashboardURL string
+	// DashboardAddress is where the person at the terminal opens the dashboard, for example localhost:8080.
+	DashboardAddress string
+	// PhoneAddress is where a phone on the same network opens it, or empty when nobody knows. Not required.
+	PhoneAddress string
 	Window       Window
+	// Keys is what is typed at the terminal, a key at a time.
+	Keys io.Reader
 	// Log is what the device has logged.
 	Log *RecentLog
 }
 
-// Run draws the device until the context ends.
+// Run draws the device until the context ends or the key to quit is pressed.
 func Run(ctx context.Context, config Config) error {
 	ctx, stop := context.WithCancel(ctx)
 	watched := device{url: config.DeviceURL, client: &http.Client{}}
@@ -51,6 +56,12 @@ func Run(ctx context.Context, config Config) error {
 	var watchers sync.WaitGroup
 	watchers.Go(func() { watched.watchPicture(ctx, pictures) })
 	watchers.Go(func() { watched.watchState(ctx, states) })
+	pressed := make(chan byte)
+	go readKeys(ctx, config.Keys, pressed)
+	watchers.Go(func() {
+		watched.obeyKeys(ctx, pressed, states, config.Log)
+		stop()
+	})
 	defer watchers.Wait()
 	defer stop()
 
@@ -76,7 +87,7 @@ func Run(ctx context.Context, config Config) error {
 			return nil
 		case picture = <-pictures:
 		case state := <-states:
-			described = describe(state, config.DashboardURL)
+			described = describe(state, config.DashboardAddress, config.PhoneAddress)
 		case <-look.C:
 		}
 	}

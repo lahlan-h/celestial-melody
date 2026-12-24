@@ -97,8 +97,8 @@ make mimic
 ```
 
 The same preview with the device in the terminal: the picture the panel would show, and beside it the Wi-Fi
-network and the rest of what the device says about itself. The dashboard is at the same address, so a change made
-there shows in the terminal. It needs a window of 108 columns by 36 rows, and Ctrl-C stops it.
+network and the rest of what the device says about itself. Keys turn the switches, and a phone on the same Wi-Fi
+can open the dashboard at the address the screen gives: [how to test with it](cmd/mimic/README.md).
 
 | Command | What it does |
 | --- | --- |

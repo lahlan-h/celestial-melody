@@ -2,21 +2,26 @@ package mimic
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/httpguard"
 	"github.com/lahlan-h/celestial-melody/internal/wifi"
 )
 
 const (
 	statePollInterval = time.Second
 	answerPatience    = 5 * time.Second
+	// Starting the set-up is answered once the hotspot is up, for which the app allows ten seconds
+	switchPatience = 15 * time.Second
 	// How long a picture stream that ended is left alone before it is asked for again
 	streamRetryPause = time.Second
 
@@ -65,8 +70,11 @@ type deviceStatus struct {
 
 // deviceSwitches is what the mimic shows of the app's /api/dev: the switches for what only hardware can do.
 type deviceSwitches struct {
-	Music       bool `json:"music"`
-	StorageFull bool `json:"storage_full"`
+	Music        bool    `json:"music"`
+	Offline      bool    `json:"offline"`
+	ClockSynced  bool    `json:"clock_synced"`
+	StorageFull  bool    `json:"storage_full"`
+	TemperatureC float64 `json:"temperature_c"`
 	// Setup is never wifi.SetupJoining: the switch knows only whether the set-up is over.
 	Setup  wifi.State `json:"setup"`
 	Update string     `json:"update"`
@@ -102,15 +110,42 @@ func (d device) get(ctx context.Context, path string) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	return d.ask(request)
+}
+
+// ask sends a request and returns the answer, or as an error what the device refused it with.
+func (d device) ask(request *http.Request) (*http.Response, error) {
 	response, err := d.client.Do(request)
 	if err != nil {
 		return nil, err
 	}
 	if response.StatusCode != http.StatusOK {
-		response.Body.Close()
-		return nil, fmt.Errorf("%s answered %s", path, response.Status)
+		defer response.Body.Close()
+		reason, _ := io.ReadAll(io.LimitReader(response.Body, 512))
+		return nil, fmt.Errorf("%s answered %s: %s", request.URL.Path, response.Status, bytes.TrimSpace(reason))
 	}
 	return response, nil
+}
+
+// turnSwitches changes switches of /api/dev, which are named as that names them.
+func (d device) turnSwitches(ctx context.Context, change map[string]any) error {
+	body, err := json.Marshal(change)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, switchPatience)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodPatch, d.url+"/api/dev", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(httpguard.HeaderName, "1")
+	response, err := d.ask(request)
+	if err != nil {
+		return err
+	}
+	return response.Body.Close()
 }
 
 func (d device) readState(ctx context.Context) deviceState {

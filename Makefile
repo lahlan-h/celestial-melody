@@ -1,6 +1,7 @@
 # The owner's laptop has Docker and no Go, so every target runs in a container.
 #   make dev           the preview, on http://localhost:8080
-#   make mimic         the preview with the panel and the device's state drawn in this terminal
+#   make mimic         the preview with the panel and the device's state drawn in this terminal, and open to
+#                      phones on the home network
 #   make test          the quick checks
 #   make web           the dashboard alone: its checks, then its build
 #   make test-update   the update tests: bad image, failed health check, network drop, power cut, and the way
@@ -32,10 +33,10 @@ PREVIOUS_COMMIT := f7dcb41b8ba173d1ef1f580c0203e728fbb6b365
 PREVIOUS := build/previous
 PREVIOUS_DASHBOARD := $(PREVIOUS)/internal/webui/dist/index.html
 
-# `go run` for a program that serves the dashboard on port 8080: the same container as dev/go, plus the port and a
-# terminal
-RUN_WITHOUT_HARDWARE := docker run --rm --interactive --tty --name celestial-melody-dev \
-  --publish 127.0.0.1:8080:8080 \
+# `go run` for a program that serves the dashboard on port 8080 of the address given: the same container as dev/go,
+# plus the port and a terminal
+RUN_WITHOUT_HARDWARE = docker run --rm --interactive --tty --name celestial-melody-dev \
+  --publish $(1):8080:8080 \
   --volume "$(CURDIR)":/src --workdir /src \
   --volume celestial-melody-go-modules:/go/pkg/mod \
   --volume celestial-melody-go-build:/root/.cache/go-build \
@@ -97,12 +98,14 @@ release-dir: image
 # Runs the app without a panel or a Pi, on http://localhost:8080. Photos and settings stay in build/dev-data; delete
 # it to start afresh.
 dev: $(DASHBOARD)
-	$(RUN_WITHOUT_HARDWARE) ./cmd/app --dev --data=build/dev-data
+	$(call RUN_WITHOUT_HARDWARE,127.0.0.1) ./cmd/app --dev --data=build/dev-data
 
-# The same, with the picture the panel would show and the device's state drawn in this terminal. It needs a window of
-# 108 columns by 36 rows, and shares the port and the data of `make dev`, so one of the two runs at a time.
+# The same, with the picture the panel would show and the device's state drawn in this terminal: cmd/mimic/README.md.
+# It answers on every network the laptop is on, so that a phone at home can open the dashboard, and the screen says
+# where: at the laptop's address on the network its traffic leaves by, as a Mac tells it.
 mimic: $(DASHBOARD)
-	$(RUN_WITHOUT_HARDWARE) ./cmd/mimic --data=build/dev-data
+	$(call RUN_WITHOUT_HARDWARE,0.0.0.0) ./cmd/mimic --data=build/dev-data --home-address="$$(ipconfig getifaddr \
+	  "$$(route -n get default 2>/dev/null | awk '/interface:/ { print $$2 }')" 2>/dev/null)"
 
 # Removes what the targets above built
 clean:

@@ -1,5 +1,6 @@
 // Command mimic is a display without its hardware, in a terminal: it runs the app as `app --dev` does, and draws the
-// picture the panel would show beside what the device says about itself. The dashboard is served as usual.
+// picture the panel would show beside what the device says about itself. The dashboard is served as usual, and keys
+// turn the switches for what only hardware can do. See the README beside this file.
 package main
 
 import (
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	// The display is in the zone of the place chosen for the weather, and the container has no zone files
 	_ "time/tzdata"
@@ -39,6 +41,8 @@ func run(ctx context.Context, arguments []string, terminalInput, terminalOutput 
 	flags.SetOutput(stderr)
 	listen := flags.String("listen", ":8080", "the address the dashboard is served on")
 	data := flags.String("data", "build/dev-data", "the directory the settings and the photos are kept in")
+	homeAddress := flags.String("home-address", "",
+		"the address of this computer on the home network, which the screen then gives for a phone to open")
 
 	if err := flags.Parse(arguments); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -60,7 +64,7 @@ func run(ctx context.Context, arguments []string, terminalInput, terminalOutput 
 	// While the mimic is drawn, a line written to the terminal would land in the picture
 	recentLog := &mimic.RecentLog{}
 	log.SetOutput(recentLog)
-	err = errors.Join(runDevice(ctx, *listen, *data, terminal, recentLog), terminal.Close())
+	err = errors.Join(runDevice(ctx, *listen, *data, *homeAddress, terminal, recentLog), terminal.Close())
 	if err != nil {
 		for _, logged := range recentLog.Lines() {
 			fmt.Fprintln(stderr, logged)
@@ -73,18 +77,23 @@ func run(ctx context.Context, arguments []string, terminalInput, terminalOutput 
 
 // runDevice runs the app and draws it until the context ends or either of them fails.
 func runDevice(
-	ctx context.Context, listenAddress, dataDirectory string, terminal *mimic.Terminal, recentLog *mimic.RecentLog,
+	ctx context.Context, listenAddress, dataDirectory, homeAddress string, terminal *mimic.Terminal,
+	recentLog *mimic.RecentLog,
 ) error {
 	listener, err := net.Listen("tcp", listenAddress)
 	if err != nil {
 		return err
 	}
-	port := listener.Addr().(*net.TCPAddr).Port
+	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	phoneAddress := ""
+	if homeAddress != "" {
+		phoneAddress = net.JoinHostPort(homeAddress, port)
+	}
 	program, err := app.New(app.Config{
 		Version:       buildinfo.Version,
 		Dev:           true,
 		DataDirectory: dataDirectory,
-		Port:          port,
+		Port:          listener.Addr().(*net.TCPAddr).Port,
 		Getenv:        os.Getenv,
 		Transport:     http.DefaultTransport,
 		Log:           log.New(recentLog, "", 0),
@@ -104,10 +113,12 @@ func runDevice(
 	}()
 	drawingErr := mimic.Run(ctx, mimic.Config{
 		// The app trusts what comes from the device itself, so the mimic is let in during the set-up and behind a PIN
-		DeviceURL:    fmt.Sprintf("http://127.0.0.1:%d", port),
-		DashboardURL: fmt.Sprintf("http://localhost:%d", port),
-		Window:       terminal,
-		Log:          recentLog,
+		DeviceURL:        "http://" + net.JoinHostPort("127.0.0.1", port),
+		DashboardAddress: net.JoinHostPort("localhost", port),
+		PhoneAddress:     phoneAddress,
+		Window:           terminal,
+		Keys:             terminal,
+		Log:              recentLog,
 	})
 	stop()
 	return errors.Join(drawingErr, <-appStopped)

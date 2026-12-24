@@ -21,8 +21,9 @@ const (
 	mostRowsOfALogEntry = 3
 )
 
-// describe puts what the device said about itself into lines, the network first.
-func describe(state deviceState, dashboardURL string) []line {
+// describe puts what the device said about itself into lines, the network first. A line that a switch changes
+// has the key of that switch.
+func describe(state deviceState, dashboardAddress, phoneAddress string) []line {
 	if state.failure != nil {
 		return append([]line{{text: "The mimic device is not answering:", isWarning: true}},
 			warnings(wrap(state.failure.Error(), leastInformationColumns))...)
@@ -39,28 +40,37 @@ func describe(state deviceState, dashboardURL string) []line {
 			signal = fmt.Sprintf("%d dBm", joined.SignalDBm)
 		}
 	}
-	internet := line{label: "Internet", text: "reachable"}
-	if !status.Network.Internet {
-		internet = line{label: "Internet", text: "not reachable", isWarning: true}
+	internet := line{key: keyInternet, label: "Internet", text: "reachable"}
+	switch {
+	// The display notices only when it next asks for the weather or the music and gets no answer
+	case switches.Offline && status.Network.Internet:
+		internet.text, internet.isWarning = "cut, not noticed yet", true
+	case switches.Offline:
+		internet.text, internet.isWarning = "cut", true
+	case !status.Network.Internet:
+		internet.text, internet.isWarning = "not reachable", true
 	}
-	setup := line{label: "Set-up", text: "done"}
+	setup := line{key: keySetup, label: "Set-up", text: "done"}
 	if switches.Setup != wifi.SetupDone {
-		setup = line{label: "Set-up", text: "under way", isWarning: true}
+		setup.text, setup.isWarning = "under way", true
 	}
 
-	clock := line{label: "Clock", text: status.Time.Now.Format("Mon 2 Jan 2006, 15:04")}
+	clock := line{key: keyClock, label: "Clock", text: status.Time.Now.Format("2 Jan 2006, 15:04")}
 	if !status.Time.Synced {
-		clock = line{label: "Clock", text: "not set", isWarning: true}
+		clock.text, clock.isWarning = "not set", true
 	}
 	music := "none"
 	if switches.Music {
 		music = "playing"
 	}
 
-	card := line{label: "Card", text: fmt.Sprintf("%d MB free of %d MB",
+	card := line{key: keyCardFull, label: "Card", text: fmt.Sprintf("%d of %d MB free",
 		status.Storage.FreeBytes/megabyte, status.Storage.TotalBytes/megabyte)}
 	if switches.StorageFull {
 		card.text, card.isWarning = "full", true
+	}
+	if phoneAddress == "" {
+		phoneAddress = nothing
 	}
 
 	return []line{
@@ -73,7 +83,7 @@ func describe(state deviceState, dashboardURL string) []line {
 		{},
 		{label: "Showing", text: showing(status)},
 		brightness(status),
-		{label: "Music", text: music},
+		{key: keyMusic, label: "Music", text: music},
 		clock,
 		{label: "Time zone", text: status.Time.Zone},
 		{},
@@ -81,10 +91,10 @@ func describe(state deviceState, dashboardURL string) []line {
 		card,
 		{label: "Photos", text: fmt.Sprint(status.Storage.PhotoCount)},
 		{label: "Version", text: status.Version},
-		{label: "Update", text: switches.Update},
+		{key: keyUpdate, label: "Update", text: switches.Update},
 		{},
-		{label: "Dashboard", text: dashboardURL},
-		{label: "Switches", text: "Settings, Preview"},
+		{label: "Dashboard", text: dashboardAddress},
+		{label: "From a phone", text: phoneAddress},
 	}
 }
 
@@ -123,7 +133,7 @@ func processor(status deviceStatus) line {
 	if celsius := status.Device.TemperatureCelsius.Value; celsius != nil {
 		temperature = fmt.Sprintf("%.0f °C", *celsius)
 	}
-	return line{label: "Processor", text: temperature + ", " + status.Thermal.Stage,
+	return line{key: keyTemperature, label: "Temperature", text: temperature + ", " + status.Thermal.Stage,
 		isWarning: status.Thermal.Stage != thermal.StageNormal}
 }
 

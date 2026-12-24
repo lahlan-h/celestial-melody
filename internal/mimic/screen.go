@@ -16,7 +16,9 @@ const (
 	pictureBoxColumns = frame.Width + 2
 	pictureBoxRows    = pictureRows + 2
 
-	labelColumns = 15
+	// A key or nothing, and a space
+	keyColumns   = 2
+	labelColumns = 14
 	// What a line of the device's state needs to be read: the label and a Wi-Fi name or an address
 	leastInformationColumns = 36
 	// The frame, a space, the picture in its box, two spaces, the device's state, a space, the frame
@@ -29,17 +31,20 @@ const (
 	mostColumns = columnsAroundInformation + 64
 
 	title = " Celestial Melody: mimic device "
-	hint  = " Ctrl-C stops it "
+	hint  = " A letter before a line is the key that changes it. q stops the mimic. "
 
 	upperHalfBlock = "▀"
 
 	styleReset   = "\x1b[0m"
 	styleDim     = "\x1b[2m"
 	styleWarning = "\x1b[33m"
+	styleKey     = "\x1b[1;36m"
 )
 
 // line is one line of what the device says about itself. Without a label the text has the whole width.
 type line struct {
+	// key is the key that changes what the line says, or 0 when no key does.
+	key       byte
 	label     string
 	text      string
 	isWarning bool
@@ -113,8 +118,12 @@ func (l line) render(columns int) string {
 	if l.label == "" {
 		return style + fit(l.text, columns) + styleReset
 	}
-	return styleDim + fit(l.label, labelColumns) + styleReset + style + fit(l.text, columns-labelColumns) +
-		styleReset
+	key := ""
+	if l.key != 0 {
+		key = string(l.key)
+	}
+	return styleKey + fit(key, keyColumns) + styleReset + styleDim + fit(l.label, labelColumns) + styleReset +
+		style + fit(l.text, columns-keyColumns-labelColumns) + styleReset
 }
 
 // fit cuts or pads a text to a width, counted in letters: a Wi-Fi name in wide letters sits a little off.

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/app"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/wifi"
 )
 
 var styling = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
@@ -62,7 +64,7 @@ func TestAWindowThatFitsIsFilledWithRowsOfItsWidth(t *testing.T) {
 				t.Errorf("%d columns: row %d is %d wide: %q", columns, row, width, plain(drawn))
 			}
 		}
-		if !strings.Contains(plain(screen[1]), "Wi-Fi network  Home") {
+		if !strings.Contains(plain(screen[1]), "  Wi-Fi network Home") {
 			t.Errorf("%d columns: the first line of the state is missing from %q", columns, plain(screen[1]))
 		}
 	}
@@ -102,7 +104,7 @@ func TestADeviceWithoutWiFiIsDescribedWithWarnings(t *testing.T) {
 	state.switches.Setup = "needed"
 
 	warned := map[string]string{}
-	for _, described := range describe(state, "http://localhost:8080") {
+	for _, described := range describe(state, "localhost:8080", "") {
 		if described.isWarning {
 			warned[described.label] = described.text
 		}
@@ -113,7 +115,7 @@ func TestADeviceWithoutWiFiIsDescribedWithWarnings(t *testing.T) {
 }
 
 func TestADeviceThatDoesNotAnswerIsDescribedWithTheReason(t *testing.T) {
-	lines := describe(deviceState{failure: errors.New("connection refused")}, "http://localhost:8080")
+	lines := describe(deviceState{failure: errors.New("connection refused")}, "localhost:8080", "")
 	if len(lines) != 2 || !lines[1].isWarning || lines[1].text != "connection refused" {
 		t.Errorf("got %+v, want the reason as a warning", lines)
 	}
@@ -184,26 +186,14 @@ func startApp(t *testing.T, ctx context.Context) string {
 	return "http://" + listener.Addr().String()
 }
 
-func TestTheMimicDrawsThePictureAndTheStateOfTheRealApp(t *testing.T) {
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
-	window := &fakeWindow{columns: 120, rows: 40}
-	recent := &RecentLog{}
-	recent.Write([]byte("something the device logged\n"))
+// drawnLine is a line of the device's state as the window shows it.
+func drawnLine(key, label, text string) string {
+	return fit(key, keyColumns) + fit(label, labelColumns) + text
+}
 
-	config := Config{
-		DeviceURL: startApp(t, ctx), DashboardURL: "http://localhost:8080", Window: window, Log: recent,
-	}
-	finished := make(chan error, 1)
-	go func() { finished <- Run(ctx, config) }()
-
-	// The app's own words: a change of its API that the mimic does not follow fails here
-	wanted := []string{
-		"Wi-Fi network  Preview Wi-Fi", "Signal         -55 dBm", "Address        192.168.1.20",
-		"Set-up         done", "Processor      48 °C, normal", "Card           1800 MB free of 2048 MB",
-		"Version        1.2.3", "Update         none", "Dashboard      http://localhost:8080",
-		"something the device logged",
-	}
+// waitUntilDrawn waits until the window has shown every text, and a picture that is not dark.
+func waitUntilDrawn(t *testing.T, window *fakeWindow, wanted ...string) {
+	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		drawn := window.everything()
@@ -216,14 +206,77 @@ func TestTheMimicDrawsThePictureAndTheStateOfTheRealApp(t *testing.T) {
 		// A dark panel is drawn with every half block black, so a lit one names another colour
 		isLit := regexp.MustCompile(`38;2;[1-9]`).MatchString(drawn)
 		if missing == "" && isLit {
-			break
+			return
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("the window never showed %q (picture lit: %v)", missing, isLit)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+}
 
+func TestTheMimicDrawsTheRealAppAndItsKeysTurnTheSwitches(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	window := &fakeWindow{columns: 120, rows: 40}
+	keyboard, keys := io.Pipe()
+	recent := &RecentLog{}
+	recent.Write([]byte("something the device logged\n"))
+
+	config := Config{
+		DeviceURL: startApp(t, ctx), DashboardAddress: "localhost:8080", PhoneAddress: "192.168.1.7:8080",
+		Window: window, Keys: keyboard, Log: recent,
+	}
+	finished := make(chan error, 1)
+	go func() { finished <- Run(ctx, config) }()
+
+	// The app's own words: a change of its API that the mimic does not follow fails here
+	waitUntilDrawn(t, window,
+		drawnLine("", "Wi-Fi network", "Preview Wi-Fi"), drawnLine("", "Signal", "-55 dBm"),
+		drawnLine("", "Address", "192.168.1.20"), drawnLine("i", "Internet", "reachable"),
+		drawnLine("w", "Set-up", "done"), drawnLine("m", "Music", "none"),
+		drawnLine("t", "Temperature", "48 °C, normal"), drawnLine("f", "Card", "1800 of 2048 MB free"),
+		drawnLine("", "Version", "1.2.3"), drawnLine("u", "Update", "none"),
+		drawnLine("", "Dashboard", "localhost:8080"), drawnLine("", "From a phone", "192.168.1.7:8080"),
+		"something the device logged")
+
+	// A key that is none comes first, and changes nothing
+	if _, err := keys.Write([]byte("xmtfucw")); err != nil {
+		t.Fatal(err)
+	}
+	waitUntilDrawn(t, window,
+		drawnLine("m", "Music", "playing"), drawnLine("t", "Temperature", "76 °C, dimming"),
+		drawnLine("f", "Card", "full"), drawnLine("u", "Update", "available"), drawnLine("c", "Clock", "not set"),
+		drawnLine("w", "Set-up", "under way"), drawnLine("", "Wi-Fi network", "none"))
+	if logged := strings.Join(recent.Lines(), "\n"); strings.Contains(logged, "changed nothing") {
+		t.Errorf("a key was refused: %s", logged)
+	}
+
+	if _, err := keys.Write([]byte{keyQuit}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-finished:
+		if err != nil {
+			t.Errorf("the mimic stopped with %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the mimic did not stop at the key to quit")
+	}
+}
+
+func TestTheMimicStopsWhenToldTo(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	keyboard, _ := io.Pipe()
+	config := Config{
+		DeviceURL: startApp(t, ctx), DashboardAddress: "localhost:8080",
+		Window: &fakeWindow{columns: 120, rows: 40}, Keys: keyboard, Log: &RecentLog{},
+	}
+	finished := make(chan error, 1)
+	go func() { finished <- Run(ctx, config) }()
+
+	time.Sleep(300 * time.Millisecond)
 	stop()
 	select {
 	case err := <-finished:
@@ -232,5 +285,30 @@ func TestTheMimicDrawsThePictureAndTheStateOfTheRealApp(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the mimic did not stop")
+	}
+}
+
+func TestAKeyTurnsItsSwitchFromWhereItStands(t *testing.T) {
+	type change = map[string]any
+	for name, test := range map[string]struct {
+		key  byte
+		now  deviceSwitches
+		want change
+	}{
+		"the internet is cut":         {keyInternet, deviceSwitches{}, change{"offline": true}},
+		"the internet comes back":     {keyInternet, deviceSwitches{Offline: true}, change{"offline": false}},
+		"the set-up begins":           {keySetup, deviceSwitches{Setup: "done"}, change{"setup": wifi.SetupNeeded}},
+		"the set-up ends":             {keySetup, deviceSwitches{Setup: "needed"}, change{"setup": wifi.SetupDone}},
+		"the clock loses its time":    {keyClock, deviceSwitches{ClockSynced: true}, change{"clock_synced": false}},
+		"the processor warms":         {keyTemperature, deviceSwitches{TemperatureC: 48}, change{"temperature_c": 76.0}},
+		"the hottest processor cools": {keyTemperature, deviceSwitches{TemperatureC: 85}, change{"temperature_c": 48.0}},
+		"another temperature is reset": {keyTemperature, deviceSwitches{TemperatureC: 60},
+			change{"temperature_c": 48.0}},
+		"a failed update is forgotten": {keyUpdate, deviceSwitches{Update: "failed"}, change{"update": "none"}},
+		"a key that is none":           {'x', deviceSwitches{}, nil},
+	} {
+		if got := turned(test.key, test.now); !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: got %v, want %v", name, got, test.want)
+		}
 	}
 }
