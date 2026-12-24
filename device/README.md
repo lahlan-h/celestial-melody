@@ -74,6 +74,42 @@ picture is a QR code with the display's own address, until the dashboard has bee
 [acceptance/README.md](acceptance/README.md#stage-1-a-quarter-of-an-hour): it confirms what could not be checked without
 the Pi, and runs the survey itself.
 
+## Preparing a display for its owner
+
+From nothing to a display that can be given away, in this order. Each step names the place that has the details.
+
+1. **Publish the release** it is to run, as in [Releasing](../README.md#releasing), and wait until GitHub Actions has moved
+   `stable`: that is what the display updates from once it has left.
+2. **Write the SD card and set the Pi up** from that version, with its tag checked out:
+   ["From a blank SD card"](#from-a-blank-sd-card). In short: Raspberry Pi Imager
+   with your own Wi-Fi, three minutes for the first boot, then
+
+   ```bash
+   make release-dir
+   ```
+
+   ```bash
+   device/install-release.sh provision build/release build/selector
+   ```
+
+3. **Put the Spotify keys on the card**, if it is to show music: the three `SPOTIFY_` lines of
+   `/etc/celestial/device.env` on the Pi, then `sudo systemctl restart celestial-app.service` ([Spotify](../README.md#spotify)).
+   They belong to the card: a reset keeps them, and nobody can add them once the display has left. Add the owner's
+   Spotify account under "User Management" of the Spotify app too, or it cannot be linked.
+4. **Turn the picture**, if the display is to hang another way up: `CELESTIAL_PANEL_ARGS=--rotate-degrees=180` (or
+   90 or 270, clockwise) in the same file, then `sudo systemctl restart celestial-panel.service`. Like the keys, it
+   belongs to the card and cannot be changed once the display has left.
+5. **Check it on the hardware**: [acceptance/README.md](acceptance/README.md). Whatever else is left
+   out, do an update from the published release (3.3): afterwards nobody can log in to mend the display, and an
+   update is the only way a fix reaches it.
+6. **Hand it over**: [stage 6](acceptance/README.md#stage-6-before-hand-over). It removes the Wi-Fi password
+   that the Imager left on the card and ends with "Reset this display" in Settings, which forgets your Wi-Fi, the
+   PIN, the Spotify login and the two dates, and shows the setup code. The photos and the other settings stay, so
+   delete the photos first.
+7. **What the owner does**: plugs it in, scans the code on the panel to join its hotspot, scans the next one for the
+   setup page, and enters their Wi-Fi and a PIN ([how that goes](#wi-fi-setup)). Spotify is linked
+   in Settings afterwards.
+
 ## What provision.sh changes, and why
 
 | Step | What | Why |
