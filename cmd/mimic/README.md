@@ -109,8 +109,8 @@ What a display has in its `device.env`, the mimic takes from a file called `.env
 cp .env.example .env
 ```
 
-Take the `#` off the lines to use, fill them in without quotes, and start the mimic again: the file is read at
-start. Only the three `SPOTIFY_` keys matter here, for linking a real account in Settings instead of pretending
+Fill in the lines to use, without quotes and without a `#` before them, and start the mimic again: the file is
+read at start. Only the three `SPOTIFY_` keys matter here, for linking a real account in Settings instead of pretending
 music with `m` ([Spotify](../../README.md#spotify)). The other keys of `device.env` belong to the panel, the
 hotspot and the updater, which the mimic does not run.
 
