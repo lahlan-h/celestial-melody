@@ -2,6 +2,16 @@
 
 What changed in each release, newest first. A release is a `v<version>` tag: see [Releasing](README.md#releasing).
 
+## 0.5.1
+
+- **A display that hangs another way up.** `--rotate-degrees=90`, `180` or `270` in `CELESTIAL_PANEL_ARGS`
+  turns the picture clockwise ([the panel's flags](panel/README.md#flags)). It is set on the card before the
+  display leaves, not on the dashboard. A release before this one does not start its panel with the flag, so
+  such a display also needs this release as its [factory copy](device/README.md#replacing-the-factory-copy).
+  Not yet seen on a real panel.
+- The README is shorter. How a display is prepared for its owner moved to
+  [device/README.md](device/README.md#preparing-a-display-for-its-owner).
+
 ## 0.5.0
 
 Nobody could look at a real panel for this release. Everything below was checked in the preview (`make dev`), in
