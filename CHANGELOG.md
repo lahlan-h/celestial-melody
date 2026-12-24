@@ -6,8 +6,9 @@ What changed in each release, newest first. A release is a `v<version>` tag: see
 
 - **The device in a terminal.** `make mimic` runs the preview and draws the picture the panel would show beside
   the Wi-Fi network and the rest of the device's state. Keys turn the switches for what only hardware can do, and
-  a phone on the same Wi-Fi can open the dashboard ([how to test with it](cmd/mimic/README.md)). It is for
-  working on the display without one; nothing on a device changes.
+  a phone on the same Wi-Fi can open the dashboard: the
+  [quick start and operation guide](cmd/mimic/README.md). It is for working on the display without one; nothing
+  on a device changes.
 
 ## 0.5.1
 

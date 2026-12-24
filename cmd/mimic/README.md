@@ -1,4 +1,4 @@
-# The mimic device: testing without a display
+# The mimic device: quick start and operation guide
 
 `make mimic` is a display with no panel and no Pi. The terminal shows the picture the panel would show and, beside
 it, what the device says about itself. Keys stand in for what only hardware can do, such as losing the Wi-Fi or
@@ -8,21 +8,34 @@ It is the same app that runs on a display, started as `make dev` starts it. Flic
 heat belong to the real panel and are not shown: [the hardware run](../../device/acceptance/README.md) is for
 those.
 
-## Start it
+## Quick start
 
-Docker has to be running. From the top of the repository:
+1. Start Docker.
+2. Make the terminal window large: at least 108 columns by 36 rows.
+3. From the top of the repository, start the mimic. The first start builds the dashboard and takes a few minutes.
 
-```bash
-make mimic
-```
+   ```bash
+   make mimic
+   ```
 
-The first start builds the dashboard and takes a few minutes. The window has to be at least 108 columns by 36
-rows, and its terminal has to show 24-bit colour, as iTerm, the terminals of editors and the Terminal of a recent
-macOS do. A window that is too small says so, and the picture appears as soon as it is made larger.
+4. Watch the picture on the left. Press `m` to start music and `m` again to stop it: every letter shown before a
+   line is a key.
+5. Open the dashboard: <http://localhost:8080> on the laptop, or the address after "From a phone" in a phone's
+   browser, with the phone on the same Wi-Fi.
+6. Press `q` to stop.
 
-`q` or Ctrl-C stops it. Make then reports `Error 1` after Ctrl-C, which means nothing: `make dev` does the same.
+## Operation
 
-## What the screen shows
+### Starting and stopping
+
+Docker has to be running, and `make dev` must not be: the two share a port. The terminal has to show 24-bit
+colour, as iTerm, the terminals of editors and the Terminal of a recent macOS do. A window that is too small says
+so, and the picture appears as soon as it is made larger.
+
+`q` or Ctrl-C stops the mimic and gives the terminal back. Make then reports `Error 1` after Ctrl-C, which means
+nothing: `make dev` does the same.
+
+### What the screen shows
 
 The picture on the left is drawn from the very frames the panel would be sent. On the right, top to bottom:
 
@@ -39,7 +52,7 @@ The picture on the left is drawn from the very frames the panel would be sent. O
 
 A value in yellow is one that is out of the ordinary.
 
-## The keys
+### The keys
 
 A letter before a line is the key that changes that line. Each press goes one step, and the screen answers at once.
 
@@ -57,7 +70,7 @@ A letter before a line is the key that changes that line. Each press goes one st
 The same switches are on the dashboard under Settings, "Preview", and either way of turning one shows in the
 other. One thing is only there: "Pretended time", which sets the display's clock to any day and time.
 
-## Testing from a phone
+### Testing from a phone
 
 The screen gives an address after "From a phone", such as `192.168.1.23:8080`. With the phone on the same Wi-Fi as
 the laptop, type it into the phone's browser. The phone then uses the mimic as it would a display at home: it is
@@ -75,7 +88,7 @@ asked for the PIN if one is set, and while set-up is under way it gets the set-u
   network you do not trust use `make dev`, which answers the laptop alone and is otherwise the same without the
   terminal's picture.
 
-## Some things to try
+### Some things to try
 
 | To see | Do this |
 | --- | --- |
@@ -87,7 +100,19 @@ asked for the PIN if one is set, and while set-up is under way it gets the set-u
 | Christmas, a birthday, a midnight | Set "Pretended time" on the dashboard's Preview sheet. |
 | A display behind a PIN | Set a PIN in the dashboard's Settings, then open the address on the phone. |
 
-## Where its things are
+### When something is wrong
+
+| What happens | What to do |
+| --- | --- |
+| "The mimic needs a window of 108 columns by 36 rows" | Make the window larger, or its letters smaller. |
+| Docker says the port is already allocated, or the name `celestial-melody-dev` is in use | `make dev` or another mimic is running. Stop that one first. |
+| "the mimic is drawn in a terminal, and this is none" | It was started where there is no terminal, such as from a script. Run it in a terminal window. |
+| The picture is blocks of the wrong colours | The terminal does not show 24-bit colour. Use another. |
+| The mimic ends by itself | The app inside it stopped. Its last log lines and the reason are printed as it ends. |
+| The phone gets no answer | See [Testing from a phone](#testing-from-a-phone). |
+| The display should be as new again | Stop the mimic and delete `build/dev-data`. |
+
+### Where its things are
 
 Photos and settings are kept in `build/dev-data`, which `make dev` shares, so only one of the two runs at a time.
 Delete the directory to start with a display that has never been used.

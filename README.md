@@ -98,7 +98,7 @@ make mimic
 
 The same preview with the device in the terminal: the picture the panel would show, and beside it the Wi-Fi
 network and the rest of what the device says about itself. Keys turn the switches, and a phone on the same Wi-Fi
-can open the dashboard at the address the screen gives: [how to test with it](cmd/mimic/README.md).
+can open the dashboard at the address the screen gives: [quick start and operation guide](cmd/mimic/README.md).
 
 | Command | What it does |
 | --- | --- |
