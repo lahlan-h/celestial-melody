@@ -44,6 +44,9 @@ cover nothing. A photo that fills the panel therefore gets the snow or the confe
   `forecast` in the status; `PUT` and `DELETE /api/display/forecast-preview`.
 - `dev/go` builds without the stamp of the commit, which failed on GitHub's runners, and the workflow gives only
   its release job the right to publish and both jobs a time limit.
+- Notifications to systemd go out with `send`. A `write` to an abstract socket crashes the kernel of GitHub's
+  runners inside a Docker container (CVE-2026-99848, in AppArmor), which hung the tests there and sometimes took
+  the runner with it. No device was affected: its systemd listens at a path, and nothing confines the app.
 
 ### Updating from 0.4.0
 
@@ -59,9 +62,6 @@ nothing.
   screen's, and nothing is allocated.
 - **An update on a real device.** No device has installed a release over the air yet. The update tests run the
   real programs of both versions, but on a simulated device with a simulated panel.
-- **GitHub Actions.** The workflow that publishes a release has not passed yet, for reasons older than this
-  release. One is mended here without having been run there; the other is a test of `internal/sdnotify` that
-  hangs on GitHub's runners and nowhere else.
 
 ## 0.4.0
 
