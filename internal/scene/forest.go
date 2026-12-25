@@ -27,6 +27,9 @@ var forestBackgrounds = []struct {
 	painted func() forestBackground
 }{
 	{"placeholder", placeholderLoopSteps, sync.OnceValue(newPlaceholderForest)},
+	{"moon-ring", moonRingLoopSteps, sync.OnceValue(newMoonRing)},
+	{"hollow-log", hollowLogLoopSteps, sync.OnceValue(newHollowLog)},
+	{"moon-pond", moonPondLoopSteps, sync.OnceValue(newMoonPond)},
 }
 
 // ForestBackgrounds returns every forest's name, in the order the dashboard lists them.
