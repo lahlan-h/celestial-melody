@@ -1,9 +1,14 @@
 import { expect, test } from "vitest";
 
 import type { ScheduleEntry } from "../../api/types";
-import { describeOverlap, findEntryProblem, layOutDay } from "./schedule";
+import { describeOverlap, describeShow, findEntryProblem, layOutDay } from "./schedule";
 
-const entry = (from: string, to: string, show: ScheduleEntry["show"] = "off"): ScheduleEntry => ({ from, to, show });
+const entry = (from: string, to: string, show: ScheduleEntry["show"] = "off", brightness = 60): ScheduleEntry => ({
+  from,
+  to,
+  show,
+  brightness,
+});
 
 test.each([
   ["22:30", "07:00", null],
@@ -53,10 +58,15 @@ test("the entry higher in the list loses nothing", () => {
 });
 
 test("a day is cut at midnight, and the entry higher in the list lies on top", () => {
-  expect(layOutDay([entry("22:30", "07:00"), entry("06:00", "09:00", "weather"), entry("18:00", "00:00")])).toEqual([
-    { from: 18 * 60, to: 24 * 60, show: "off" },
-    { from: 6 * 60, to: 9 * 60, show: "weather" },
-    { from: 0, to: 7 * 60, show: "off" },
-    { from: 22 * 60 + 30, to: 24 * 60, show: "off" },
+  expect(layOutDay([entry("22:30", "07:00"), entry("06:00", "09:00", "weather", 20), entry("18:00", "00:00")])).toEqual([
+    { from: 18 * 60, to: 24 * 60, show: "off", brightness: 60 },
+    { from: 6 * 60, to: 9 * 60, show: "weather", brightness: 20 },
+    { from: 0, to: 7 * 60, show: "off", brightness: 60 },
+    { from: 22 * 60 + 30, to: 24 * 60, show: "off", brightness: 60 },
   ]);
+});
+
+test("what an entry shows is said with its brightness, which nothing has none of", () => {
+  expect(describeShow({ show: "planets", brightness: 20 })).toBe("Planets at 20% brightness");
+  expect(describeShow({ show: "off", brightness: 20 })).toBe("Off");
 });

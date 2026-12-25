@@ -72,8 +72,10 @@ type Plan struct {
 type ScheduleEntry struct {
 	// From and To are minutes after midnight, 0 to 1439.
 	From, To int
-	// Show is a layout, or Off.
+	// Show is a layout, or Off, or empty for an entry that leaves the layout to the chosen one.
 	Show string
+	// Brightness is in percent, or 0 for the one that the display has without a schedule.
+	Brightness int
 }
 
 func (entry ScheduleEntry) covers(minute int) bool {
@@ -83,16 +85,19 @@ func (entry ScheduleEntry) covers(minute int) bool {
 	return minute >= entry.From || minute < entry.To
 }
 
-// Scheduled returns what the schedule asks for at that time of day, or "" outside every entry.
-func (plan *Plan) Scheduled(now time.Time) string {
+// entryAt returns the entry in force at that time of day, or one that asks for nothing outside every entry.
+func (plan *Plan) entryAt(now time.Time) ScheduleEntry {
 	minute := now.Hour()*60 + now.Minute()
 	for _, entry := range plan.Schedule {
 		if entry.covers(minute) {
-			return entry.Show
+			return entry
 		}
 	}
-	return ""
+	return ScheduleEntry{}
 }
+
+// Scheduled returns what the schedule asks for at that time of day, or "" outside every entry.
+func (plan *Plan) Scheduled(now time.Time) string { return plan.entryAt(now).Show }
 
 // LayoutAt returns what the schedule shows at that time of day, and the chosen layout outside every entry.
 func (plan *Plan) LayoutAt(now time.Time) string {
@@ -119,7 +124,7 @@ func (plan Plan) understood(newScene func(name string) (scene.Scene, error)) Pla
 	}
 	// The clone also keeps the caller from changing a plan that is in use
 	plan.Schedule = slices.DeleteFunc(slices.Clone(plan.Schedule), func(entry ScheduleEntry) bool {
-		return entry.Show != Off && !isLayout(entry.Show)
+		return entry.Show != "" && entry.Show != Off && !isLayout(entry.Show)
 	})
 	return plan
 }

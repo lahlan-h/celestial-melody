@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -138,7 +139,7 @@ func TestANewPreviewHasPhotosAndIsNotFurnishedTwice(t *testing.T) {
 
 func TestThePretendedUpdateGoesThroughItsPhasesAndBack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		u := &simulatedUpdater{version: "0.4.0", offline: &atomic.Bool{}}
+		u := &simulatedUpdater{version: "0.4.0", notes: []string{"A note."}, offline: &atomic.Bool{}}
 		do := func(action string) int {
 			t.Helper()
 			code, _, err := u.call(t.Context(), http.MethodPost, "/v1/"+action, time.Second)
@@ -153,6 +154,9 @@ func TestThePretendedUpdateGoesThroughItsPhasesAndBack(t *testing.T) {
 		u.pretend(updateAvailable)
 		if u.state() != updateAvailable {
 			t.Errorf("the switch is at %s", u.state())
+		}
+		if offered := u.status().Available; offered.Version != "0.4.1" || !slices.Equal(offered.Notes, u.notes) {
+			t.Errorf("offers %+v, want the next version with this one's notes", offered)
 		}
 		do("install")
 		seen := []updater.Phase{}

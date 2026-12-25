@@ -8,7 +8,7 @@ import TextButton from "../../../components/TextButton";
 import { readTime } from "../../../display/format";
 import { openSheet } from "../../../router/sheets";
 import DayBand from "../DayBand";
-import { describeOverlap, describeSpan, MAX_ENTRIES, nameShow } from "../schedule";
+import { describeOverlap, describeShow, describeSpan, MAX_ENTRIES } from "../schedule";
 import WithSettings from "../WithSettings";
 
 /** When the display shows something other than the chosen layout, or nothing. */
@@ -42,7 +42,7 @@ const Schedule = () => {
                     // An entry has no name of its own, and two can be the same
                     key={index}
                     name={describeSpan(entry, isTwentyFourHour)}
-                    note={[nameShow(entry.show), describeOverlap(entries, index, isTwentyFourHour)]
+                    note={[describeShow(entry), describeOverlap(entries, index, isTwentyFourHour)]
                       .filter(Boolean)
                       .join(". ")}
                     hint="Change"

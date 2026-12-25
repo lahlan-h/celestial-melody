@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lahlan-h/celestial-melody/internal/releasenotes"
 )
 
 // The media types of the OCI image specification and their Docker v2 equivalents.
@@ -32,6 +34,8 @@ const (
 
 	// VersionLabel is the label of the image configuration that holds the release's version.
 	VersionLabel = "org.opencontainers.image.version"
+	// NotesLabel is the label that holds what the release brings, as dev/release-notes prints it.
+	NotesLabel = "io.github.lahlan-h.celestial-melody.notes"
 	// AttestationAnnotation marks the index entries buildx adds for provenance; they are not images.
 	AttestationAnnotation = "vnd.docker.reference.type"
 
@@ -74,6 +78,10 @@ type Release struct {
 	ID      string
 	Version string
 	Layer   Layer
+	// Notes say what the release brings. The list is empty when the image has none that can be shown, and
+	// NotesProblem is then why. That is no reason not to install the release.
+	Notes        []string
+	NotesProblem error
 }
 
 // Client talks to one repository of one registry. It is not for concurrent use.
@@ -128,7 +136,8 @@ func New(settings Settings, timeouts Timeouts) (*Client, error) {
 	return &Client{base: base, repository: settings.Repository, timeouts: timeouts, http: client}, nil
 }
 
-// Resolve finds the release a tag or a sha256 digest names: its id, its version and its one layer.
+// Resolve finds the release a tag or a sha256 digest names: its id, its version, its one layer and its
+// notes.
 func (c *Client) Resolve(ctx context.Context, reference string) (Release, error) {
 	if !tagPattern.MatchString(reference) && !digestPattern.MatchString(reference) {
 		return Release{}, fmt.Errorf("%q is neither a tag nor a sha256 digest", reference)
@@ -161,11 +170,16 @@ func (c *Client) Resolve(ctx context.Context, reference string) (Release, error)
 	if err != nil {
 		return Release{}, err
 	}
-	version, err := c.version(ctx, config)
+	labels, err := c.labels(ctx, config)
 	if err != nil {
 		return Release{}, err
 	}
-	return Release{ID: top.id, Version: version, Layer: layer}, nil
+	version, err := versionOf(labels)
+	if err != nil {
+		return Release{}, err
+	}
+	notes, notesProblem := releasenotes.Decode(labels[NotesLabel])
+	return Release{ID: top.id, Version: version, Layer: layer, Notes: notes, NotesProblem: notesProblem}, nil
 }
 
 // OpenLayer starts the download of a layer. The reader reports io.EOF only after every byte has
@@ -372,19 +386,19 @@ func imageParts(image manifest) (config descriptor, layer Layer, err error) {
 	return config, Layer{Digest: only.Digest, Size: only.Size}, nil
 }
 
-// version downloads the image configuration and returns the release version its label gives.
-func (c *Client) version(ctx context.Context, config descriptor) (string, error) {
+// labels downloads the image configuration and returns its labels.
+func (c *Client) labels(ctx context.Context, config descriptor) (map[string]string, error) {
 	const what = "the image configuration"
 	ctx, cancel := context.WithTimeout(ctx, c.timeouts.Request)
 	defer cancel()
 
 	response, err := c.get(ctx, what, c.blobURL(config.Digest), "")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer response.Body.Close()
 	if err := checkBlobHeaders(what, response, config.Digest, config.Size); err != nil {
-		return "", err
+		return nil, err
 	}
 
 	content, err := io.ReadAll(&verifiedReader{
@@ -393,7 +407,7 @@ func (c *Client) version(ctx context.Context, config descriptor) (string, error)
 		failed:     func(err error) error { return transportError(ctx, what, err) },
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	var parsed struct {
@@ -404,14 +418,19 @@ func (c *Client) version(ctx context.Context, config descriptor) (string, error)
 		} `json:"config"`
 	}
 	if err := json.Unmarshal(content, &parsed); err != nil {
-		return "", wrongShape("%s is not JSON", what)
+		return nil, wrongShape("%s is not JSON", what)
 	}
 	// A manifest reached without an index says nothing of its platform; only this does
 	if parsed.OS != "linux" || parsed.Architecture != "arm64" {
-		return "", wrongShape("the image is for %s/%s, not linux/arm64", printable(parsed.OS),
+		return nil, wrongShape("the image is for %s/%s, not linux/arm64", printable(parsed.OS),
 			printable(parsed.Architecture))
 	}
-	version := parsed.Config.Labels[VersionLabel]
+	return parsed.Config.Labels, nil
+}
+
+// versionOf returns the release version the labels of an image give.
+func versionOf(labels map[string]string) (string, error) {
+	version := labels[VersionLabel]
 	if version == "" {
 		return "", wrongShape("the image has no %s label", VersionLabel)
 	}

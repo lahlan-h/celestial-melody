@@ -2,13 +2,15 @@ import { useState } from "react";
 
 import { asSentence, send, toApiError } from "../../../api/client";
 import { useStatus } from "../../../api/status";
-import type { Status, UpdaterStatus } from "../../../api/types";
+import type { ReleaseNotes, Status, UpdaterStatus } from "../../../api/types";
+import { useResource } from "../../../api/useResource";
 import Actions from "../../../components/Actions";
 import Note from "../../../components/Note";
 import Placeholder from "../../../components/Placeholder";
 import PrimaryButton from "../../../components/PrimaryButton";
 import Problem from "../../../components/Problem";
 import ProgressBar from "../../../components/ProgressBar";
+import RowGroup from "../../../components/RowGroup";
 import Sheet from "../../../components/Sheet";
 import TextButton from "../../../components/TextButton";
 import WhenLoaded from "../../../components/WhenLoaded";
@@ -47,6 +49,24 @@ const Reverting = () => (
     </Note>
   </>
 );
+
+const WhatIsNew = ({ title, notes }: { title: string; notes: string[] }) =>
+  notes.length > 0 && (
+    <RowGroup title={title}>
+      <ul className={styles.notes}>
+        {notes.map((note, index) => (
+          <li key={index}>{note}</li>
+        ))}
+      </ul>
+    </RowGroup>
+  );
+
+/** What the running version brought. When it cannot be loaded nothing is missed, so nothing is said. */
+const WhatWasNew = ({ version }: { version: string }) => {
+  const { data } = useResource<ReleaseNotes>("/api/release-notes");
+  // Right after an update the answer kept from before is still the old version's
+  return data?.version === version && <WhatIsNew title={`What's new in ${version}`} notes={data.notes} />;
+};
 
 /** The version there is, how the last update went and whether there is a newer one. */
 const Standing = ({ status, updater }: { status: Status; updater: UpdaterStatus }) => {
@@ -124,6 +144,7 @@ const Software = ({ status }: { status: Status }) => {
       <>
         <p className={styles.statement}>You have version {status.version}.</p>
         <Note>Updates aren't available right now. Everything else carries on.</Note>
+        <WhatWasNew version={status.version} />
       </>
     );
   }
@@ -162,6 +183,7 @@ const Software = ({ status }: { status: Status }) => {
           seconds and plug it in again: it repairs the card as it starts.
         </Note>
       )}
+      {state.kind === "available" && <WhatIsNew title="What's new" notes={updater.available?.notes ?? []} />}
       <Problem text={refusal} />
       <Actions>
         {state.kind === "available" ? (
@@ -182,6 +204,7 @@ const Software = ({ status }: { status: Status }) => {
         )}
         {state.kind === "available" && <TextButton {...check} />}
       </div>
+      {updater.available === null && <WhatWasNew version={status.version} />}
     </>
   );
 };

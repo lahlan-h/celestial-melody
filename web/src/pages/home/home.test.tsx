@@ -5,7 +5,7 @@ import { applyPatch } from "../../api/settings";
 import { StatusProvider } from "../../api/status";
 import type { Album, DisplayStatus, Layout, Settings, SettingsPatch, Spotify } from "../../api/types";
 import { clearResources } from "../../api/useResource";
-import { click, fakeDisplay, render, settle } from "../../test/setup";
+import { click, fakeDisplay, render, settle, type } from "../../test/setup";
 import Home from ".";
 
 const SETTINGS = {
@@ -15,7 +15,7 @@ const SETTINGS = {
   clock: { twenty_four_hour: false },
   weather: { place: null, units: "celsius" },
   music: { takes_over: true },
-  schedule: { enabled: true, entries: [{ from: "22:30", to: "07:00", show: "off" }] },
+  schedule: { enabled: true, entries: [{ from: "22:30", to: "07:00", show: "off", brightness: 60 }] },
   test_pattern: "",
 } as unknown as Settings;
 
@@ -30,6 +30,7 @@ const PLANETS = {
   photo: null,
   between: "",
   piece: "",
+  brightness: 60,
 } as unknown as DisplayStatus;
 
 interface Fake {
@@ -84,6 +85,7 @@ const open = async ({ display: first = {}, settings: kept = {}, isStorageBroken 
     }
     if (method !== "PATCH") return { body: settings };
     settings = applyPatch(settings, body as SettingsPatch);
+    display = { ...display, brightness: (body as SettingsPatch).brightness ?? display.brightness };
     if (settings.power === "off") showLater({ ...display, showing: "off", because: "power" });
     else showLater({ ...display, showing: display.layout, because: "chosen" });
     return isStorageBroken
@@ -252,4 +254,17 @@ test("a forecast that somebody looks through is said to be that, and the chosen 
   expect(readSentence()).toBe("Showing the forecast that somebody is looking through. It goes away by itself.");
   expect(findPicture("Planets").getAttribute("aria-pressed")).toBe("true");
   expect(findPicture("Weather").getAttribute("aria-pressed")).toBe("false");
+});
+
+test("the Moon has the brightness that the schedule asks for, and one set by hand at once", async () => {
+  const { told } = await open({ display: { because: "schedule", brightness: 20 } });
+  const moon = () => document.querySelector<HTMLInputElement>('input[type="range"]')!;
+  expect(moon().value).toBe("20");
+  await type("Brightness", "60");
+  await act(async () => void moon().dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true })));
+  expect(moon().value).toBe("60");
+  await followPanel();
+  // The settings had it already: it is asked for again to stand over the schedule
+  expect(told()).toEqual([["/api/settings", { brightness: 60 }]]);
+  expect(moon().value).toBe("60");
 });

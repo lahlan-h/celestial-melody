@@ -19,6 +19,10 @@ export const toMinute = (time: string): number => Number(time.slice(0, 2)) * 60 
 /** Names what an entry shows. */
 export const nameShow = (show: ScheduleEntry["show"]): string => (show === "off" ? "Off" : LAYOUT_NAMES[show]);
 
+/** Says what an entry shows and how bright, such as "Planets at 20% brightness". */
+export const describeShow = ({ show, brightness }: Pick<ScheduleEntry, "show" | "brightness">): string =>
+  show === "off" ? nameShow(show) : `${nameShow(show)} at ${brightness}% brightness`;
+
 /** Says what is wrong with an entry's times, or null when they are fine. */
 export const findEntryProblem = ({ from, to }: Pick<ScheduleEntry, "from" | "to">): string | null => {
   if (!TIME.test(from)) return "Choose when it starts.";
@@ -68,17 +72,18 @@ export interface Stretch {
   from: number;
   to: number;
   show: ScheduleEntry["show"];
+  brightness: number;
 }
 
 /** Cuts the entries into stretches of one day, midnight to midnight. A later one lies over those before it. */
 export const layOutDay = (entries: readonly ScheduleEntry[]): Stretch[] =>
   entries
-    .flatMap(({ from, to, show }) => {
+    .flatMap(({ from, to, show, brightness }) => {
       const [start, end] = [toMinute(from), toMinute(to)];
-      if (start < end) return [{ from: start, to: end, show }];
+      if (start < end) return [{ from: start, to: end, show, brightness }];
       return [
-        { from: start, to: MINUTES_A_DAY, show },
-        { from: 0, to: end, show },
+        { from: start, to: MINUTES_A_DAY, show, brightness },
+        { from: 0, to: end, show, brightness },
       ];
     })
     // The display uses the first entry that covers the time, so the first one is laid on last

@@ -10,8 +10,10 @@
 
 VERSION := $(shell cat VERSION)
 IMAGE := celestial-melody:$(VERSION)
-# One plain image, without attestations, as CI pushes it: see .github/workflows/release.yml
-BUILD := docker build --platform linux/arm64 --provenance=false --build-arg VERSION=$(VERSION)
+# One plain image, without attestations, as CI pushes it: see .github/workflows/release.yml. A version without notes
+# that a display can show is not built.
+BUILD := notes="$$(dev/release-notes $(VERSION))" && docker build --platform linux/arm64 --provenance=false \
+  --build-arg VERSION=$(VERSION) --build-arg RELEASE_NOTES="$$notes"
 PANEL_TOOLS := apt-get update -qq \
   && apt-get install -y -qq --no-install-recommends g++ make curl ca-certificates >/dev/null
 
@@ -27,22 +29,23 @@ NPM := $(call npm,$(CURDIR),celestial-melody-node-modules)
 NPM_INSTALL := cmp -s package-lock.json node_modules/installed || { npm ci --no-fund --no-audit; \
   cp package-lock.json node_modules/installed; }
 
-# The version that devices update from, whose programs the update tests put on their simulated one. Named by its
-# commit because the tag v0.4.0 was put on the wrong commit, one of an earlier build.
-PREVIOUS_COMMIT := f7dcb41b8ba173d1ef1f580c0203e728fbb6b365
+# The version that devices update from, whose programs the update tests put on their simulated one: 0.5.1. Named by
+# its commit because a tag can be put on the wrong one, as v0.4.0 was.
+PREVIOUS_COMMIT := f3db9ae011b54f0c422d72cc8f4d9222200319d7
 PREVIOUS := build/previous
 PREVIOUS_DASHBOARD := $(PREVIOUS)/internal/webui/dist/index.html
 
 # `go run` for a program that serves the dashboard on port 8080 of the address given: the same container as dev/go,
 # plus the port and a terminal. The app is given what a display has in its device.env from the file .env, if there is
-# one: see .env.example.
+# one: see .env.example. A version whose notes are still to be written runs without them.
 RUN_WITHOUT_HARDWARE = docker run --rm --interactive --tty --name celestial-melody-dev \
   --publish $(1):8080:8080 $(if $(wildcard .env),--env-file .env) \
   --volume "$(CURDIR)":/src --workdir /src \
   --volume celestial-melody-go-modules:/go/pkg/mod \
   --volume celestial-melody-go-build:/root/.cache/go-build \
   --env CGO_ENABLED=0 golang:1.27-trixie go run \
-  -ldflags "-X github.com/lahlan-h/celestial-melody/internal/buildinfo.Version=$(VERSION)"
+  -ldflags "-X github.com/lahlan-h/celestial-melody/internal/buildinfo.Version=$(VERSION) \
+    -X github.com/lahlan-h/celestial-melody/internal/buildinfo.Notes=$$(dev/release-notes $(VERSION))"
 
 .PHONY: web test test-panel test-update image release-dir dev mimic clean
 

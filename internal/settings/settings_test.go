@@ -91,7 +91,7 @@ const everything = `{
 	"weather": {"place": {"name": "Melbourne", "region": "Victoria", "country": "Australia", "latitude": -37.81,
 		"longitude": 144.96, "timezone": "Australia/Melbourne"}, "units": "fahrenheit"},
 	"music": {"takes_over": false},
-	"schedule": {"enabled": true, "entries": [{"from": "22:30", "to": "07:00", "show": "off"}]},
+	"schedule": {"enabled": true, "entries": [{"from": "22:30", "to": "07:00", "show": "off", "brightness": 20}]},
 	"special_days": {"birthday": "2001-02-28", "anniversary": "2011-11-11", "valentines": false, "new_year": false,
 		"christmas_decorations": false, "birthday_decorations": false},
 	"test_pattern": "sweep"
@@ -109,7 +109,7 @@ func everythingChanged() Settings {
 			scene.WidgetHighLow, scene.WidgetNone, scene.WidgetSunrise, scene.WidgetSunrise}},
 		Photos: Photos{Overlay: "clock", IntervalSeconds: 5, Order: "shuffled", Transition: "fade", InfoEvery: 2},
 		Clock:  Clock{TwentyFourHour: true}, Weather: Weather{Place: &melbourne, Units: "fahrenheit"},
-		Schedule:    Schedule{Enabled: true, Entries: []ScheduleEntry{{From: "22:30", To: "07:00", Show: "off"}}},
+		Schedule:    Schedule{true, []ScheduleEntry{{From: "22:30", To: "07:00", Show: "off", Brightness: 20}}},
 		SpecialDays: SpecialDays{Birthday: day(2001, 2, 28), Anniversary: day(2011, 11, 11)},
 		TestPattern: "sweep",
 	}
@@ -268,7 +268,7 @@ func TestEachCorruptFileIsKeptUnderItsOwnNumber(t *testing.T) {
 }
 
 func TestAnInvalidFieldFallsBackToItsOwnDefaultAndValidFieldsAreKept(t *testing.T) {
-	entry := ScheduleEntry{From: "22:30", To: "07:00", Show: "off"}
+	entry := ScheduleEntry{From: "22:30", To: "07:00", Show: "off", Brightness: 60}
 	cases := []struct {
 		name         string
 		content      string
@@ -311,6 +311,10 @@ func TestAnInvalidFieldFallsBackToItsOwnDefaultAndValidFieldsAreKept(t *testing.
 		{"a schedule entry with a field of a newer version", `{"schedule": {"entries": [
 			{"from": "22:30", "to": "07:00", "show": "off", "days": ["monday"]}]}}`,
 			func(s *Settings) { s.Schedule.Entries = []ScheduleEntry{entry} }, 0},
+		{"one entry whose brightness is none among good ones", `{"schedule": {"entries": [
+			{"from": "22:30", "to": "07:00", "show": "off"},
+			{"from": "09:00", "to": "10:00", "show": "photos", "brightness": "dim"}]}}`,
+			func(s *Settings) { s.Schedule.Entries = []ScheduleEntry{entry} }, 1},
 		{"a pattern this version does not have", `{"test_pattern": "plasma"}`, func(*Settings) {}, 1},
 	}
 
@@ -407,7 +411,7 @@ func TestTheLayoutsOfAnOldFileTakeTheirNewNamesWithoutAWord(t *testing.T) {
 			if stored == "photos-info" {
 				settings.Photos.InfoEvery = 7
 			}
-			settings.Schedule = Schedule{true, []ScheduleEntry{{"07:00", "09:00", want}, {"22:30", "07:00", "off"}}}
+			settings.Schedule = Schedule{true, []ScheduleEntry{{"07:00", "09:00", want, 60}, {"22:30", "07:00", "off", 60}}}
 		}))
 
 		patch(t, store, `{"brightness": 41}`)
@@ -415,6 +419,39 @@ func TestTheLayoutsOfAnOldFileTakeTheirNewNamesWithoutAWord(t *testing.T) {
 			t.Errorf("after a save the file holds the layout %v, want %s", saved["layout"], want)
 		}
 	}
+}
+
+func TestTheEntriesOfAnOldFileGetTheBrightnessTheDisplayHadAndKeepIt(t *testing.T) {
+	directory := t.TempDir()
+	writeSettingsFile(t, directory, []byte(`{"brightness": 35, "schedule": {"enabled": true, "entries": [
+		{"from": "07:00", "to": "09:00", "show": "weather"}, {"from": "22:30", "to": "07:00", "show": "off"}]}}`))
+	want := with(func(settings *Settings) {
+		settings.Brightness = 35
+		settings.Schedule = Schedule{true, []ScheduleEntry{
+			{"07:00", "09:00", "weather", 35}, {"22:30", "07:00", "off", 35}}}
+	})
+
+	store := Load(directory)
+	if len(store.Warnings()) != 0 {
+		t.Fatalf("the old file gave warnings: %v", store.Warnings())
+	}
+	expect(t, store.Current(), want)
+
+	patch(t, store, `{"brightness": 80}`)
+	want.Brightness = 80
+	expect(t, store.Current(), want)
+	expect(t, Load(directory).Current(), want)
+}
+
+func TestAnEntryThatIsGivenNoBrightnessGetsTheDisplaysOwn(t *testing.T) {
+	const morning = `{"from": "07:00", "to": "09:00", "show": "weather"}`
+	store := Load(t.TempDir())
+	patch(t, store, `{"schedule": {"entries": [`+morning+`]}, "brightness": 25}`)
+	want := with(func(settings *Settings) {
+		settings.Brightness = 25
+		settings.Schedule.Entries = []ScheduleEntry{{"07:00", "09:00", "weather", 25}}
+	})
+	expect(t, store.Current(), want)
 }
 
 func TestTheScreensBetweenThePhotosAreKeptWhereTheOwnerHasThem(t *testing.T) {
@@ -494,6 +531,9 @@ func TestAPatchMergesGroupsAndReplacesListsAndThePlaceWhole(t *testing.T) {
 
 func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
 	entries := func(list string) string { return `{"schedule": {"entries": ` + list + `}}` }
+	dimmed := func(brightness string) string {
+		return entries(`[{"from": "01:00", "to": "02:00", "show": "photos", "brightness": ` + brightness + `}]`)
+	}
 	place := func(rest string) string {
 		return `{"weather": {"place": {"name": "Here", "latitude": 1, "longitude": 2` + rest + `}}}`
 	}
@@ -551,6 +591,11 @@ func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
 			{"from": "07:00", "to": "08:00", "show": "test"}]`), "number 2"},
 		{"an entry that shows a layout of an older version", entries(`[{"from": "01:00", "to": "02:00",
 			"show": "photos-info"}]`), "number 1"},
+		{"an entry with a brightness of zero", dimmed(`0`), "brightness must be a whole number from 1 to 100"},
+		{"an entry with a brightness above 100", dimmed(`101`), "number 1: brightness"},
+		{"an entry with a brightness as text", dimmed(`"50"`), "number 1: brightness"},
+		{"an entry with a brightness that is a fraction", dimmed(`20.5`), "number 1: brightness"},
+		{"an entry with a brightness of null", dimmed(`null`), "number 1: brightness"},
 		{"thirteen entries", entries(`[` + strings.Repeat(`{"from": "01:00", "to": "02:00", "show": "off"},`, 12) +
 			`{"from": "01:00", "to": "02:00", "show": "off"}]`), "schedule.entries"},
 		{"a scene that is no pattern", `{"test_pattern": "quote"}`, "test_pattern"},
@@ -888,12 +933,13 @@ func TestAScheduleThatChangedMeanwhileIsNotReplaced(t *testing.T) {
 		t.Errorf("a change made before another was seen gave %v", err)
 	}
 	kept := with(func(settings *Settings) {
-		settings.Schedule.Entries = []ScheduleEntry{{From: "22:30", To: "07:00", Show: "off"}}
+		settings.Schedule.Entries = []ScheduleEntry{{From: "22:30", To: "07:00", Show: "off", Brightness: 60}}
 	})
 	expect(t, store.Current(), kept)
 
 	patch(t, store, `{"schedule": {"was": [`+night+`], "entries": [`+night+`,`+noon+`]}}`)
-	kept.Schedule.Entries = append(kept.Schedule.Entries, ScheduleEntry{From: "12:00", To: "13:00", Show: "photos"})
+	kept.Schedule.Entries = append(kept.Schedule.Entries,
+		ScheduleEntry{From: "12:00", To: "13:00", Show: "photos", Brightness: 60})
 	expect(t, Load(directory).Current(), kept)
 	if schedule := readFields(t, directory)["schedule"].(map[string]any); len(schedule) != 2 {
 		t.Errorf("the file holds the schedule as %v", schedule)

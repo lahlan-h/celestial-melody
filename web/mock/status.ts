@@ -1,7 +1,7 @@
 import type { DisplayStatus, Layout, Piece, Status } from "../src/api/types.ts";
 import type { MockPhoto } from "../src/pages/photos/mock.ts";
 import { json, Refusal, type Route } from "./http.ts";
-import { displayTime, findEntry, findNextChange, isByHand, isCountdownOffered, readZone } from "./schedule.ts";
+import { displayTime, findEntry, findNextChange, isByHand, isCountdownOffered, readBrightness, readZone } from "./schedule.ts";
 import { patchSettings, updaterStatus } from "./settings.ts";
 import type { World } from "./world.ts";
 
@@ -72,7 +72,7 @@ export const displayStatus = (world: World): DisplayStatus => {
     // The simulated slideshow goes from photo to photo
     between: "",
     piece: what.showing === "special" ? world.settings.special!.piece : "",
-    brightness: settings.brightness,
+    brightness: readBrightness(world),
     christmas_countdown_offered: isCountdownOffered(world),
     scene: settings.test_pattern,
     scenes: SCENES,

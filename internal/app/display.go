@@ -116,7 +116,16 @@ func (d *display) render(f *frame.Frame) (brightness uint8, off bool) {
 		d.lit.Store(true)
 	}
 	d.hub.Publish(f)
-	return uint8(governed.EffectiveBrightness(d.settings.Current().Brightness)), false
+	return uint8(governed.EffectiveBrightness(d.brightness(now))), false
+}
+
+// brightness is the one in force at that time, in percent, before the heat has its say: the schedule's while it asks
+// for one, and otherwise the display's own.
+func (d *display) brightness(now time.Time) int {
+	if scheduled := d.director.ScheduledBrightness(now, d.clockSynced.Load()); scheduled != 0 {
+		return scheduled
+	}
+	return d.settings.Current().Brightness
 }
 
 // now is the time in the display's zone. Adding to the time keeps its monotonic reading.

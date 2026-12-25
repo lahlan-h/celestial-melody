@@ -27,7 +27,7 @@ const SETTINGS: AllSettings = {
   clock: { twenty_four_hour: true },
   weather: { place: null, units: "celsius" },
   music: { takes_over: true },
-  schedule: { enabled: true, entries: [{ from: "22:30", to: "07:00", show: "off" }] },
+  schedule: { enabled: true, entries: [{ from: "22:30", to: "07:00", show: "off", brightness: 60 }] },
   special_days: {
     birthday: null, anniversary: null, valentines: true, new_year: true, christmas_decorations: true, birthday_decorations: true,
   },
@@ -39,7 +39,7 @@ const STATUS = {
   time: { now: "2026-12-22T15:20:00+11:00", zone: "Australia/Hobart", synced: true },
   network: { online: true, internet: true, address: "192.168.1.20", wifi: { ssid: "The Observatory", signal_dbm: -58 } },
   storage: { read_only: false, total_bytes: 32e9, free_bytes: 25e9, photo_count: 12 },
-  display: { showing: "photos", because: "chosen", scene: "", scenes: ["grey", "bars"] },
+  display: { showing: "photos", because: "chosen", brightness: 45, scene: "", scenes: ["grey", "bars"] },
   thermal: { stage: "normal", panel_off: false },
   device: {
     temperature_celsius: { value: 48.4 },
@@ -159,8 +159,8 @@ test("a schedule entry that is refused stays open with what was typed, and is sa
   await settle();
   expect(sheetTitle()).toBe("Schedule");
   expect(kept.schedule.entries).toEqual([
-    { from: "22:30", to: "07:00", show: "off" },
-    { from: "06:15", to: "09:00", show: "weather" },
+    { from: "22:30", to: "07:00", show: "off", brightness: 60 },
+    { from: "06:15", to: "09:00", show: "weather", brightness: 45 },
   ]);
   expect(pageText()).toContain("Not used from 06:15 to 07:00");
 });
@@ -170,12 +170,12 @@ test("a change to a schedule that another phone has changed meanwhile gives way 
   const requests = await open("schedule");
   await click("Add a time");
   await settle();
-  kept = { ...SETTINGS, schedule: { enabled: true, entries: [{ from: "12:00", to: "13:00", show: "photos" }] } };
+  kept = { ...SETTINGS, schedule: { enabled: true, entries: [{ from: "12:00", to: "13:00", show: "photos", brightness: 60 }] } };
   answers["PATCH /api/settings"] = { status: 409, body: { error: said } };
   await submit();
   await settle();
   expect(requests.find(({ method }) => method === "PATCH")!.body).toEqual({
-    schedule: { was: SETTINGS.schedule.entries, entries: [...SETTINGS.schedule.entries, { from: "07:00", to: "09:00", show: "weather" }] },
+    schedule: { was: SETTINGS.schedule.entries, entries: [...SETTINGS.schedule.entries, { from: "07:00", to: "09:00", show: "weather", brightness: 45 }] },
   });
   expect(sheetTitle()).toBe("Schedule");
   expect(pageText()).toContain(said);
@@ -198,8 +198,45 @@ test("the first time offered is the night", async () => {
   expect(document.querySelector<HTMLInputElement>('input[type="time"]')!.value).toBe("22:30");
 });
 
+const findMoon = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[type="range"]');
+
+test("a time has its own brightness, which starts at the display's and is told in the list", async () => {
+  await open("schedule");
+  await click("Add a time");
+  await settle();
+  expect(findMoon()!.value).toBe("45");
+  await type("Brightness", "20");
+  await act(async () => void findMoon()!.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowLeft", bubbles: true })));
+  await submit();
+  await settle();
+  expect(kept.schedule.entries[1]).toEqual({ from: "07:00", to: "09:00", show: "weather", brightness: 20 });
+  expect(kept.brightness).toBe(60);
+  expect(pageText()).toContain("Weather at 20% brightness");
+  expect(pageText()).not.toContain("Off at");
+});
+
+test("the band of the day tells what a time shows and how bright", async () => {
+  const evening = { from: "17:00", to: "22:30", show: "photos", brightness: 30 } as const;
+  kept = { ...SETTINGS, schedule: { enabled: true, entries: [...SETTINGS.schedule.entries, evening] } };
+  await open("schedule");
+  const stretches = [...document.querySelectorAll('[aria-hidden="true"] > div > span')].map(({ textContent }) => textContent);
+  expect(stretches).toContain("Photos30%");
+  expect(stretches).toContain("Off");
+});
+
+test("a time at which the display is off has no brightness to choose", async () => {
+  await open("schedule-entry");
+  expect(findMoon()).not.toBeNull();
+  const shows = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
+  await act(async () => {
+    shows.selectedIndex = 0;
+    shows.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(findMoon()).toBeNull();
+});
+
 test("removing an entry leaves the others", async () => {
-  kept = { ...SETTINGS, schedule: { enabled: true, entries: [...SETTINGS.schedule.entries, { from: "09:00", to: "10:00", show: "photos" }] } };
+  kept = { ...SETTINGS, schedule: { enabled: true, entries: [...SETTINGS.schedule.entries, { from: "09:00", to: "10:00", show: "photos", brightness: 60 }] } };
   await open("schedule");
   await act(async () => [...document.querySelectorAll("button")].find((each) => each.textContent!.startsWith("22:30"))!.click());
   await settle();
@@ -207,7 +244,7 @@ test("removing an entry leaves the others", async () => {
   await click("Remove");
   await settle();
   expect(sheetTitle()).toBe("Schedule");
-  expect(kept.schedule.entries).toEqual([{ from: "09:00", to: "10:00", show: "photos" }]);
+  expect(kept.schedule.entries).toEqual([{ from: "09:00", to: "10:00", show: "photos", brightness: 60 }]);
 });
 
 test("a date is kept when its box is left, and taken away when it is emptied", async () => {
@@ -277,7 +314,7 @@ test("without a place, a day that needs one is said not to play", async () => {
 });
 
 test("a schedule that switches the display off at midnight lets the New Year's surprise finish", async () => {
-  kept = { ...SETTINGS, schedule: { enabled: true, entries: [{ from: "00:00", to: "07:00", show: "off" }] } };
+  kept = { ...SETTINGS, schedule: { enabled: true, entries: [{ from: "00:00", to: "07:00", show: "off", brightness: 60 }] } };
   await open("special-days");
   expect(pageText()).toContain("The last ten seconds of the year");
   expect(pageText()).not.toContain("The schedule");

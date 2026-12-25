@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { weatherRoutes } from "../src/pages/weather/mock.ts";
-import type { DevSwitches, DisplayStatus, Settings, Status, Weather } from "../src/api/types.ts";
+import type { DevSwitches, DisplayStatus, ReleaseNotes, Settings, Status, Weather } from "../src/api/types.ts";
 import { accessRoutes, isLocked } from "./access.ts";
 import { artRoutes } from "./frames.ts";
 import { matchPath, type MockRequest, type Refusal } from "./http.ts";
@@ -38,8 +38,8 @@ test("what is chosen by hand gives way when the same entry has its turn again th
 });
 
 test("a schedule made from a list that is not the display's any more is refused, and what it was made from is not kept", () => {
-  const night = { from: "22:30", to: "07:00", show: "off" } as const;
-  const noon = { from: "12:00", to: "13:00", show: "photos" } as const;
+  const night = { from: "22:30", to: "07:00", show: "off", brightness: 60 } as const;
+  const noon = { from: "12:00", to: "13:00", show: "photos", brightness: 20 } as const;
   const settings = ask<Settings>("PATCH", "/api/settings", { schedule: { was: [night], entries: [night, noon] } });
   expect(settings.schedule).toEqual({ enabled: false, entries: [night, noon] });
   expect(() => ask("PATCH", "/api/settings", { schedule: { was: [night], entries: [] } })).toThrow("changed on another phone");
@@ -53,6 +53,28 @@ test("a display without its memory card takes a change, and says that it keeps n
 
 test("a brightness that no display has is refused, wherever it is asked for", () => {
   expect(() => ask("POST", "/api/display", { brightness: 0 })).toThrow("brightness must be a whole number");
+});
+
+test("an entry of the schedule has its own brightness, or is given the display's, and one that no display has is refused", () => {
+  const morning = { from: "07:00", to: "10:00", show: "weather" } as const;
+  const change = (entry: object) => ask<Settings>("PATCH", "/api/settings", { schedule: { enabled: true, entries: [entry] } });
+  expect(change(morning).schedule.entries).toEqual([{ ...morning, brightness: 60 }]);
+  for (const wrong of [0, 101, 20.5, "50", null]) {
+    expect(() => change({ ...morning, brightness: wrong })).toThrow("a brightness from 1 to 100");
+  }
+  change({ ...morning, brightness: 20 });
+  expect(readStatus().display.brightness).toBe(20);
+  change({ ...morning, show: "off", brightness: 20 });
+  expect(readStatus().display.brightness).toBe(60);
+});
+
+test("a brightness set by hand beats the entry's until there is a new schedule, and a layout chosen by hand does not", () => {
+  const schedule = { enabled: true, entries: [{ from: "07:00", to: "10:00", show: "weather", brightness: 20 }] };
+  ask("PATCH", "/api/settings", { schedule });
+  expect(ask<DisplayStatus>("POST", "/api/display", { brightness: 45 }).brightness).toBe(45);
+  ask("PATCH", "/api/settings", { schedule });
+  expect(readStatus().display.brightness).toBe(20);
+  expect(ask<DisplayStatus>("POST", "/api/display", { layout: "planets" }).brightness).toBe(20);
 });
 
 test("there is no picture of photos that are not there", () => {
@@ -87,6 +109,15 @@ test("the status has the fields the app sends, and every test pattern", () => {
   const { panel, display } = ask<Status>("GET", "/api/status");
   expect(panel).toMatchObject({ hello: null, stats: null });
   expect(display.scenes).toEqual(["grey", "white", "gradient", "checker", "bars", "sweep", "scroll", "startup"]);
+});
+
+test("an update is offered with its notes, and the version that runs has its own", () => {
+  open({ update: "available" });
+  const { version, updater } = ask<Status>("GET", "/api/status");
+  expect(updater.status?.available?.notes).toContain("On an iPhone, a birthday or an anniversary can now be set in one go.");
+  const running = ask<ReleaseNotes>("GET", "/api/release-notes");
+  expect(running.version).toBe(version);
+  expect(running.notes).toContain("The weather page shows the coming week.");
 });
 
 test("a PIN chosen during setup counts once the Wi-Fi details have worked, and nothing is open before", () => {

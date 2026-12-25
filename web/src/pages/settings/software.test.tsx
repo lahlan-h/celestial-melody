@@ -2,7 +2,7 @@ import { act } from "react";
 import { afterEach, expect, test } from "vitest";
 
 import { StatusProvider } from "../../api/status";
-import type { UpdaterStatus } from "../../api/types";
+import type { ReleaseNotes, UpdaterStatus } from "../../api/types";
 import SheetHost from "../../components/SheetHost";
 import { closeSheets, openSheet } from "../../router/sheets";
 import { fakeDisplay, render, settle } from "../../test/setup";
@@ -23,8 +23,14 @@ const UPDATER: UpdaterStatus = {
   error: "",
 };
 
-const open = async (change: Partial<UpdaterStatus>) => {
-  fakeDisplay(() => ({ body: { version: "1.0.0", updater: { status: { ...UPDATER, ...change }, error: "" } } }));
+const RUNNING_NOTES: ReleaseNotes = { version: "1.0.0", notes: ["The clock has a moon.", "Photos fade."] };
+
+const open = async (change: Partial<UpdaterStatus>, notes = RUNNING_NOTES) => {
+  fakeDisplay(({ path }) => ({
+    body: path === "/api/release-notes"
+      ? notes
+      : { version: "1.0.0", updater: { status: { ...UPDATER, ...change }, error: "" } },
+  }));
   await render(
     <StatusProvider>
       <SheetHost findSheet={() => Software} />
@@ -72,4 +78,36 @@ test("how the display came to its version is said, and nothing of a version it n
   const at = new Date(Date.now() - 5 * 60_000).toISOString();
   const last = { at, result: "installed", reason: "", from_version: "0.9.0", to_version: "1.0.0" } as const;
   expect(await open({ last_result: last })).toContain("Installed version 1.0.0 5 minutes ago.");
+});
+
+const readNotes = () => [...document.querySelectorAll("li")].map((note) => note.textContent);
+
+test("an update on offer says what it brings above the button that installs it, word for word", async () => {
+  const notes = ["The display can <b>sing</b>.", "It is dimmer at night."];
+  const text = await open({ available: { id: "c", version: "1.1.0", notes } });
+  expect(readNotes()).toEqual(notes);
+  expect(text.indexOf("Version 1.1.0 is ready.")).toBeLessThan(text.indexOf("What's new"));
+  expect(text.indexOf("It is dimmer at night.")).toBeLessThan(text.indexOf("Install now"));
+  expect(text).not.toContain("What's new in");
+});
+
+test.each([
+  ["no notes", []],
+  ["an updater that knows nothing of notes", undefined],
+])("an update can be installed with %s", async (_, notes) => {
+  const text = await open({ available: { id: "c", version: "1.1.0", notes } });
+  expect(text).toContain("Install now");
+  expect(text).not.toContain("What's new");
+});
+
+test("what the running version brought can be read while nothing newer is on offer", async () => {
+  expect(await open({ checked_at: "2026-12-22T00:30:00Z" })).toContain("What's new in 1.0.0");
+  expect(readNotes()).toEqual(RUNNING_NOTES.notes);
+});
+
+test("a version without notes, and the notes of another version, are not shown", async () => {
+  expect(await open({}, { version: "1.0.0", notes: [] })).not.toContain("What's new");
+  closeSheets();
+  await settle();
+  expect(await open({}, { version: "0.9.0", notes: ["Old."] })).not.toContain("What's new");
 });

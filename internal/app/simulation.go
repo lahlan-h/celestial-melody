@@ -41,9 +41,9 @@ type simulation struct {
 	clockSynced atomic.Bool
 }
 
-func newSimulation(version string) *simulation {
+func newSimulation(version string, notes []string) *simulation {
 	s := &simulation{device: device.NewFake(), network: wifi.NewFake(previewNetwork)}
-	s.updater = &simulatedUpdater{version: version, offline: &s.offline}
+	s.updater = &simulatedUpdater{version: version, notes: notes, offline: &s.offline}
 	s.clockSynced.Store(true)
 	return s
 }

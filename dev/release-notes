@@ -1,0 +1,61 @@
+#!/bin/sh
+# Prints what a version brings as a release carries it: the bullets of its section in CHANGELOG.md, one to a line, and
+# all of it in base64 on a single line, which make, a shell and a YAML file pass on unharmed. It is the only reader of
+# that file. Without notes that a display can show it fails, and with it the build of the release.
+#   dev/release-notes           the version in the VERSION file
+#   dev/release-notes 0.5.2     another one
+set -eu
+cd "$(dirname "$0")/.."
+version="${1:-$(cat VERSION)}"
+
+# The awk of a Mac and that of Linux agree on bytes, not on characters
+export LC_ALL=C
+
+notes="$(awk -v version="$version" '
+  function fail(reason) {
+    print "release-notes: " reason > "/dev/stderr"
+    hasFailed = 1
+    exit 1
+  }
+  function finishBullet() {
+    if (bullet != "") { print bullet; count++ }
+    bullet = ""
+    isInBullet = 0
+  }
+  /^## / {
+    if (isInSection) exit
+    isInSection = ($2 == version && NF == 2)
+    next
+  }
+  !isInSection { next }
+  { gsub(/[ \t]+/, " "); sub(/^ /, ""); sub(/ $/, "") }
+  $0 == "" { finishBullet(); next }
+  /^- / { finishBullet(); isInBullet = 1; bullet = substr($0, 3); next }
+  isInBullet { bullet = bullet " " $0; next }
+  { fail("CHANGELOG.md has a line for " version " that is not part of a bullet: " $0) }
+  END {
+    if (hasFailed) exit 1
+    if (!isInSection) fail("CHANGELOG.md has no section \"## " version "\"")
+    finishBullet()
+    if (count == 0) fail("the section of " version " in CHANGELOG.md has no bullets")
+  }
+' CHANGELOG.md)"
+
+# The limits are those of internal/releasenotes. Every character is made one byte first, to be counted as one.
+printf '%s\n' "$notes" | tr -d '\200-\277' | tr '\300-\377' '[x*]' | awk -v version="$version" '
+  function fail(reason) {
+    print "release-notes: " reason > "/dev/stderr"
+    hasFailed = 1
+    exit 1
+  }
+  length($0) > 240 {
+    fail("a bullet of " version " has " length($0) " characters, and a display takes 240: " substr($0, 1, 60) "...")
+  }
+  END {
+    if (hasFailed) exit 1
+    if (NR > 12) fail(version " has " NR " bullets, and a display takes 12")
+  }
+'
+
+printf '%s' "$notes" | base64 | tr -d '\n'
+echo

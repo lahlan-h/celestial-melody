@@ -37,16 +37,20 @@ func (a *App) shownAt(now time.Time) string {
 	return plan.LayoutAt(now)
 }
 
+func entryOf(from, to, show string) settings.ScheduleEntry {
+	return settings.ScheduleEntry{From: from, To: to, Show: show, Brightness: 20}
+}
+
 // schedules are the kinds of schedule there are, all with their changes on the half hour.
 var schedules = map[string]settings.Schedule{
 	"none":              {Entries: []settings.ScheduleEntry{}},
-	"one that is off":   {Entries: []settings.ScheduleEntry{{From: "22:30", To: "07:00", Show: "off"}}},
-	"off at night":      {Enabled: true, Entries: []settings.ScheduleEntry{{From: "22:30", To: "07:00", Show: "off"}}},
-	"a layout by night": {Enabled: true, Entries: []settings.ScheduleEntry{{From: "22:30", To: "07:00", Show: "photos"}}},
-	"one after another": {Enabled: true, Entries: []settings.ScheduleEntry{{From: "07:00", To: "12:00", Show: "weather"},
-		{From: "12:00", To: "22:30", Show: "weather"}, {From: "22:30", To: "07:00", Show: "off"}}},
-	"overlapping": {Enabled: true, Entries: []settings.ScheduleEntry{{From: "22:30", To: "07:00", Show: "off"},
-		{From: "20:00", To: "09:00", Show: "now-playing"}}},
+	"one that is off":   {Entries: []settings.ScheduleEntry{entryOf("22:30", "07:00", "off")}},
+	"off at night":      {Enabled: true, Entries: []settings.ScheduleEntry{entryOf("22:30", "07:00", "off")}},
+	"a layout by night": {Enabled: true, Entries: []settings.ScheduleEntry{entryOf("22:30", "07:00", "photos")}},
+	"one after another": {Enabled: true, Entries: []settings.ScheduleEntry{entryOf("07:00", "12:00", "weather"),
+		entryOf("12:00", "22:30", "weather"), entryOf("22:30", "07:00", "off")}},
+	"overlapping": {Enabled: true, Entries: []settings.ScheduleEntry{entryOf("22:30", "07:00", "off"),
+		entryOf("20:00", "09:00", "now-playing")}},
 }
 
 // scheduledAt is what a schedule asks for, worked out without the code under test. isLit passes over what would

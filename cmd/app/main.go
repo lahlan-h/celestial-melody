@@ -94,6 +94,7 @@ func run(ctx context.Context, arguments []string, stdout, stderr io.Writer) int 
 	}
 	program, err := app.New(app.Config{
 		Version:       buildinfo.Version,
+		Notes:         buildinfo.Notes,
 		Dev:           *dev,
 		DataDirectory: *data,
 		PanelSocket:   *panelSocket,

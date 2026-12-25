@@ -12,18 +12,24 @@ import (
 // noteByHand follows what somebody did by hand in a change of the settings that has just been made: it holds
 // until the schedule's next change. isLayoutShown is true when they asked for the change's layout to be shown now,
 // and not only when the schedule leaves it to be. A new schedule is what the owner wants now, so it ends an earlier
-// "on" and an earlier layout, while an "off" goes on until that schedule's first change.
+// "on", an earlier layout and a brightness, also one in the same change, while an "off" goes on until that schedule's
+// first change.
 func (a *App) noteByHand(change []byte, isLayoutShown bool) {
 	var made struct {
-		Power    string          `json:"power"`
-		Schedule json.RawMessage `json:"schedule"`
+		Power      string          `json:"power"`
+		Brightness *int            `json:"brightness"`
+		Schedule   json.RawMessage `json:"schedule"`
 	}
 	// The settings have read the change already
-	if json.Unmarshal(change, &made) != nil || made.Power == "" && made.Schedule == nil {
+	if json.Unmarshal(change, &made) != nil {
 		return
 	}
 	a.planning.Lock()
 	defer a.planning.Unlock()
+	a.brightnessByHand = made.Schedule == nil && (made.Brightness != nil || a.brightnessByHand)
+	if made.Power == "" && made.Schedule == nil {
+		return
+	}
 	a.litByHand = made.Power == "on"
 	// Switched off and on again, the display comes back with the layout it had
 	a.layoutByHand = isLayoutShown || a.layoutByHand && made.Schedule == nil
@@ -37,7 +43,7 @@ func (a *App) followSchedule(now time.Time) {
 	a.planning.Lock()
 	chosen := a.settings.Current()
 	isOff := chosen.Power == "off"
-	isHeld := isOff || a.litByHand || a.layoutByHand
+	isHeld := isOff || a.litByHand || a.layoutByHand || a.brightnessByHand
 	// A moment that is still to come was noted with a wrong clock
 	isNew := isHeld && (a.heldSince.IsZero() || a.heldSince.After(now))
 	if isNew {
@@ -45,7 +51,7 @@ func (a *App) followSchedule(now time.Time) {
 	}
 	isOver := isHeld && passesChange(chosen.Schedule, a.heldSince, now)
 	if isOver {
-		a.litByHand, a.layoutByHand, a.heldSince = false, false, time.Time{}
+		a.litByHand, a.layoutByHand, a.brightnessByHand, a.heldSince = false, false, false, time.Time{}
 	}
 	a.planning.Unlock()
 

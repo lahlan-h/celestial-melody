@@ -235,6 +235,15 @@ func (d *Director) SetPlan(plan Plan) {
 	}
 }
 
+// ScheduledBrightness returns the brightness in percent that the schedule asks for at that time, whatever shows then,
+// or 0 when it asks for none. Without the right time the schedule cannot be judged.
+func (d *Director) ScheduledBrightness(now time.Time, clockSynced bool) int {
+	if !clockSynced {
+		return 0
+	}
+	return d.plan.Load().entryAt(now).Brightness
+}
+
 // SetPlaylist sets the photos in rotation, in the owner's order. A photo on display that is no longer
 // among them makes way at once.
 func (d *Director) SetPlaylist(photoIDs []string) {

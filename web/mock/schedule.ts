@@ -49,11 +49,19 @@ const findEntryAt = ({ settings }: World, time: string): ScheduleEntry | null =>
 export const findEntry = (world: World): ScheduleEntry | null =>
   findEntryAt(world, displayTime(world).slice(11, 16));
 
-/** Whether what was chosen by hand is still standing over the entry whose turn it is. */
-export const isByHand = (world: World): boolean => {
+const isItsTurn = (world: World, overridden: ScheduleEntry | null): boolean => {
   const entry = findEntry(world);
-  const { overriddenEntry } = world.settings;
-  return entry !== null && entry.from === overriddenEntry?.from && entry.to === overriddenEntry.to;
+  return entry !== null && entry.from === overridden?.from && entry.to === overridden.to;
+};
+
+/** Whether what was chosen by hand is still standing over the entry whose turn it is. */
+export const isByHand = (world: World): boolean => isItsTurn(world, world.settings.overriddenEntry);
+
+/** The brightness in force: that of the entry whose turn it is, unless it shows nothing or another was set by hand. */
+export const readBrightness = (world: World): number => {
+  const entry = findEntry(world);
+  const isSetByHand = isItsTurn(world, world.settings.dimmedOverEntry);
+  return entry === null || entry.show === "off" || isSetByHand ? world.settings.settings.brightness : entry.brightness;
 };
 
 const DAY_MINUTES = 24 * 60;

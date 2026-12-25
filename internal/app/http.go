@@ -51,6 +51,7 @@ func (a *App) Handler() http.Handler {
 	changing("POST /api/device/reset", a.resetDevice)
 
 	locked("GET /api/status", a.serveStatus)
+	locked("GET /api/release-notes", a.serveReleaseNotes)
 	locked("GET /api/preview", a.servePreview)
 	changing("POST /api/display", a.saving(a.changeDisplay))
 	changing("POST /api/display/slideshow", a.controlSlideshow)

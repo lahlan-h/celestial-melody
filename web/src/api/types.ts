@@ -54,6 +54,7 @@ export interface DisplayStatus {
   between: "planets" | "weather" | "";
   /** The piece for a special day that is playing, or empty. */
   piece: Piece | "";
+  /** The one in force, from the schedule or the settings, before the heat limits it. */
   brightness: number;
   /** From 30 November to 24 December, by the display's own calendar. */
   christmas_countdown_offered: boolean;
@@ -87,7 +88,12 @@ export interface UpdaterStatus {
   /** False with `data_usable` false for a card that could not be opened at the start: only that can be erased. */
   data_mounted: boolean;
   phase: UpdatePhase;
-  available: { id: string; version: string } | null;
+  available: {
+    id: string;
+    version: string;
+    /** What it brings, a sentence each. Missing from an updater up to 0.5.1, to which a display can go back. */
+    notes?: string[];
+  } | null;
   /** Empty when nothing has been checked since the start. */
   checked_at: string;
   last_result: {
@@ -99,6 +105,12 @@ export interface UpdaterStatus {
   } | null;
   /** Why the last check failed, or empty. */
   error: string;
+}
+
+/** What the running version brought, a sentence each. */
+export interface ReleaseNotes {
+  version: string;
+  notes: string[];
 }
 
 export interface Status {
@@ -166,6 +178,8 @@ export interface ScheduleEntry {
   from: string;
   to: string;
   show: Layout | "off";
+  /** From 1 to 100, while the entry is in force. One that shows "off" has no use for it. */
+  brightness: number;
 }
 
 export interface Settings {

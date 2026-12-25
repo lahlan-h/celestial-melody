@@ -3,8 +3,10 @@
 # layer. The updater on a device downloads that layer and unpacks it; it refuses an image of any other
 # shape (`updater verify <image>` checks a pushed image the same way).
 #
-#   docker build --platform linux/arm64 --build-arg VERSION="$(cat VERSION)" -t celestial-melody .
-#   docker build --platform linux/arm64 --build-arg VERSION="$(cat VERSION)" --target selector --output build .
+#   docker build --platform linux/arm64 --build-arg VERSION="$(cat VERSION)" \
+#     --build-arg RELEASE_NOTES="$(dev/release-notes)" -t celestial-melody .
+#
+# With `--target selector --output build` instead of the tag it puts the selector in build/.
 #
 # The image also runs anywhere as a preview: `docker run -p 8080:8080 celestial-melody` starts the app
 # with --dev, which needs no panel and no Pi. The image holds no certificates, so that preview has no weather;
@@ -41,6 +43,10 @@ RUN npm run test && npm run build
 FROM golang:1.27-trixie AS build
 ARG VERSION
 RUN test -n "$VERSION" || { echo "pass --build-arg VERSION=<version>, as in the VERSION file" >&2; exit 1; }
+# What the version brings, for the dashboard. The tests below read it too, and refuse what a display could not show.
+ARG RELEASE_NOTES
+RUN test -n "$RELEASE_NOTES" \
+  || { echo "pass --build-arg RELEASE_NOTES=<notes>, as dev/release-notes prints them" >&2; exit 1; }
 ENV CGO_ENABLED=0
 WORKDIR /src
 COPY go.mod ./
@@ -57,7 +63,8 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 
 RUN --mount=type=cache,target=/root/.cache/go-build \
   go build -trimpath \
-    -ldflags "-s -w -X github.com/lahlan-h/celestial-melody/internal/buildinfo.Version=$VERSION" \
+    -ldflags "-s -w -X github.com/lahlan-h/celestial-melody/internal/buildinfo.Version=$VERSION \
+      -X github.com/lahlan-h/celestial-melody/internal/buildinfo.Notes=$RELEASE_NOTES" \
     -o /out/ ./cmd/app ./cmd/updater ./cmd/selector
 
 RUN mkdir /release \
@@ -81,5 +88,8 @@ FROM scratch
 ARG VERSION
 COPY --from=build /release /release
 LABEL org.opencontainers.image.version=$VERSION
+# A display reads this one before it offers the release: see NotesLabel in internal/registry
+ARG RELEASE_NOTES
+LABEL io.github.lahlan-h.celestial-melody.notes=$RELEASE_NOTES
 EXPOSE 8080
 ENTRYPOINT ["/release/app", "--dev"]

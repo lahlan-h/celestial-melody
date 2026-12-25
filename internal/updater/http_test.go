@@ -61,7 +61,9 @@ func TestStatusHasTheDocumentedShape(t *testing.T) {
 	u.Wait()
 	_, body, raw = call(t, u, http.MethodGet, "/v1/status", true)
 
-	if !reflect.DeepEqual(body["available"], map[string]any{"id": published.ID, "version": newVersion}) {
+	if !reflect.DeepEqual(body["available"], map[string]any{
+		"id": published.ID, "version": newVersion, "notes": []any{},
+	}) {
 		t.Errorf("available = %v in %s", body["available"], raw)
 	}
 	if body["checked_at"] != "2026-12-21T10:00:00Z" {

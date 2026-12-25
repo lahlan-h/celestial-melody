@@ -1,6 +1,7 @@
 import { act, useState } from "react";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
+import { isIos } from "../isIos";
 import { render } from "../test/setup";
 import DateField from "./DateField";
 import Field from "./Field";
@@ -9,6 +10,9 @@ import PictureButton from "./PictureButton";
 import SelectRow from "./SelectRow";
 import SwitchRow from "./SwitchRow";
 import Word from "./Word";
+
+vi.mock("../isIos", () => ({ isIos: vi.fn() }));
+beforeEach(() => void vi.mocked(isIos).mockReturnValue(false));
 
 const find = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -119,6 +123,94 @@ test("a date there cannot be stays to be put right, with the reason beside it", 
   await enter(box, "2024-03-09");
   await leave(box);
   expect(setDate).toHaveBeenCalledExactlyOnceWith("2024-03-09");
+});
+
+/** Shows a birthday on an iPhone, which remembers the date that it is given as the settings do. */
+const renderOnIphone = async (firstDate: string | null) => {
+  vi.mocked(isIos).mockReturnValue(true);
+  const setDate = vi.fn<(date: string | null) => void>();
+  const Birthday = () => {
+    const [date, setKeptDate] = useState(firstDate);
+    setDate.mockImplementation(setKeptDate);
+    return <DateField label="Birthday" date={date} latest="2024-03-09" setDate={setDate} />;
+  };
+  await render(<Birthday />);
+  return setDate;
+};
+
+const menu = (part: string) => find<HTMLSelectElement>(`select[aria-label=${part}]`);
+const shownDate = () => ["Day", "Month", "Year"].map((part) => menu(part).selectedOptions[0]!.text);
+const choose = (part: string, name: string) => {
+  const list = menu(part);
+  const index = [...list.options].findIndex((option) => option.text === name);
+  if (index < 0) throw new Error(`${part} does not offer ${name}`);
+  list.selectedIndex = index;
+  return dispatch(list, new Event("change", { bubbles: true }));
+};
+
+test("an iPhone sets a whole date in one pass, and keeps nothing before its last part", async () => {
+  const setDate = await renderOnIphone(null);
+  expect(document.querySelector("input")).toBeNull();
+  expect(shownDate()).toEqual(["Day", "Month", "Year"]);
+  await choose("Day", "8");
+  await choose("Month", "December");
+  expect(shownDate()).toEqual(["8", "December", "Year"]);
+  expect(setDate).not.toHaveBeenCalled();
+  await choose("Year", "1990");
+  expect(setDate).toHaveBeenCalledExactlyOnceWith("1990-12-08");
+  expect(shownDate()).toEqual(["8", "December", "1990"]);
+});
+
+test("an iPhone offers the years from the latest down to 1900", async () => {
+  await renderOnIphone("2024-03-08");
+  const years = [...menu("Year").options].map((option) => option.text);
+  expect([years[0], years.at(-1), years.length]).toEqual(["2024", "1900", 125]);
+});
+
+test("an iPhone brings the day down to the last one of a shorter month", async () => {
+  const setDate = await renderOnIphone("2023-01-31");
+  expect(shownDate()).toEqual(["31", "January", "2023"]);
+  await choose("Month", "February");
+  expect(setDate).toHaveBeenCalledExactlyOnceWith("2023-02-28");
+  expect(shownDate()).toEqual(["28", "February", "2023"]);
+  expect(menu("Day").options).toHaveLength(28);
+});
+
+test("an iPhone offers 29 February until the year chosen has none", async () => {
+  const setDate = await renderOnIphone(null);
+  await choose("Month", "February");
+  await choose("Day", "29");
+  await choose("Year", "2023");
+  expect(setDate).toHaveBeenCalledExactlyOnceWith("2023-02-28");
+});
+
+test("an iPhone refuses a date in the future and leaves it to be put right", async () => {
+  const setDate = await renderOnIphone("2024-03-08");
+  await choose("Day", "10");
+  expect(shownDate()).toEqual(["10", "March", "2024"]);
+  expect(find("[role=alert]").textContent).toBe("The birthday can't be in the future.");
+  expect(setDate).not.toHaveBeenCalled();
+  await choose("Day", "9");
+  expect(find("[role=alert]").textContent).toBe("");
+  expect(setDate).toHaveBeenCalledExactlyOnceWith("2024-03-09");
+});
+
+test("clearing a date on an iPhone empties all three menus", async () => {
+  const setDate = await renderOnIphone("2024-03-08");
+  await act(async () => find("button[aria-label='Clear birthday']").click());
+  expect(setDate).toHaveBeenCalledExactlyOnceWith(null);
+  expect(shownDate()).toEqual(["Day", "Month", "Year"]);
+});
+
+test("the browser's own date box stays everywhere but on iOS, and on iOS where a time is asked for", async () => {
+  await render(<DateField label="Birthday" date="2024-03-08" setDate={() => {}} />);
+  expect(find("input").getAttribute("type")).toBe("date");
+  expect(document.querySelector("select")).toBeNull();
+
+  document.body.replaceChildren();
+  vi.mocked(isIos).mockReturnValue(true);
+  await render(<DateField label="Pretended time" hasTime date={null} setDate={() => {}} />);
+  expect(find("input").getAttribute("type")).toBe("datetime-local");
 });
 
 test("the keyboard gives the name of a Wi-Fi no capital of its own", async () => {

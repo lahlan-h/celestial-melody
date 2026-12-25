@@ -98,6 +98,9 @@ type Config struct {
 type Available struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
+	// Notes say what the release brings, and are empty for one that does not say. The display that shows them is
+	// still on the version before: 0.5.1 knows nothing of notes, so it offers 0.5.2 without them.
+	Notes []string `json:"notes"`
 }
 
 // RunningRelease is the release of this generation and the slot the selector took it from.
@@ -238,7 +241,7 @@ func (u *Updater) Status() Status {
 		status.Running = &RunningRelease{ID: running.ID, Slot: running.Slot}
 	}
 	if u.found != nil && u.found.ID != u.runningID {
-		status.Available = &Available{ID: u.found.ID, Version: u.found.Version}
+		status.Available = &Available{ID: u.found.ID, Version: u.found.Version, Notes: u.found.Notes}
 	}
 	return status
 }
@@ -351,7 +354,11 @@ func (u *Updater) resolve(ctx context.Context) (registry.Release, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, u.config.Overall)
 	defer cancel()
-	return u.client.Resolve(ctx, u.config.Registry.Reference)
+	release, err := u.client.Resolve(ctx, u.config.Registry.Reference)
+	if err == nil && release.NotesProblem != nil {
+		u.config.Log.Printf("version %s is offered without notes: %v", release.Version, release.NotesProblem)
+	}
+	return release, err
 }
 
 const (

@@ -46,6 +46,7 @@ const PICTURE_WORDS: Record<DisplayStatus["showing"], string> = {
 interface Asked {
   isOn: boolean;
   layout?: Layout;
+  brightness?: number;
 }
 
 const Home = () => {
@@ -84,7 +85,7 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
   const latestAsked = useRef<Asked | null>(null);
   // Of a Moon that is put back where it was nothing more is heard, so it only counts over the value it was drawn from
   const [dragged, setDragged] = useState<{ from: number; to: number } | null>(null);
-  const brightness = dragged?.from === settings.brightness ? dragged.to : settings.brightness;
+  const brightness = asked?.brightness ?? display.brightness;
 
   const isOn = asked?.isOn ?? isDisplayOn(display, settings) ?? true;
   const chosenAlbums = albums?.filter((album) => album.in_rotation);
@@ -109,6 +110,14 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
     void ask({ isOn: wanted }, async () => {
       // A test pattern shines on a display that is switched off too
       await change(wanted ? { power: "on" } : { power: "off", test_pattern: "" });
+      await followPanel();
+    });
+  };
+
+  const setBrightness = (chosen: number) => {
+    setDragged(null);
+    void ask({ ...asked, isOn, brightness: chosen }, async () => {
+      await change({ brightness: chosen });
       await followPanel();
     });
   };
@@ -172,7 +181,7 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
       <div className={styles.panel} data-line>
         <LivePicture
           description={PICTURE_WORDS[isOn ? display.between || display.showing : "off"]}
-          brightness={brightness}
+          brightness={dragged?.from === brightness ? dragged.to : brightness}
           isOn={isOn}
         />
       </div>
@@ -215,12 +224,9 @@ const Controls = ({ settings, status }: { settings: Settings; status: Status }) 
         <div className={styles.brightness}>
           <MoonSlider
             label="Brightness"
-            value={settings.brightness}
-            setValue={(chosen) => {
-              setDragged(null);
-              void change({ brightness: chosen });
-            }}
-            onDrag={(to) => setDragged({ from: settings.brightness, to })}
+            value={brightness}
+            setValue={setBrightness}
+            onDrag={(to) => setDragged({ from: brightness, to })}
             disabled={!isOn}
           />
         </div>

@@ -125,6 +125,9 @@ type ScheduleEntry struct {
 	From string `json:"from"`
 	To   string `json:"to"`
 	Show string `json:"show"`
+	// Brightness is the panel brightness in percent, 1 to 100, while the entry is in force. One that shows "off"
+	// has no use for it.
+	Brightness int `json:"brightness"`
 }
 
 // SpecialDays is which days have a piece of their own. The dates are personal, so nothing may log them.
@@ -274,7 +277,8 @@ func (store *Store) Patch(patch []byte) error {
 		// It was noted for an earlier time off, and must not pass for the one that this change may begin
 		next.SwitchedOffAt = nil
 	}
-	// In a fixed order, so that a request with two mistakes always names the same one
+	// In a fixed order, so that a request with two mistakes always names the same one. The brightness comes before the
+	// schedule, whose entries take it where they have none of their own.
 	for _, name := range slices.Sorted(maps.Keys(changes)) {
 		// "photos.order" is how a path is written here, and no name that a request can use
 		if strings.Contains(name, ".") {
@@ -321,7 +325,7 @@ func (store *Store) Patch(patch []byte) error {
 }
 
 func checkSchedule(current Settings, was json.RawMessage) error {
-	var before Settings
+	before := Settings{Brightness: current.Brightness}
 	if err := change(&before, scheduleEntriesPath, was); err != nil {
 		return err
 	}

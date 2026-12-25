@@ -57,6 +57,16 @@ func (a *App) version() string {
 	return a.config.Version
 }
 
+// releaseNotes is what the running version brought.
+type releaseNotes struct {
+	Version string   `json:"version"`
+	Notes   []string `json:"notes"`
+}
+
+func (a *App) serveReleaseNotes(response http.ResponseWriter, _ *http.Request) {
+	writeJSON(response, http.StatusOK, releaseNotes{Version: a.version(), Notes: a.notes})
+}
+
 type networkStatus struct {
 	// Online is true while the device is on the home Wi-Fi. Internet is false when it is not, and once the last requests
 	// to the internet got no answer. A display that asks for nothing there does not notice.
@@ -104,6 +114,7 @@ type displayStatus struct {
 	// corner of the planets can count the days.
 	ChristmasCountdownOffered bool `json:"christmas_countdown_offered"`
 	outlook
+	// Brightness is the one in force, the schedule's or the display's own, before the heat limits it.
 	Brightness int `json:"brightness"`
 	// Scene is the test pattern, or empty, and Scenes are the ones there are.
 	Scene  string   `json:"scene"`
@@ -255,7 +266,7 @@ func (a *App) displayStatus() displayStatus {
 	chosen := a.settings.Current()
 	report := displayStatus{
 		Showing: shown.Showing, Because: shown.Because, Layout: shown.Layout, Paused: shown.Paused,
-		Brightness: chosen.Brightness, Scene: chosen.TestPattern, Scenes: scene.TestPatterns(),
+		Brightness: a.display.brightness(a.display.now()), Scene: chosen.TestPattern, Scenes: scene.TestPatterns(),
 	}
 	if a.display.clockSynced.Load() {
 		_, report.ChristmasCountdownOffered = occasion.DaysUntilChristmas(a.display.now())

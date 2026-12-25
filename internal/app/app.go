@@ -24,6 +24,7 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/panelclient"
 	"github.com/lahlan-h/celestial-melody/internal/pin"
 	"github.com/lahlan-h/celestial-melody/internal/preview"
+	"github.com/lahlan-h/celestial-melody/internal/releasenotes"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/sdnotify"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
@@ -62,6 +63,8 @@ const (
 type Config struct {
 	// Version is the version of the release this app belongs to.
 	Version string
+	// Notes are the notes of that release as dev/release-notes prints them. Without them the app only says less.
+	Notes string
 	// Dev runs the app without a panel and without a Pi: a ticker asks for the frames, and everything only
 	// the device can do is simulated.
 	Dev bool
@@ -84,6 +87,7 @@ type Config struct {
 // App is the running app.
 type App struct {
 	config   Config
+	notes    []string
 	started  time.Time
 	settings *settings.Store
 	source   device.Source
@@ -117,16 +121,20 @@ type App struct {
 	hasRefusedSave atomic.Bool
 
 	// planning keeps two changes of the settings from being handed to the display in the wrong order. It
-	// guards onTrial, litByHand, layoutByHand and heldSince.
+	// guards onTrial, litByHand, layoutByHand, brightnessByHand and heldSince.
 	planning sync.Mutex
 	// onTrial is true while the updater has yet to decide whether this release works. See planOf.
 	onTrial bool
 	// litByHand is true once somebody has switched the display on, which beats a schedule that has it off. The
 	// schedule's next change ends that, and so do a new schedule and a restart.
 	litByHand bool
-	// layoutByHand is true once somebody has asked for a layout to be shown now, which beats every entry of the
-	// schedule. It ends as litByHand does, except that it outlasts switching the display off and on.
+	// layoutByHand is true once somebody has asked for a layout to be shown now, which beats that of every entry of
+	// the schedule, but not its brightness. It ends as litByHand does, except that it outlasts switching the display
+	// off and on.
 	layoutByHand bool
+	// brightnessByHand is true once somebody has set the display's own brightness, which beats that of every entry
+	// of the schedule. It ends as layoutByHand does.
+	brightnessByHand bool
 	// heldSince is the moment after which a change of the schedule ends what was chosen by hand. It is zero
 	// until housekeeping has seen the choice and knows the time.
 	heldSince time.Time
@@ -155,8 +163,14 @@ func New(config Config) (*App, error) {
 		config.Log.Printf("the data directory cannot be created: %v", err)
 	}
 
+	notes, err := releasenotes.Decode(config.Notes)
+	if err != nil {
+		config.Log.Printf("the dashboard cannot say what is new in this version: %v", err)
+	}
+
 	app := &App{
 		config:   config,
+		notes:    notes,
 		started:  time.Now(),
 		governor: governor,
 		uploads:  make(chan struct{}, simultaneousUploads),
@@ -164,7 +178,7 @@ func New(config Config) (*App, error) {
 	}
 	transport := config.Transport
 	if config.Dev {
-		app.preview = newSimulation(config.Version)
+		app.preview = newSimulation(config.Version, notes)
 		app.source = app.preview.device
 		app.hub = preview.NewHub(0)
 		app.updater = app.preview.updater
