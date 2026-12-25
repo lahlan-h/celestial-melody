@@ -26,8 +26,9 @@ var newEarth = sync.OnceValue(func() Scene {
 func (s *earth) Draw(f *frame.Frame, in *Inputs) {
 	step := stepsIn(in.Tick, in)
 	f.Clear()
-	s.drawStars(f, step)
 	if in.Weather == nil {
+		// The time is larger than the line that the stars keep clear of
+		s.drawStars(f, step, largeHeight+2)
 		// Whether it is day is only a guess from the clock, and nothing but the light depends on it
 		isDay := !in.ClockSynced || in.Now.Hour() >= 6 && in.Now.Hour() < 18
 		s.drawGlobe(f, step, isDay, &covers[sky.Clear])
@@ -35,6 +36,7 @@ func (s *earth) Draw(f *frame.Frame, in *Inputs) {
 		return
 	}
 
+	s.drawStars(f, step, 0)
 	condition := in.Weather.Condition
 	s.drawGlobe(f, step, in.Weather.IsDay, &covers[condition])
 	if condition == sky.Thunderstorm {
@@ -92,7 +94,7 @@ type earthStar struct {
 }
 
 const (
-	earthStarCount = 32
+	earthStarCount = 40
 	largeStarCount = 8
 	lowestStarRow  = 38
 )
@@ -124,13 +126,14 @@ func scatterEarthStars() []earthStar {
 	return stars
 }
 
-// isWritten reports whether there is lettering at a place in the sky, or so near that a star there could be
-// taken for a full stop.
+// isWritten reports whether there is lettering at a place in the sky while the weather is known, or so near that
+// a star there could be taken for a full stop: the line along the top, and in the corners under it the second line
+// of a widget and the foot of the sign.
 func isWritten(x, y int) bool {
 	if x < WidgetWidth+2 || x >= frame.Width-WidgetWidth-2 {
 		return y < WidgetHeight+2
 	}
-	return y < largeHeight+2
+	return y < TextHeight+2
 }
 
 func isCrowded(stars []earthStar, x, y int, apart float64) bool {
@@ -142,9 +145,13 @@ func isCrowded(stars []earthStar, x, y int, apart float64) bool {
 	return false
 }
 
-func (s *earth) drawStars(f *frame.Frame, step uint64) {
+// drawStars draws the stars from the row highest down. Above it stands something larger than the weather's line.
+func (s *earth) drawStars(f *frame.Frame, step uint64, highest int) {
 	for index := range s.stars {
 		star := &s.stars[index]
+		if star.y < highest {
+			continue
+		}
 		shine := breath(step+uint64(star.begins), star.period)
 		f.Set(star.x, star.y, scaled(star.color, 60+int(170*shine)))
 		if star.isLarge && shine > 0.3 {

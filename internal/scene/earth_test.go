@@ -149,11 +149,26 @@ func TestTheWeatherLineHasRoomWhateverItSays(t *testing.T) {
 	}
 }
 
+func TestNoStarComesNearTheTimeThatStandsInForTheWeather(t *testing.T) {
+	for _, moment := range []fixture{noWeather, notSyncedNoWeather} {
+		for tick := range uint64(300) {
+			picture := drawMoment(t, "earth", moment, tick)
+			for y := range largeHeight + 2 {
+				for x := range frame.Width {
+					if color := picture.At(x, y); color != (frame.Color{}) && color != timeColor && color != widgetColor {
+						t.Fatalf("%s: a star at (%d,%d), beside the time", moment.name, x, y)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestStarsKeepClearOfTheWeatherLineAndTheEarth(t *testing.T) {
 	made := newEarth().(*earth)
 	var stars frame.Frame
 	for tick := range uint64(300) {
-		made.drawStars(&stars, tick)
+		made.drawStars(&stars, tick, 0)
 	}
 	for _, moment := range earthMoments() {
 		if moment.inputs.Weather == nil {
