@@ -15,16 +15,16 @@ var whimsyVisitors = []visitor{
 	{name: "stray-kite", lasts: 18 * stepsPerSecond, weight: 1, draw: drawStrayKite},
 }
 
-// cutout is a small picture that can be turned to any angle. It is drawn at twice the fineness of the LEDs, so
+// turningCutout is a small picture that can be turned to any angle. It is drawn at twice the fineness of the LEDs, so
 // that its slopes stay smooth as it turns.
-type cutout struct {
+type turningCutout struct {
 	width, height int
 	colors        []frame.Color
 }
 
-// newCutout makes a cutout of rows of characters, as newStamp makes a stamp.
-func newCutout(inks map[byte]frame.Color, rows ...string) *cutout {
-	made := &cutout{width: len(rows[0]), height: len(rows)}
+// newTurningCutout makes a cutout of rows of characters, as newStamp makes a stamp.
+func newTurningCutout(inks map[byte]frame.Color, rows ...string) *turningCutout {
+	made := &turningCutout{width: len(rows[0]), height: len(rows)}
 	for _, row := range rows {
 		if len(row) != made.width {
 			panic(fmt.Sprintf("the picture %q has rows of different widths", rows))
@@ -41,7 +41,7 @@ func newCutout(inks map[byte]frame.Color, rows ...string) *cutout {
 }
 
 // at returns the colour of the cutout at a place measured in LEDs from its middle, black outside it.
-func (c *cutout) at(x, y float32) frame.Color {
+func (c *turningCutout) at(x, y float32) frame.Color {
 	column, row := int(x*2+float32(c.width)/2+1)-1, int(y*2+float32(c.height)/2+1)-1
 	if column < 0 || column >= c.width || row < 0 || row >= c.height {
 		return frame.Color{}
@@ -51,7 +51,7 @@ func (c *cutout) at(x, y float32) frame.Color {
 
 // drawTurned paints the cutout with its middle at (x, y), turned clockwise by an angle, and as in a mirror if
 // it is to face the other way.
-func (c *cutout) drawTurned(f *frame.Frame, x, y float32, angle int, isMirrored bool, sky skyBand) {
+func (c *turningCutout) drawTurned(f *frame.Frame, x, y float32, angle int, isMirrored bool, sky skyBand) {
 	// The corners of the four quarters of an LED that are looked at
 	const samples, offCentre = 4, 0.25
 	sin, cos := sinTurn(angle), cosTurn(angle)
@@ -118,7 +118,7 @@ func routeHeight(x float32, way uint32, sky skyBand) float32 {
 	return float32(sky.top+9) - higher + 8*aside*aside
 }
 
-var duck = newCutout(map[byte]frame.Color{
+var duck = newTurningCutout(map[byte]frame.Color{
 	'y': {R: 220, G: 160, B: 10}, 'd': {R: 150, G: 88, B: 0}, 'o': {R: 220, G: 62, B: 0}, 'k': {R: 0, G: 0, B: 30}},
 	"..........yyyy....",
 	".........yyyyyy...",
@@ -144,7 +144,7 @@ func drawRubberDuck(f *frame.Frame, since int, way uint32, sky skyBand) {
 	duck.drawTurned(f, x, y, int(36*sinTurn(since*wholeTurn/rockSteps)), isLeftward, sky)
 }
 
-var balloon = newCutout(map[byte]frame.Color{
+var balloon = newTurningCutout(map[byte]frame.Color{
 	'r': {R: 205, G: 14, B: 30}, 'd': {R: 120, G: 4, B: 22}, 'w': {R: 230, G: 150, B: 150}},
 	"...rrrrrr...",
 	"..rrrrrrrr..",
@@ -253,7 +253,7 @@ func drawWavingAstronaut(f *frame.Frame, since int, way uint32, sky skyBand) {
 	}
 }
 
-var paperAeroplane = newCutout(map[byte]frame.Color{
+var paperAeroplane = newTurningCutout(map[byte]frame.Color{
 	'w': {R: 200, G: 206, B: 216}, 's': {R: 60, G: 76, B: 120}},
 	"ww..................",
 	"wwwww...............",
@@ -299,7 +299,7 @@ func aeroplaneAt(step int, way uint32, sky skyBand) (x, y float32, heading int, 
 	return x + forward, y - loopRadius*(1-cosTurn(angle)), heading, isLeftward
 }
 
-var kite = newCutout(map[byte]frame.Color{
+var kite = newTurningCutout(map[byte]frame.Color{
 	'r': {R: 210, G: 30, B: 40}, 'y': {R: 215, G: 150, B: 10},
 	'g': {R: 20, G: 150, B: 80}, 'b': {R: 30, G: 90, B: 210}},
 	"......ry......",

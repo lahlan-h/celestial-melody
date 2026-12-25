@@ -39,6 +39,25 @@ var forestMoments = map[string][]forestMoment{
 		{"the badger crosses under the skein", 1760}, {"the otter swims across", 2190}, {"one fish after another", 2503},
 		{"the owl keeps watch", 2650}, {"the hemble comes out of the roots", 2830}, {"the periscoot looks round", 3120},
 	},
+	"moon-ring": {
+		{"bats before the moon", 255}, {"the left bush shakes", 500}, {"the fox stands in the ring", 720},
+		{"the fox goes into the right bush", 930}, {"the sailkin rides under the moon", 1120},
+		{"the owl crosses the moon", 1430}, {"the thimblet looks out", 1650}, {"the first rabbit comes out", 2010},
+		{"both rabbits", 2250}, {"the owl comes back", 2890}, {"eyes in the right trunk", 1600},
+	},
+	"hollow-log": {
+		{"the owl sets out", 150}, {"the bush behind the log shakes", 425}, {"the marten stands on the log", 640},
+		{"the marten bounds on", 850}, {"the puffle wakes", 720}, {"the fern shakes", 1050},
+		{"the hedgehog stops", 1300}, {"the nibbin looks over the log", 1390}, {"the hedgehog goes on", 1480},
+		{"the owl comes back", 2100}, {"eyes in the hollow", 2450},
+	},
+	"moon-pond": {
+		{"a fish at the top of its leap", 230}, {"it goes back in, and the rings spread", 268}, {"the right bush shakes", 630},
+		{"the stag stands under the moon", 1000}, {"a fish leaps the other way", 1150}, {"the stag walks on", 1470},
+		{"the lumewink looks up", 1510}, {"the owl passes under the moon", 2060}, {"two fish after one another", 2172},
+		{"the mossel sits on the willow", 2370}, {"the badger stops at the shore", 2870}, {"the badger under the firs", 3040},
+		{"the owl comes back", 3860},
+	},
 }
 
 // TestForestLooks draws nothing unless it is asked to. For every forest it writes a contact sheet,
