@@ -355,6 +355,26 @@ func TestNoVisitorComesWhileTheClockIsNotSetOrJumps(t *testing.T) {
 	}
 }
 
+// A visitor's light comes on top of the page's own, and under cloud by day the Earth gives the most of the two.
+func TestAVisitorTakesNoPagePastTheLightOfARecord(t *testing.T) {
+	cloudyDay := fixture{"cloudy-day", Inputs{Now: at(9, 41), ClockSynced: true,
+		Weather: weatherOf(sky.Cloudy, true, 21, 28, 14)}}
+	for index := range visitors {
+		visitor := &visitors[index]
+		scene, brightest := mustMake(t, "earth"), 0.0
+		var picture frame.Frame
+		visitsOf(t, scene).begin(visitor, 0, 1)
+		for since := range visitor.lasts {
+			scene.Draw(&picture, cloudyDay.at(uint64(since)))
+			brightest = max(brightest, meanLevel(&picture))
+		}
+		t.Logf("%s: mean level %.1f at its brightest", visitor.name, brightest)
+		if brightest > brightestRecordLevel {
+			t.Errorf("%s: mean level %.1f at its brightest, want at most %d", visitor.name, brightest, brightestRecordLevel)
+		}
+	}
+}
+
 func TestDrawingAVisitDoesNotAllocate(t *testing.T) {
 	for _, page := range visitedPages {
 		for _, visitor := range everyVisitor() {

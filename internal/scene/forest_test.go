@@ -3,6 +3,7 @@ package scene
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/frametest"
@@ -170,6 +171,56 @@ func TestAForestGivesNoMoreLightThanTheBrightestWeather(t *testing.T) {
 				t.Errorf("mean level %.1f over the loop, want at most %d", average, brightestForestLevel)
 			}
 		})
+	}
+}
+
+// brightestRecordLevel is what a record gives on average, the most of any screen that nobody has added a photo to. A
+// clock is lighter than the forest it stands over: the largest one takes a forest past brightestForestLevel.
+const brightestRecordLevel = 71
+
+func TestAForestWithTheBrightestClockGivesNoMoreLightThanARecord(t *testing.T) {
+	// Eights light the most dots
+	mostLit := at(8, 8).Add(38 * time.Second)
+	for _, entry := range forestBackgrounds {
+		t.Run(entry.name, func(t *testing.T) {
+			scene, brightest := newForest(), 0.0
+			var picture frame.Frame
+			for position := range clockPositionNames {
+				inputs := forestClockInputs(mostLit, true, ForestClock{Position: ClockPosition(position), Size: ClockLarge,
+					Color: ClockWhite, Seconds: true, Date: true})
+				inputs.Forest.Background = entry.name
+				sum, drawn := 0.0, 0.0
+				for step := 0; step < entry.loopSteps; step += stepsPerSecond / 3 {
+					inputs.Tick = uint64(step) * uint64(inputs.TicksPerSecond) / stepsPerSecond
+					scene.Draw(&picture, &inputs)
+					sum, drawn = sum+meanLevel(&picture), drawn+1
+				}
+				brightest = max(brightest, sum/drawn)
+			}
+			t.Logf("mean level %.1f over the loop with the clock where it gives the most", brightest)
+			if brightest > brightestRecordLevel {
+				t.Errorf("mean level %.1f over the loop, want at most %d", brightest, brightestRecordLevel)
+			}
+		})
+	}
+}
+
+// A display runs for years, and its loop is to close as well at the end of them as on the first day.
+func TestAForestIsTheSamePictureAfterYears(t *testing.T) {
+	const tenYears = 10 * 366 * 24 * 60 * 60 * testTicksPerSecond
+	for _, entry := range forestBackgrounds {
+		scene, background := newForest(), entry.painted()
+		var shown, expected frame.Frame
+		inputs := Inputs{TicksPerSecond: testTicksPerSecond, Forest: ForestLook{Background: entry.name}}
+		for _, begins := range []uint64{1<<31 - 60, 1<<32 - 60, tenYears} {
+			for inputs.Tick = begins; inputs.Tick < begins+120; inputs.Tick++ {
+				scene.Draw(&shown, &inputs)
+				background.draw(&expected, int(stepsIn(inputs.Tick, &inputs)%uint64(entry.loopSteps)))
+				if !shown.Equal(&expected) {
+					t.Fatalf("%s: tick %d is not the picture of its step", entry.name, inputs.Tick)
+				}
+			}
+		}
 	}
 }
 
