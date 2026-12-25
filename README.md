@@ -20,9 +20,9 @@
 
 <div align="center">
 
-| Planets | Weather | Photos | Music |
-| :---: | :---: | :---: | :---: |
-| <img src=".github/readme/planets.png" alt="The solar system with the date, temperature and time" width="180"> | <img src=".github/readme/weather.png" alt="Australia from space under a fair sky" width="180"> | <img src=".github/readme/photos.png" alt="A photo of a sunset with the time and weather on top" width="180"> | <img src=".github/readme/music.png" alt="A turning record wearing an album cover" width="180"> |
+| Planets | Weather | Forest | Photos | Music |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src=".github/readme/planets.png" alt="The solar system with the date, temperature and time" width="160"> | <img src=".github/readme/weather.png" alt="Australia from space under a fair sky" width="160"> | <img src=".github/readme/forest.png" alt="A misty green forest with the time over it" width="160"> | <img src=".github/readme/photos.png" alt="A photo of a sunset with the time and weather on top" width="160"> | <img src=".github/readme/music.png" alt="A turning record wearing an album cover" width="160"> |
 
 </div>
 
