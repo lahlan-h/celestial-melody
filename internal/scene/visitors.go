@@ -37,8 +37,9 @@ const (
 	// latestVisitSeconds leaves the slowest visitor the time to cross before the next may come.
 	latestVisitSeconds = 19 * 60
 	// visitMargin is the rows and columns along the panel's edges that no visitor lights. The trimmings of a
-	// special day hang there, and one that made way for a visitor would blink.
-	visitMargin = 2
+	// special day hang in the outer two and make way for any light right beside them, so with a visitor in the
+	// third they would blink.
+	visitMargin = 3
 )
 
 // The pages that are visited.
@@ -59,8 +60,8 @@ type visits struct {
 	// page's own and stays as it is.
 	backdrop *frame.Frame
 
-	// lastSecond is the clock as the last frame had it, if isWatching: a visitor comes only when its moment is
-	// seen to pass, not when the clock is set or the page has just opened.
+	// lastSecond is the clock on the wall as the last frame had it, if isWatching: a visitor comes only when its
+	// moment is seen to pass, not when the clock is set or the page has just opened.
 	isWatching bool
 	lastSecond int64
 
@@ -115,7 +116,9 @@ func (v *visits) draw(f *frame.Frame, in *Inputs) {
 
 // follow lets a visitor in when its moment passes.
 func (v *visits) follow(in *Inputs) {
-	second := in.Now.Unix()
+	// By the clock on the wall, for in some zones its hour turns in the middle of twenty minutes of UTC
+	_, aheadOfUTC := in.Now.Zone()
+	second := in.Now.Unix() + int64(aheadOfUTC)
 	wasWatching, before := v.isWatching, v.lastSecond
 	v.isWatching, v.lastSecond = in.ClockSynced, second
 	// A clock that jumps has been set, and says nothing about a moment having passed

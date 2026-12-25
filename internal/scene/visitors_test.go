@@ -6,6 +6,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/frametest"
+	"github.com/lahlan-h/celestial-melody/internal/occasion"
 	"github.com/lahlan-h/celestial-melody/internal/sky"
 )
 
@@ -119,6 +120,29 @@ func TestAVisitorCoversNothingThatAPageShows(t *testing.T) {
 	}
 }
 
+// The bar of light goes everywhere that a visitor can, so what does not blink with it blinks with none.
+func TestTheTrimmingsOfASpecialDayDoNotBlinkAsAVisitorPasses(t *testing.T) {
+	const garlandDepth = 2
+	isAtEdge := func(at, size int) bool { return at < garlandDepth || at >= size-garlandDepth }
+	for _, page := range visitedPages {
+		for _, day := range []occasion.Occasion{occasion.Christmas, occasion.Birthday} {
+			for since := range uint64(passingLight.lasts) {
+				visited, plain := drawVisit(t, page.scene, page.moment, &passingLight, since, 0)
+				occasion.Draw(visited, day, since, testTicksPerSecond)
+				occasion.Draw(plain, day, since, testTicksPerSecond)
+				for y := range frame.Height {
+					for x := range frame.Width {
+						if (isAtEdge(x, frame.Width) || isAtEdge(y, frame.Height)) && visited.At(x, y) != plain.At(x, y) {
+							t.Fatalf("%s, occasion %d, step %d: the trimming at (%d,%d) makes way for the visitor",
+								page.scene, day, since, x, y)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 func mustMake(t testing.TB, name string) Scene {
 	t.Helper()
 	scene, err := New(name)
@@ -201,6 +225,22 @@ func TestAVisitorComesOnceInEveryTwentyMinutes(t *testing.T) {
 	}
 	if same > 1 {
 		t.Errorf("%d of %d visitors come to both pages at the same second", same, len(planets))
+	}
+}
+
+// In Adelaide the hour turns in the middle of twenty minutes that are counted in UTC.
+func TestTheTopOfTheHourIsKeptFreeInEveryTimeZone(t *testing.T) {
+	for _, minutesAhead := range []int{0, 9*60 + 30, 8*60 + 45, -(3*60 + 30)} {
+		zone := time.FixedZone("", minutesAhead*60)
+		from := time.Date(2026, time.December, 22, 0, 0, 0, 0, zone)
+		for _, page := range visitedPages {
+			for _, second := range watchFor(t, page.scene, from, 24*time.Hour, true) {
+				if into := second % 3600; into < earliestVisitSeconds {
+					t.Errorf("%s, %d minutes ahead of UTC: a visitor came %d seconds after the hour",
+						page.scene, minutesAhead, into)
+				}
+			}
+		}
 	}
 }
 
