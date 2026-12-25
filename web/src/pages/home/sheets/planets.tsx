@@ -4,7 +4,6 @@ import { toScreenPicture, toWidgetPicture } from "../../../api/display";
 import { useSettings } from "../../../api/settings";
 import { useStatus } from "../../../api/status";
 import type { Settings, Widget } from "../../../api/types";
-import LedPicture from "../../../components/LedPicture";
 import Note from "../../../components/Note";
 import PictureButton from "../../../components/PictureButton";
 import Placeholder from "../../../components/Placeholder";
@@ -13,13 +12,13 @@ import Sheet from "../../../components/Sheet";
 import SwitchRow from "../../../components/SwitchRow";
 import WhenLoaded from "../../../components/WhenLoaded";
 import Word from "../../../components/Word";
+import { capitalise } from "../../../display/format";
 import { CORNER_NAMES, COUNTDOWN_CHOICES, needsPlace, WIDGET_NAMES, WIDGETS } from "../../../display/options";
 import { openSheet } from "../../../router/sheets";
 import { placeWidget } from "../corners";
+import PanelPicture from "../PanelPicture";
 import { usePictureVersion } from "../usePictureVersion";
 import styles from "./planets.module.css";
-
-const capitalise = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 
 /** What stands round the planets: the four corners, the orbits and the trails. */
 const PlanetsSheet = () => {
@@ -69,9 +68,11 @@ const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
 
   return (
     <>
-      <div className={styles.picture}>
-        <div className={styles.frame} role="group" aria-label="Which corner">
-          <LedPicture src={toScreenPicture("planets", version)} alt="" />
+      <PanelPicture
+        src={toScreenPicture("planets", version)}
+        words={swappedWith === null ? `${capitalise(cornerName)} shows` : `Swapped with the ${CORNER_NAMES[swappedWith]}`}
+      >
+        <div role="group" aria-label="Which corner">
           {CORNER_NAMES.map((name, index) => (
             <button
               key={name}
@@ -92,10 +93,7 @@ const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
             </button>
           ))}
         </div>
-        <p className={styles.words} aria-live="polite">
-          {swappedWith === null ? `${capitalise(cornerName)} shows` : `Swapped with the ${CORNER_NAMES[swappedWith]}`}
-        </p>
-      </div>
+      </PanelPicture>
 
       <div className={styles.widgets} role="group" aria-label={`What the ${cornerName} shows`}>
         {WIDGETS.map((widget) => (
