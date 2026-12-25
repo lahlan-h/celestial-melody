@@ -189,6 +189,23 @@ func TestDrawingAForestDoesNotAllocate(t *testing.T) {
 	}
 }
 
+// The render loop draws a forest that PrepareForest has painted, and its first frame is to cost no more than any other.
+// Every attempt begins with forests that have yet to be painted, for the one before would hide what it left to do.
+func TestTheFirstFrameOfAPreparedForestDoesNotAllocate(t *testing.T) {
+	for _, name := range ForestBackgrounds() {
+		t.Run(name, func(t *testing.T) {
+			var picture frame.Frame
+			frametest.NoAllocations(t, 1, func() func() {
+				forestBackgrounds = listForests()
+				PrepareForest(name)
+				scene, inputs := newForest(), forestClockInputs(at(9, 41), false, ForestClock{})
+				inputs.Forest.Background = name
+				return func() { scene.Draw(&picture, &inputs) }
+			})
+		})
+	}
+}
+
 // BenchmarkForest is what a frame of each forest costs, beside the dearest screen there was before them:
 //
 //	dev/go test -run '^$' -bench Forest ./internal/scene/

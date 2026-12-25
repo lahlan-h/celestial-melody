@@ -202,6 +202,10 @@ func forestNamed(name string) *forestEntry {
 	return &forestBackgrounds[0]
 }
 
+// PrepareForest paints the forest that is drawn for that name, if it has not been painted yet. That takes longer than
+// drawing any frame, so it is done before the render loop is told of the choice. A second call costs nothing.
+func PrepareForest(name string) { forestNamed(name).painted() }
+
 // DrawForestBackground draws the forest of that name without a clock, for a picture to choose it by: a third of the
 // way into its loop, where more is going on than at its start.
 func DrawForestBackground(f *frame.Frame, name string) error {

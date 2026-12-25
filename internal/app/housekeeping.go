@@ -172,6 +172,8 @@ func (a *App) applySettings() {
 		// It would hide the code without which no phone gets in to end it
 		plan.TestPattern = ""
 	}
+	// Whichever screen is chosen: the forest can come up from the schedule, or be chosen, at any time
+	scene.PrepareForest(plan.Forest.Background)
 	a.director.SetPlan(plan)
 }
 
