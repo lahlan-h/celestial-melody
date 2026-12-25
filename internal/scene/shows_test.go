@@ -15,6 +15,7 @@ var goldenMoments = []struct {
 	ticks    []uint64
 }{
 	{"earth", earthMoments(), []uint64{4, 100}},
+	{"forest", []fixture{forestWithClock, forestAlone}, []uint64{0, 100}},
 	{"photo", []fixture{photoPlain, photoClock, photoWeather, photoWhite, photoWidest, photoNoWeather, photoMissing}, []uint64{0}},
 	{"now-playing", []fixture{playing, paused, noCover, nothingOn}, []uint64{0, 1, 23, 45}},
 	{"rest", []fixture{nothingOn}, []uint64{0, 60, 582}},
