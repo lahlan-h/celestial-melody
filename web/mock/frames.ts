@@ -121,14 +121,14 @@ const drawForest = (background: string): Pixels => {
 };
 
 const CLOCK_COLORS: Record<ClockColor, Color> = {
-  cream: [255, 233, 196],
+  cream: [255, 232, 200],
   white: [255, 255, 255],
-  gold: [255, 200, 61],
-  ember: [255, 122, 60],
-  leaf: [142, 219, 106],
-  aqua: [95, 216, 220],
-  rose: [255, 143, 176],
-  lilac: [195, 162, 255],
+  gold: [255, 190, 40],
+  ember: [255, 112, 32],
+  leaf: [136, 240, 84],
+  aqua: [72, 226, 232],
+  rose: [255, 124, 158],
+  lilac: [188, 156, 255],
 };
 const CLOCK_SCALES = { small: 1, medium: 2, large: 3 };
 const CLOCK_MARGIN = 3;

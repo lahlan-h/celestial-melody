@@ -81,14 +81,14 @@ export const CLOCK_SIZES: readonly Choice<ClockSize>[] = [
 
 /** The colours of the forest's clock, each with about what the panel's lamps look like in it. */
 export const CLOCK_COLORS: Record<ClockColor, { name: string; css: string }> = {
-  cream: { name: "Cream", css: "#FFE9C4" },
+  cream: { name: "Cream", css: "#FFE8C8" },
   white: { name: "White", css: "#FFFFFF" },
-  gold: { name: "Gold", css: "#FFC83D" },
-  ember: { name: "Ember", css: "#FF7A3C" },
-  leaf: { name: "Leaf", css: "#8EDB6A" },
-  aqua: { name: "Aqua", css: "#5FD8DC" },
-  rose: { name: "Rose", css: "#FF8FB0" },
-  lilac: { name: "Lilac", css: "#C3A2FF" },
+  gold: { name: "Gold", css: "#FFBE28" },
+  ember: { name: "Ember", css: "#FF7020" },
+  leaf: { name: "Leaf", css: "#88F054" },
+  aqua: { name: "Aqua", css: "#48E2E8" },
+  rose: { name: "Rose", css: "#FF7C9E" },
+  lilac: { name: "Lilac", css: "#BC9CFF" },
 };
 
 /** Makes a forest's title from its name: "Moonlit hollow" from "moonlit-hollow". */
