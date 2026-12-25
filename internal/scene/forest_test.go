@@ -218,5 +218,8 @@ func BenchmarkForest(b *testing.B) {
 var heavyRainByDay = fixture{"heavy-rain-day", Inputs{
 	Now: at(9, 41), ClockSynced: true, Weather: weatherOf(sky.HeavyRain, true, 21, 28, 14)}}
 
+// firstForest is the one that the clock is tested over, where any would do.
+var firstForest = ForestBackgrounds()[0]
+
 var forestAlone = fixture{"alone", Inputs{Now: at(9, 41), ClockSynced: true,
-	Forest: ForestLook{Background: "placeholder"}}}
+	Forest: ForestLook{Background: firstForest}}}

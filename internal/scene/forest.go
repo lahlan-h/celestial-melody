@@ -16,32 +16,30 @@ type forestBackground interface {
 	draw(f *frame.Frame, step int)
 }
 
-// forestBackgrounds lists every forest by the name the settings and the dashboard use. The first is the one a
-// display shows until its owner chooses.
-var forestBackgrounds = []struct {
+// forestEntry is a forest as forestBackgrounds lists it.
+type forestEntry struct {
 	name string
 	// loopSteps is how long the loop is. There are stepsPerSecond steps in a second.
 	loopSteps int
 	// painted makes the forest the first time it is wanted and hands out the same one from then on, which has
 	// nothing to begin.
 	painted func() forestBackground
-}{
-	{"placeholder", placeholderLoopSteps, sync.OnceValue(newPlaceholderForest)},
-	{"giants-at-dawn", giantsAtDawnLoopSteps, sync.OnceValue(newGiantsAtDawnForest)},
-	{"fern-hollow", fernHollowLoopSteps, sync.OnceValue(newFernHollowForest)},
-	{"fallen-giant", fallenGiantLoopSteps, sync.OnceValue(newFallenGiantForest)},
-	{"moon-ring", moonRingLoopSteps, sync.OnceValue(newMoonRing)},
-	{"hollow-log", hollowLogLoopSteps, sync.OnceValue(newHollowLog)},
-	{"moon-pond", moonPondLoopSteps, sync.OnceValue(newMoonPond)},
-	{"golden-bend", riverbankLoopSteps, sync.OnceValue(newGoldenBend)},
-	{"willow-pool", riverbankLoopSteps, sync.OnceValue(newWillowPool)},
-	{"lamplit-falls", riverbankLoopSteps, sync.OnceValue(newLamplitFalls)},
-	{"lantern-oak", woodlandLoopSteps, sync.OnceValue(newLanternOak)},
-	{"willow-mooring", woodlandLoopSteps, sync.OnceValue(newWillowMooring)},
-	{"ropewalk-glade", woodlandLoopSteps, sync.OnceValue(newRopewalkGlade)},
-	{"bluebell-path", bluebellPathSteps, sync.OnceValue(newBluebellPath)},
-	{"kingfisher-brook", kingfisherBrookSteps, sync.OnceValue(newKingfisherBrook)},
-	{"amber-oak", amberOakSteps, sync.OnceValue(newAmberOak)},
+}
+
+// forestBackgrounds lists every forest by the name the settings and the dashboard use. The first is the one a
+// display shows until its owner chooses.
+var forestBackgrounds = listForests()
+
+// listForests returns that list with no forest painted yet.
+func listForests() []forestEntry {
+	return []forestEntry{
+		{"fern-hollow", fernHollowLoopSteps, sync.OnceValue(newFernHollowForest)},
+		{"golden-bend", riverbankLoopSteps, sync.OnceValue(newGoldenBend)},
+		{"moon-ring", moonRingLoopSteps, sync.OnceValue(newMoonRing)},
+		{"giants-at-dawn", giantsAtDawnLoopSteps, sync.OnceValue(newGiantsAtDawnForest)},
+		{"hollow-log", hollowLogLoopSteps, sync.OnceValue(newHollowLog)},
+		{"fallen-giant", fallenGiantLoopSteps, sync.OnceValue(newFallenGiantForest)},
+	}
 }
 
 // ForestBackgrounds returns every forest's name, in the order the dashboard lists them.
@@ -188,16 +186,20 @@ func (s *forest) Draw(f *frame.Frame, in *Inputs) {
 	}
 }
 
-// choose takes the background of that name, or the first for a name that this version does not know: settings
-// written by a newer version can hold one after a rollback, and the display must still show a forest.
 func (s *forest) choose(name string) {
-	entry := &forestBackgrounds[0]
+	entry := forestNamed(name)
+	s.chosen, s.background, s.loopSteps = name, entry.painted(), entry.loopSteps
+}
+
+// forestNamed returns the forest of that name, or the first for a name that this version does not know: settings
+// written by another version can hold one, and the display must still show a forest.
+func forestNamed(name string) *forestEntry {
 	for index := range forestBackgrounds {
 		if forestBackgrounds[index].name == name {
-			entry = &forestBackgrounds[index]
+			return &forestBackgrounds[index]
 		}
 	}
-	s.chosen, s.background, s.loopSteps = name, entry.painted(), entry.loopSteps
+	return &forestBackgrounds[0]
 }
 
 // DrawForestBackground draws the forest of that name without a clock, for a picture to choose it by: a third of the

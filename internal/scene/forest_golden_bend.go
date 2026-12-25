@@ -18,8 +18,7 @@ var (
 )
 
 func newGoldenBend() forestBackground {
-	made := &goldenBend{}
-	made.sway = 9
+	made := &goldenBend{riverbank{ripples: newRippleMap(), leaves: newCanopies(), sway: 9}}
 	made.paintHaze()
 	made.paintBanks()
 	made.runStream()

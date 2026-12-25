@@ -19,7 +19,7 @@ var (
 func forestClockInputs(now time.Time, twentyFourHour bool, look ForestClock) Inputs {
 	look.Shown = true
 	return Inputs{Now: now, ClockSynced: true, TwentyFourHour: twentyFourHour, TicksPerSecond: testTicksPerSecond,
-		Forest: ForestLook{Background: "placeholder", Clock: look}}
+		Forest: ForestLook{Background: firstForest, Clock: look}}
 }
 
 // forestClockMoments has every position, size and colour of the clock at least once, with and without the
