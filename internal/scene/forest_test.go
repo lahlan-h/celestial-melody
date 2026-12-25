@@ -1,0 +1,161 @@
+package scene
+
+import (
+	"testing"
+
+	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/frametest"
+	"github.com/lahlan-h/celestial-melody/internal/sky"
+)
+
+// brightestForestLevel is the most light a forest may give on average over its loop, as the mean level of
+// every LED's three colours. The LEDs are what heats the housing, so a forest is to give no more than the
+// brightest weather does: the Earth under cloud by day, which gives 61. The planets give 24 and a record 71.
+const brightestForestLevel = 60
+
+// meanLevel is the average of every LED's red, green and blue.
+func meanLevel(picture *frame.Frame) float64 {
+	sum := 0
+	for _, level := range picture.Pix {
+		sum += int(level)
+	}
+	return float64(sum) / float64(len(picture.Pix))
+}
+
+// changeBetween is how much light changes from one frame to another, summed over every LED.
+func changeBetween(one, other *frame.Frame) int {
+	change := 0
+	for index, level := range one.Pix {
+		change += max(int(level)-int(other.Pix[index]), int(other.Pix[index])-int(level))
+	}
+	return change
+}
+
+func TestEveryForestHasAName(t *testing.T) {
+	seen := map[string]bool{}
+	for _, entry := range forestBackgrounds {
+		if entry.name == "" || seen[entry.name] {
+			t.Errorf("the forest %q has no name of its own", entry.name)
+		}
+		seen[entry.name] = true
+		if entry.loopSteps < 20*stepsPerSecond {
+			t.Errorf("%s: a loop of %d steps is seen to repeat, want at least twenty seconds", entry.name, entry.loopSteps)
+		}
+	}
+}
+
+func TestAForestIsTheSamePictureWheneverAStepIsDrawn(t *testing.T) {
+	for _, entry := range forestBackgrounds {
+		t.Run(entry.name, func(t *testing.T) {
+			background := entry.painted()
+			moments := []int{0, entry.loopSteps / 3, entry.loopSteps / 2, entry.loopSteps - 1}
+			inOrder := make([]frame.Frame, len(moments))
+			var picture frame.Frame
+			for step := range entry.loopSteps {
+				background.draw(&picture, step)
+				for index, moment := range moments {
+					if step == moment {
+						inOrder[index] = picture
+					}
+				}
+			}
+			for index := len(moments) - 1; index >= 0; index-- {
+				// Unlike anything a forest draws, so an LED that it leaves unpainted shows
+				picture.Fill(frame.Color{R: 255, B: 255})
+				background.draw(&picture, moments[index])
+				if !picture.Equal(&inOrder[index]) {
+					t.Errorf("step %d is another picture when it is drawn out of turn", moments[index])
+				}
+			}
+		})
+	}
+}
+
+func TestAForestLoopsWithoutAJump(t *testing.T) {
+	for _, entry := range forestBackgrounds {
+		t.Run(entry.name, func(t *testing.T) {
+			background := entry.painted()
+			var first, before, now frame.Frame
+			background.draw(&first, 0)
+			before = first
+			greatest := 0
+			for step := 1; step < entry.loopSteps; step++ {
+				background.draw(&now, step)
+				greatest = max(greatest, changeBetween(&before, &now))
+				before = now
+			}
+			if greatest == 0 {
+				t.Fatal("nothing ever moves")
+			}
+			if wrap := changeBetween(&before, &first); wrap > greatest {
+				t.Errorf("from the last step to the first the picture changes by %d, more than between any two "+
+					"steps within the loop (%d)", wrap, greatest)
+			}
+		})
+	}
+}
+
+func TestAForestGivesNoMoreLightThanTheBrightestWeather(t *testing.T) {
+	for _, entry := range forestBackgrounds {
+		t.Run(entry.name, func(t *testing.T) {
+			background := entry.painted()
+			var picture frame.Frame
+			sum, brightest := 0.0, 0.0
+			for step := range entry.loopSteps {
+				background.draw(&picture, step)
+				level := meanLevel(&picture)
+				sum, brightest = sum+level, max(brightest, level)
+			}
+			average := sum / float64(entry.loopSteps)
+			t.Logf("mean level %.1f over the loop, %.1f at its brightest", average, brightest)
+			if average > brightestForestLevel {
+				t.Errorf("mean level %.1f over the loop, want at most %d", average, brightestForestLevel)
+			}
+		})
+	}
+}
+
+func TestDrawingAForestDoesNotAllocate(t *testing.T) {
+	for _, entry := range forestBackgrounds {
+		t.Run(entry.name, func(t *testing.T) {
+			var picture frame.Frame
+			frametest.NoAllocations(t, entry.loopSteps, func() func() {
+				scene, inputs := newForest(), Inputs{TicksPerSecond: testTicksPerSecond,
+					Forest: ForestLook{Background: entry.name}}
+				return func() {
+					scene.Draw(&picture, &inputs)
+					inputs.Tick++
+				}
+			})
+		})
+	}
+}
+
+// BenchmarkForest is what a frame of each forest costs, beside the dearest screen there was before them:
+//
+//	dev/go test -run '^$' -bench Forest ./internal/scene/
+func BenchmarkForest(b *testing.B) {
+	b.Run("the-weather-to-compare", func(b *testing.B) {
+		scene, inputs := newEarth(), heavyRainByDay.at(0)
+		var picture frame.Frame
+		for b.Loop() {
+			inputs.Tick++
+			scene.Draw(&picture, inputs)
+		}
+	})
+	for _, entry := range forestBackgrounds {
+		b.Run(entry.name, func(b *testing.B) {
+			background := entry.painted()
+			var picture frame.Frame
+			step := 0
+			b.ReportAllocs()
+			for b.Loop() {
+				background.draw(&picture, step)
+				step = (step + 1) % entry.loopSteps
+			}
+		})
+	}
+}
+
+var heavyRainByDay = fixture{"heavy-rain-day", Inputs{
+	Now: at(9, 41), ClockSynced: true, Weather: weatherOf(sky.HeavyRain, true, 21, 28, 14)}}

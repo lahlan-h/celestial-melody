@@ -30,6 +30,9 @@ type Inputs struct {
 	// Planets is how the owner wants the solar-system clock to look.
 	Planets PlanetsLook
 
+	// Forest is how the owner wants the forest clock to look.
+	Forest ForestLook
+
 	// Weather is nil when there is none worth showing: no place chosen, never fetched, or too old.
 	Weather *Weather
 	// Southern is whether the place lies south of the equator, where the moon is seen the other way up.
@@ -185,6 +188,7 @@ var scenes = []struct {
 	{"startup", newStartup},
 	{"planets", newPlanets},
 	{"earth", newEarth},
+	{"forest", newForest},
 	{"photo", func() Scene { return photo{} }},
 	{"now-playing", func() Scene { return &nowPlaying{} }},
 	{"rest", func() Scene { return rest{} }},

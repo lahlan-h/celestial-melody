@@ -80,7 +80,7 @@ func TestEveryNamedSceneHasGoldenFrames(t *testing.T) {
 func TestNamesListsTheAcceptanceRunPatternsAndThenWhatTheDisplayShows(t *testing.T) {
 	want := []string{
 		"grey", "white", "gradient", "checker", "bars", "sweep", "scroll", "startup",
-		"planets", "earth", "photo", "now-playing", "rest", "notice",
+		"planets", "earth", "forest", "photo", "now-playing", "rest", "notice",
 	}
 
 	if got := Names(); !slices.Equal(got, want) {
