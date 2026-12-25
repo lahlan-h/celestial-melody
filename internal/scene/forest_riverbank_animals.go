@@ -18,7 +18,7 @@ var riverbankInks = map[byte]frame.Color{
 	'B': {R: 10, G: 60, B: 180},
 	'y': {R: 255, G: 200, B: 30},
 	'r': {R: 230, G: 40, B: 24},
-	'e': {R: 20, G: 150, B: 80},
+	'e': {R: 30, G: 190, B: 80},
 	's': {R: 150, G: 210, B: 235},
 	'S': {R: 60, G: 130, B: 170},
 	'p': {R: 255, G: 130, B: 150},
@@ -154,25 +154,25 @@ var (
 
 	squirrelRuns = []*stamp{
 		newStamp(riverbankInks,
-			"oo....O.",
-			"ooo..ooo",
-			".oooookw",
-			"..oooow.",
-			".O...O.."),
+			"gg....k.",
+			"ggg..ggg",
+			".gggggkw",
+			"..ggggw.",
+			".G...G.."),
 		newStamp(riverbankInks,
-			".oo...O.",
-			"oooo.ooo",
-			"..ooookw",
-			"..oooow.",
-			"...OO..."),
+			".gg...k.",
+			"gggg.ggg",
+			"..ggggkw",
+			"..ggggw.",
+			"...kk..."),
 	}
 	squirrelNibbles = newStamp(riverbankInks,
-		"oo..O...",
-		"ooo.oo..",
-		"oo..oko.",
-		".oooowT.",
-		".ooow...",
-		"..ooO...")
+		"gg..k...",
+		"ggg.gg..",
+		"gg..gkg.",
+		".ggggwg.",
+		".gggw...",
+		"..ggk...")
 
 	otterSwims = []*stamp{
 		newStamp(riverbankInks,
@@ -202,8 +202,8 @@ var (
 	duckPaddles = []*stamp{newStamp(riverbankInks,
 		"....ee.",
 		"....eky",
-		"T.gww..",
-		"TTgggT.")}
+		"T.ttw..",
+		"wTtttT.")}
 	ducklingPaddles = []*stamp{newStamp(riverbankInks,
 		".yy",
 		"yy.")}
@@ -236,15 +236,15 @@ var (
 		"Bboo..",
 		"B.....")
 
-	finchFlies = []*stamp{
+	bluetitFlies = []*stamp{
 		newStamp(riverbankInks,
-			".y..",
-			"yyyk",
-			"...."),
+			".b..",
+			"bbbw",
+			".yy."),
 		newStamp(riverbankInks,
 			"....",
-			"yyyk",
-			".y.."),
+			"bbbw",
+			"byy."),
 	}
 	robinFlies = []*stamp{
 		newStamp(riverbankInks,
@@ -364,9 +364,10 @@ var (
 
 	// The Stilter is a mossy pebble, until it thinks that nobody looks: then it stands up on three long legs and
 	// moves to where it lies better.
-	stilterInks = map[byte]frame.Color{'m': {R: 60, G: 110, B: 20}, 'n': {R: 96, G: 92, B: 96}, 'd': {R: 54, G: 52, B: 60},
+	stilterInks = map[byte]frame.Color{'m': {R: 60, G: 110, B: 20}, 'n': {R: 96, G: 92, B: 96},
+		'd': {R: 54, G: 52, B: 60},
 		'l': {R: 190, G: 120, B: 150}, 'i': {R: 255, G: 240, B: 150}}
-	stilterLies  = newStamp(stilterInks, ".mm.", "nnnd")
+	stilterLies   = newStamp(stilterInks, ".mm.", "nnnd")
 	stilterStalks = []*stamp{
 		newStamp(stilterInks, ".mm.", "nnin", "l.ll", "l.l."),
 		newStamp(stilterInks, ".mm.", "nnin", ".ll.", ".l.l"),
@@ -379,7 +380,8 @@ var (
 	orrelWinks = newStamp(orrelInks, "i", "v", "v", "v", "i")
 
 	// The Umble is a bell of jelly that never learnt to swim, and walks along the bed of the pool on two feet.
-	umbleInks   = map[byte]frame.Color{'v': {R: 150, G: 90, B: 220}, 'V': {R: 84, G: 50, B: 150}, 'i': {R: 255, G: 235, B: 160}}
+	umbleInks = map[byte]frame.Color{'v': {R: 150, G: 90, B: 220}, 'V': {R: 84, G: 50, B: 150},
+		'i': {R: 255, G: 235, B: 160}}
 	umbleStands = newStamp(umbleInks, ".vv.", "vViv", "VVVV", ".V.V")
 	umbleWalks  = []*stamp{
 		newStamp(umbleInks, ".vv.", "vViv", "VVVV", "V..V"),
@@ -388,7 +390,8 @@ var (
 
 	// The Pell is a banded ribbon that lives behind the willow's roots. It comes out as far as its middle, smells the
 	// water with its two feelers and draws itself in again.
-	pellInks  = map[byte]frame.Color{'c': {R: 250, G: 220, B: 150}, 'v': {R: 190, G: 30, B: 90}, 'f': {R: 120, G: 220, B: 120}}
+	pellInks = map[byte]frame.Color{'c': {R: 250, G: 220, B: 150}, 'v': {R: 190, G: 30, B: 90},
+		'f': {R: 120, G: 220, B: 120}}
 	pellPeers = newStamp(pellInks,
 		"........f",
 		"cvvccvvc.",
@@ -397,6 +400,20 @@ var (
 		".......f.",
 		"cvvccvvc.",
 		".......f.")}
+
+	// A Wickle is a snail that has a lit lamp where others have a shell, and is never in a hurry.
+	wickleInks = map[byte]frame.Color{'h': {R: 120, G: 60, B: 20}, 'i': {R: 255, G: 170, B: 40},
+		'b': {R: 160, G: 130, B: 170}}
+	wickleCreeps = []*stamp{
+		newStamp(wickleInks, ".h..b", ".ih.b", "bbbb."),
+		newStamp(wickleInks, ".h..b", ".hi.b", ".bbb."),
+	}
+
+	// The Hush sits behind the falling water, where nothing is heard, and only its eyes show, set far apart, with the
+	// pale tips of its horns above them.
+	hushInks  = map[byte]frame.Color{'h': {R: 150, G: 110, B: 130}, 'i': {R: 190, G: 255, B: 170}}
+	hushLooks = newStamp(hushInks, "h....h", ".i..i.")
+	hushBlink = newStamp(hushInks, "h....h", "......")
 )
 
 // troutBody and carpBody are fish as they are seen through the water, from the head to the tail.

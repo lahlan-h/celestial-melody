@@ -21,8 +21,15 @@ type forestMoment struct {
 // forestMoments names, for each forest, the moments its contact sheet shows after the eight that are spread
 // evenly over the loop: an animal half way across, a fish at the top of its leap, a bird in the open.
 var forestMoments = map[string][]forestMoment{
-	"golden-bend": {{"the bush shakes", 290}, {"the fox on the stone", 430}, {"the fox leaps", 452}, {"a trout leaps", 577},
-		{"the deer listens", 1800}, {"the splash", 1794}, {"the stone gets up", 1320}},
+	"golden-bend": {{"the bush shakes and the fox comes out", 330}, {"the fox leaps from stone to stone", 455},
+		{"a trout leaps", 577}, {"it falls back into its rings", 610}, {"the deer stands and listens", 1800},
+		{"the kingfisher waits", 2400}, {"the kingfisher dives", 2535}, {"the Stilter walks", 1320}, {"Orrel looks out", 1130}},
+	"willow-pool": {{"a trout leaps", 318}, {"the bush shakes before the rabbit", 550}, {"the rabbit sits up", 700},
+		{"the ducks go by", 1300}, {"the hedgehog on its way", 2150}, {"the otter under water", 2540},
+		{"the otter on its back", 2760}, {"the Umble on the bed", 2090}, {"the Pell looks out", 3400}},
+	"lamplit-falls": {{"the bush shakes before the squirrel", 420}, {"the squirrel nibbles", 590}, {"a trout leaps", 977},
+		{"the badger on the log", 2000}, {"a fish leaps up the falls", 2080}, {"the frog jumps", 2810},
+		{"the robin on its stone", 1350}, {"the Wickle on its stone", 1500}, {"the Hush behind the water", 2450}},
 }
 
 // TestForestLooks draws nothing unless it is asked to. For every forest it writes a contact sheet,

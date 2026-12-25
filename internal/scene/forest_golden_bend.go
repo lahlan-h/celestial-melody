@@ -32,12 +32,6 @@ func newGoldenBend() forestBackground {
 	return made
 }
 
-func (b *goldenBend) draw(f *frame.Frame, step int) {
-	b.drawWater(f, step)
-	b.drawLife(f, step)
-	b.drawAir(f, step)
-}
-
 // paintHaze paints the light behind the trees and the first rows of trunks, which it eats into.
 func (b *goldenBend) paintHaze() {
 	mottled := newPatchwork(dice(5), 32, 32)
@@ -47,7 +41,7 @@ func (b *goldenBend) paintHaze() {
 			near := clampUnit(1 - (across*across+down*down)*0.8)
 			c := mixed(frame.Color{R: 14, G: 34, B: 10}, frame.Color{R: 158, G: 70, B: 4}, near)
 			c = mixed(c, frame.Color{R: 255, G: 196, B: 70}, clampUnit(near*near*near*1.5-0.6))
-			b.paint(x, y, scaled(c, int(140+76*mottled.at(float32(x)*0.5, float32(y)*0.5))), inTheHaze)
+			b.paint(x, y, scaled(c, int(126+74*mottled.at(float32(x)*0.5, float32(y)*0.5))), inTheHaze)
 		}
 	}
 	random := dice(618)
@@ -110,26 +104,31 @@ func (b *goldenBend) runStream() {
 				continue
 			}
 			depth := depths.at(float32(x)*0.3, float32(y)*0.45)
-			c := mixed(frame.Color{R: 4, G: 92, B: 104}, frame.Color{R: 0, G: 44, B: 74}, clampUnit(depth*1.3-absolute(across)*0.4))
+			c := mixed(frame.Color{R: 0, G: 82, B: 96}, frame.Color{R: 0, G: 44, B: 74},
+				clampUnit(depth*1.3-absolute(across)*0.4))
 			c = mixed(c, frame.Color{R: 20, G: 120, B: 96}, clampUnit(absolute(across)*1.6-1.1)*0.8)
 			// The sun lies on the water under it, and thins out as it comes nearer
 			gold := clampUnit(1-absolute(float32(x)-bendSunX)/(5+8*down)) * clampUnit(1.15-1.7*down)
 			c = mixed(c, frame.Color{R: 255, G: 158, B: 36}, gold*0.85)
-			sun := scaled(mixed(scaled(c, 560), frame.Color{R: 160, G: 170, B: 40}, 0.3), int(100*clampUnit(4*down-0.4)))
-			b.addWater(x, y, c, int(420*squareRoot(down)+260*down), int(32+across*(5+15*down)), int(50+140*down), sun, 2)
+			sun := scaled(mixed(scaled(c, 560), frame.Color{R: 160, G: 170, B: 40}, 0.3),
+				int(100*clampUnit(4*down-0.4)))
+			b.addWater(x, y, c, int(420*squareRoot(down)+260*down), int(32+across*(5+15*down)), int(50+140*down),
+				sun, 2)
 		}
 	}
 }
 
 func (b *goldenBend) growTrees() {
-	gold, bark, shade := frame.Color{R: 210, G: 112, B: 18}, frame.Color{R: 54, G: 32, B: 14}, frame.Color{R: 14, G: 14, B: 12}
+	gold, bark, shade := frame.Color{R: 210, G: 112, B: 18}, frame.Color{R: 54, G: 32, B: 14},
+		frame.Color{R: 14, G: 14, B: 12}
 	b.paintTrunk(trunk{x: 13, lean: 1.5, topWidth: 3, girth: 4, foot: 31, flare: 2, lit: gold, bark: bark,
 		shade: shade, sunFrom: 1, near: onTheFarBank}, 31)
 	b.paintTrunk(trunk{x: 47, lean: -1, topWidth: 2.4, girth: 3.4, foot: 28, flare: 0.5, lit: gold, bark: bark,
 		shade: shade, sunFrom: -1, near: onTheFarBank}, 47)
 	b.paintTrunk(trunk{x: 3, lean: -1, topWidth: 4, girth: 6, foot: 42, flare: 3, lit: scaled(gold, 200), bark: bark,
 		shade: shade, sunFrom: 1, near: onTheNearBank}, 53)
-	b.paintTrunk(trunk{x: 59.5, lean: 2, topWidth: 7, girth: 9, foot: 47, flare: 5, lit: gold, bark: scaled(bark, 220),
+	b.paintTrunk(trunk{x: 59.5, lean: 2, topWidth: 7, girth: 9, foot: 47, flare: 5, lit: gold,
+		bark:  scaled(bark, 220),
 		shade: shade, sunFrom: -1, near: onTheNearBank}, 67)
 	// The oak is hollow
 	for y := 26; y <= 32; y++ {
@@ -146,7 +145,7 @@ func (b *goldenBend) setStones() {
 	for index, at := range [...]boulder{
 		{x: 24, y: 35, reachX: 2.8, reachY: 1.8}, {x: 35, y: 39, reachX: 3.4, reachY: 2.4},
 		{x: 17, y: 41, reachX: 3.4, reachY: 2.4}, {x: 33, y: 47.5, reachX: 3.8, reachY: 2.6},
-		{x: 50, y: 47, reachX: 4.4, reachY: 3}, {x: 58, y: 59, reachX: 6, reachY: 4.4},
+		{x: 50, y: 47, reachX: 4.4, reachY: 3}, {x: 58, y: 61, reachX: 6, reachY: 4.4},
 		{x: 5, y: 57, reachX: 6.5, reachY: 5},
 	} {
 		at.stone, at.moss, at.sunFrom, at.near = stone, moss, sideOf(bendSunX-at.x), onTheNearBank
@@ -156,7 +155,8 @@ func (b *goldenBend) setStones() {
 			x := int(at.x-at.reachX*0.8) + foam
 			y := int(at.y+at.reachY*0.8) + 1
 			if b.shows(x, y, onTheWater) && b.near[y*frame.Width+x] == onTheWater {
-				b.glimmers = append(b.glimmers, glimmer{x, y, frame.Color{R: 120, G: 190, B: 180}, 60 + 30*(foam%3), foam * 37})
+				b.glimmers = append(b.glimmers, glimmer{x, y, frame.Color{R: 120, G: 190, B: 180},
+					60 + 30*(foam%3), foam * 37})
 			}
 		}
 	}
@@ -173,7 +173,7 @@ func (b *goldenBend) lightUp() {
 			case near == onTheFarBank && y >= bendHorizon:
 				b.letSunOnto(x, y, bendSun, 0.9, 2)
 			case y < bendHorizon && x < bendSunX+14:
-				b.addShaft(x, y, scaled(bendSun, int(76*(1-float32(y)/44))), -0.8)
+				b.addShaft(x, y, scaled(bendSun, int(66*(1-float32(y)/44))), -0.8)
 			}
 		}
 	}
@@ -189,15 +189,17 @@ func (b *goldenBend) plant() {
 	lit, dark := frame.Color{R: 150, G: 150, B: 14}, frame.Color{R: 10, G: 40, B: 12}
 	b.foliage = append(b.foliage,
 		foliage{leaves: b.growTuft(tuft{x: 9, y: 31, reachX: 7, reachY: 5.5, light: lit, dark: dark, sunFrom: 1,
-			dense: 0.75, freedom: 0.5, near: onTheNearBank}, 801), period: 180, near: onTheNearBank,
+			loose: 0.5, freedom: 0.5, near: onTheNearBank}, 801), period: 180, near: onTheNearBank,
 			rustles: []rustle{{250, 110}, {1980, 100}}},
 		foliage{leaves: b.growTuft(tuft{x: 52, y: 32, reachX: 8, reachY: 5.5, light: lit, dark: dark, sunFrom: -1,
-			dense: 0.75, freedom: 0.5, near: onTheNearBank}, 802), period: 200, offset: 60, near: onTheNearBank,
+			loose: 0.5, freedom: 0.5, near: onTheNearBank}, 802), period: 200, offset: 60, near: onTheNearBank,
 			rustles: []rustle{{760, 90}, {1500, 110}}},
-		foliage{leaves: b.growTuft(tuft{x: 12, y: -1, reachX: 17, reachY: 6, light: scaled(lit, 200), dark: dark, sunFrom: 1,
-			dense: 0.55, freedom: 1.1, near: inFront}, 803), period: 360, near: inFront},
-		foliage{leaves: b.growTuft(tuft{x: 54, y: -1, reachX: 15, reachY: 8, light: scaled(lit, 200), dark: dark, sunFrom: -1,
-			dense: 0.55, freedom: 1.1, near: inFront}, 804), period: 300, offset: 90, near: inFront})
+		foliage{leaves: b.growTuft(tuft{x: 12, y: -1, reachX: 17, reachY: 6, light: scaled(lit, 200), dark: dark,
+			sunFrom: 1,
+			loose:   0.35, freedom: 1.1, near: inFront}, 803), period: 360, near: inFront},
+		foliage{leaves: b.growTuft(tuft{x: 54, y: -1, reachX: 15, reachY: 8, light: scaled(lit, 200), dark: dark,
+			sunFrom: -1,
+			loose:   0.35, freedom: 1.1, near: inFront}, 804), period: 300, offset: 90, near: inFront})
 
 	var reeds []leaf
 	for nth := range 7 {
@@ -211,8 +213,10 @@ func (b *goldenBend) plant() {
 func (b *goldenBend) settle() {
 	b.fish = []fish{
 		{meander{x: 40, y: 54, reachX: 11, reachY: 4, period: 600, turnsX: 1, turnsY: 2}, carpBody, 240},
-		{meander{x: 42, y: 57, reachX: 13, reachY: 4, period: 900, offset: 500, turnsX: 1, turnsY: 1}, troutBody, 225},
-		{meander{x: 36, y: 59, reachX: 9, reachY: 2.5, period: 720, offset: 200, turnsX: 1, turnsY: 1}, carpBody[:4], 220},
+		{meander{x: 42, y: 57, reachX: 13, reachY: 4, period: 900, offset: 500, turnsX: 1, turnsY: 1}, troutBody,
+			225},
+		{meander{x: 36, y: 59, reachX: 9, reachY: 2.5, period: 720, offset: 200, turnsX: 1, turnsY: 1},
+			carpBody[:4], 220},
 	}
 	spray := frame.Color{R: 190, G: 235, B: 225}
 	for _, one := range [...]leap{
@@ -227,18 +231,22 @@ func (b *goldenBend) settle() {
 	b.walkers = []walker{
 		// The fox comes out of the left bush, crosses on the stones and goes into the right one
 		{gait: foxTrot, stride: 2, rest: foxSits, near: onTheNearBank, way: route{
-			{step: 300, x: 8, y: 36}, {step: 350, x: 16, y: 37}, {step: 368, x: 24, y: 33, arc: 4}, {step: 440, x: 24, y: 33},
+			{step: 300, x: 8, y: 36}, {step: 350, x: 16, y: 37}, {step: 368, x: 24, y: 33, arc: 4},
+			{step: 440, x: 24, y: 33},
 			{step: 464, x: 35, y: 37, arc: 6}, {step: 500, x: 35, y: 37}, {step: 560, x: 54, y: 35}}},
 		// The deer walks the far bank the other way, and stands in the light to listen
 		{gait: deerWalk, stride: 2, rest: deerListens, near: onTheFarBank, way: route{
-			{step: 1560, x: 58, y: 31}, {step: 1700, x: 41, y: 30}, {step: 1850, x: 41, y: 30}, {step: 2060, x: 8, y: 31}}},
+			{step: 1560, x: 58, y: 31}, {step: 1700, x: 41, y: 30}, {step: 1850, x: 41, y: 30},
+			{step: 2060, x: 8, y: 31}}},
 		// The kingfisher waits on a stone, and comes up from its dive on the far side of the rings
 		{gait: kingfisherFlies, stride: 1, beat: 3, rest: kingfisherPerches, near: inFront, way: route{
-			{step: 2300, x: 70, y: 20}, {step: 2350, x: 50, y: 43, arc: -4}, {step: 2520, x: 50, y: 43}, {step: 2540, x: 42, y: 56, arc: 6}}},
+			{step: 2300, x: 70, y: 20}, {step: 2350, x: 50, y: 43, arc: -4}, {step: 2520, x: 50, y: 43},
+			{step: 2540, x: 42, y: 56, arc: 6}}},
 		{gait: kingfisherFlies, stride: 1, beat: 3, rest: kingfisherPerches, near: inFront, way: route{
 			{step: 2556, x: 40, y: 57}, {step: 2640, x: -8, y: 26, arc: -5}}},
 		{gait: stilterStalks, stride: 1, rest: stilterLies, near: onTheNearBank, way: route{{step: 0, x: 11, y: 51},
-			{step: 1260, x: 11, y: 51}, {step: 1380, x: 18, y: 50}, {step: 2860, x: 18, y: 50}, {step: 2980, x: 11, y: 51},
+			{step: 1260, x: 11, y: 51}, {step: 1380, x: 18, y: 50}, {step: 2860, x: 18, y: 50},
+			{step: 2980, x: 11, y: 51},
 			{step: riverbankLoopSteps, x: 11, y: 51}}},
 		{rest: orrelWakes, near: onTheNearBank, way: route{{step: 1000, x: 60, y: 31}, {step: 1024, x: 60, y: 31}}},
 		{rest: orrelLooks, near: onTheNearBank, way: route{{step: 1024, x: 60, y: 31}, {step: 1090, x: 60, y: 31}}},
@@ -246,15 +254,20 @@ func (b *goldenBend) settle() {
 		{rest: orrelLooks, near: onTheNearBank, way: route{{step: 1102, x: 60, y: 31}, {step: 1160, x: 60, y: 31}}},
 	}
 	b.flyers = []flyer{
-		{meander{x: 34, y: 12, reachX: 22, reachY: 7, period: 600, turnsX: 1, turnsY: 2}, swallowGlides, 5, onTheFarBank},
-		{meander{x: 30, y: 10, reachX: 25, reachY: 5, period: 720, offset: 300, turnsX: 1, turnsY: 3}, swallowGlides, 6, onTheFarBank},
-		{meander{x: 33, y: 46, reachX: 13, reachY: 5, period: 450, turnsX: 1, turnsY: 3}, dragonflyDarts, 2, inFront},
+		{meander{x: 34, y: 12, reachX: 22, reachY: 7, period: 600, turnsX: 1, turnsY: 2}, swallowGlides, 5,
+			onTheFarBank},
+		{meander{x: 30, y: 10, reachX: 25, reachY: 5, period: 720, offset: 300, turnsX: 1, turnsY: 3},
+			swallowGlides, 6, onTheFarBank},
+		{meander{x: 33, y: 46, reachX: 13, reachY: 5, period: 450, turnsX: 1, turnsY: 3}, dragonflyDarts, 2,
+			inFront},
 	}
 	b.rings = append(b.rings, ring{41, 57, 9, 0.4, 2540, 80, spray.Scaled(130)})
 	random := dice(99)
 	for nth := range 7 {
-		b.fireflies = append(b.fireflies, firefly{meander{x: 4 + float32(nth%2)*50 + 6*random.roll(), y: 34 + 24*random.roll(),
-			reachX: 3, reachY: 2, period: 360, offset: nth * 97, turnsX: 1, turnsY: 2}, frame.Color{R: 220, G: 255, B: 60},
+		b.fireflies = append(b.fireflies, firefly{meander{x: 4 + float32(nth%2)*50 + 6*random.roll(),
+			y:      34 + 24*random.roll(),
+			reachX: 3, reachY: 2, period: 360, offset: nth * 97, turnsX: 1, turnsY: 2},
+			frame.Color{R: 220, G: 255, B: 60},
 			[...]int{120, 150, 180, 200}[nth%4], inFront})
 	}
 }

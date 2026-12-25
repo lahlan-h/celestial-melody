@@ -49,9 +49,9 @@ type riverbank struct {
 	fireflies []firefly
 }
 
-// drawWater, drawLife and drawAir are the three parts of a frame, from the back to the front, so that a design
-// can put something of its own between them.
-func (r *riverbank) drawWater(f *frame.Frame, step int) {
+// draw draws whatever moves over the still picture, from the back to the front. Like the forests themselves it only
+// reads what was made beforehand, since two may be drawing the same one at once.
+func (r *riverbank) draw(f *frame.Frame, step int) {
 	copy(f.Pix[:], r.still.Pix[:])
 	r.drawSunlight(f, step)
 	r.drawCurrent(f, step)
@@ -67,9 +67,6 @@ func (r *riverbank) drawWater(f *frame.Frame, step int) {
 	for index := range r.drifters {
 		r.drifters[index].draw(f, r, step)
 	}
-}
-
-func (r *riverbank) drawLife(f *frame.Frame, step int) {
 	for index := range r.leaps {
 		r.leaps[index].draw(f, r, step)
 	}
@@ -82,9 +79,6 @@ func (r *riverbank) drawLife(f *frame.Frame, step int) {
 	for index := range r.foliage {
 		r.foliage[index].draw(f, r, step)
 	}
-}
-
-func (r *riverbank) drawAir(f *frame.Frame, step int) {
 	for index := range r.flyers {
 		r.flyers[index].draw(f, r, step)
 	}
@@ -288,6 +282,12 @@ func (r *riverbank) newSunlitPixel(x, y int, u, v uint8, light frame.Color) sunl
 	return sunlitPixel{uint16(y*frame.Width + x), u, v, inLanes(shaded) << 8, inLanes(light)}
 }
 
+// isDim reports whether the sun adds so little there that it would not be missed.
+func (p *sunlitPixel) isDim() bool {
+	const least = 26
+	return p.light&0xff < least && p.light>>16&0xff < least && p.light>>32 < least
+}
+
 // letSunOnto lets the sun reach an LED of the still picture, which gives back its own colour, brighter and warmer.
 // flat is how much flatter than wide the patches are: 1 on what stands, more on what lies.
 func (r *riverbank) letSunOnto(x, y int, sun frame.Color, level float32, flat int) {
@@ -310,18 +310,18 @@ func (r *riverbank) drawSunlight(f *frame.Frame, step int) {
 }
 
 func shine(f *frame.Frame, pixels []sunlitPixel, near, far shift) {
-	leaves := canopies()
+	nearLeaves, farLeaves, leds := canopies()[0][:], canopies()[1][:], f.Pix[:]
 	for index := range pixels {
 		pixel := &pixels[index]
-		level := uint64(leaves[0][near.over(pixel.u, pixel.v)]) * uint64(leaves[1][far.over(pixel.u, pixel.v)]) >> 8
+		level := uint64(nearLeaves[near.over(pixel.u, pixel.v)]) * uint64(farLeaves[far.over(pixel.u, pixel.v)]) >> 8
 		lit := pixel.shaded + pixel.light*level
-		led := (*[3]uint8)(f.Pix[int(pixel.at)*3:])
+		led := (*[3]uint8)(leds[int(pixel.at)*3:])
 		led[0], led[1], led[2] = uint8(lit>>8), uint8(lit>>24), uint8(lit>>40)
 	}
 }
 
-// finish leaves out what would be drawn for nothing: water under whatever stands in it, and sunlight under leaves,
-// which are drawn over it.
+// finish leaves out what would be drawn for nothing: water under whatever stands in it, and sunlight that is dim or
+// falls under leaves, which are drawn over it.
 func (r *riverbank) finish() {
 	r.water = slices.DeleteFunc(r.water, func(pixel waterPixel) bool { return r.near[pixel.at] != onTheWater })
 	var covered [frame.Width * frame.Height]bool
@@ -332,7 +332,14 @@ func (r *riverbank) finish() {
 			}
 		}
 	}
-	r.sunlit = slices.DeleteFunc(r.sunlit, func(pixel sunlitPixel) bool { return covered[pixel.at] })
+	r.sunlit = slices.DeleteFunc(r.sunlit, func(pixel sunlitPixel) bool {
+		return covered[pixel.at] ||
+			pixel.isDim()
+	})
+	r.shafts = slices.DeleteFunc(r.shafts, func(pixel sunlitPixel) bool {
+		return covered[pixel.at] ||
+			pixel.isDim()
+	})
 }
 
 // glimmer is one LED that swells and sinks: foam against a stone, dew, a spark in the haze.
@@ -493,7 +500,8 @@ func (w *walker) draw(f *frame.Frame, r *riverbank, step int) {
 		y -= w.hop * max(0, sinTurn(int(pace*wholeTurn/float32(len(w.gait)))))
 	}
 	// The route is that of the feet, half way along the animal
-	r.print(f, pose, int(x+frame.Width)-frame.Width-pose.width/2, int(y+0.5)-pose.height+1, w.way.facesLeft(next), w.near)
+	r.print(f, pose, int(x+frame.Width)-frame.Width-pose.width/2, int(y+0.5)-pose.height+1, w.way.facesLeft(next),
+		w.near)
 }
 
 // meander is a closed path round a place, for what wanders without end.
@@ -658,9 +666,9 @@ func (d *drifter) draw(f *frame.Frame, r *riverbank, step int) {
 // trunk is a tree as a riverbank forest paints it, from top to foot.
 type trunk struct {
 	// x is the middle of its foot, and lean how far to the side of that its top is.
-	x, lean        float32
+	x, lean         float32
 	topWidth, girth float32
-	top, foot      int
+	top, foot       int
 	// flare is how much wider its roots spread at the foot, on each side.
 	flare float32
 	// lit is its colour where the sun reaches it, bark where it does not, and shade on the far side of that.
@@ -721,14 +729,14 @@ func (r *riverbank) paintBoulder(b boulder, seed dice) {
 	}
 }
 
-// tuft scatters leaves in an ellipse, lighter towards the top and the sun, and paints the shade among them, so
-// that a bush is dense even as it shakes.
+// tuft scatters loose leaves in an ellipse, lighter towards the top and the sun, over others that hang deeper in and
+// keep still, so that a bush is dense even as it shakes.
 type tuft struct {
 	x, y, reachX, reachY float32
 	light, dark          frame.Color
 	sunFrom              float32
-	// dense is the share of LEDs that have a leaf.
-	dense, freedom float32
+	// loose is the share of LEDs that have a leaf the wind moves.
+	loose, freedom float32
 	near           nearness
 }
 
@@ -742,11 +750,11 @@ func (r *riverbank) growTuft(t tuft, seed dice) []leaf {
 			if across*across+down*down > 1+0.9*clump {
 				continue
 			}
-			r.paint(x, y, scaled(t.dark, 150), t.near)
-			if seed.roll() < t.dense {
-				light := clampUnit(0.36 - 0.55*down + 0.3*across*t.sunFrom + 1.3*clump + 0.3*seed.spread())
-				leaves = append(leaves, leaf{x, y, int(256 * t.freedom * (0.6 - 0.4*down)), int(seed.roll() * wholeTurn),
-					mixed(t.dark, t.light, light)})
+			c := mixed(t.dark, t.light, clampUnit(0.36-0.55*down+0.3*across*t.sunFrom+1.3*clump+0.3*seed.spread()))
+			r.paint(x, y, mixed(t.dark, c, 0.4), t.near)
+			if seed.roll() < t.loose {
+				leaves = append(leaves, leaf{x, y, int(256 * t.freedom * (0.6 - 0.4*down)),
+					int(seed.roll() * wholeTurn), c})
 			}
 		}
 	}
