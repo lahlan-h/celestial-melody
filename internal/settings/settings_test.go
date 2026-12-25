@@ -332,6 +332,13 @@ func TestAnInvalidFieldFallsBackToItsOwnDefaultAndValidFieldsAreKept(t *testing.
 			func(s *Settings) { s.Planets.Trails = true }, 1},
 		{"a forest of a newer version", `{"layout": "forest", "forest": {"background": "coral reef", "clock_date": true}}`,
 			func(s *Settings) { s.Layout, s.Forest.ClockDate = "forest", true }, 1},
+		{"a forest that was tried and taken out again", `{"layout": "forest", "brightness": 35, "forest": {
+			"background": "moon-pond", "clock_position": "top-left", "clock_size": "large", "clock_seconds": true}}`,
+			func(s *Settings) {
+				s.Layout, s.Brightness = "forest", 35
+				s.Forest = Forest{Background: "fern-hollow", ClockShown: true, ClockPosition: scene.ClockTopLeft,
+					ClockSize: scene.ClockLarge, ClockColor: scene.ClockCream, ClockSeconds: true}
+			}, 1},
 		{"a forest clock with a place, a size and a colour of a newer version", `{"forest": {"clock_shown": false,
 			"clock_position": "outside", "clock_size": "huge", "clock_color": 3, "clock_seconds": true}}`,
 			func(s *Settings) { s.Forest.ClockShown, s.Forest.ClockSeconds = false, true }, 3},
