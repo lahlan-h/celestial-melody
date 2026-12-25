@@ -118,7 +118,10 @@ func build(panel string) (failure string) {
 	const source = "../.."
 	built = newPrograms(strings.TrimSpace(string(reported)), panel)
 	failure = built.compile(source, factoryVersion) + built.compile(source, built.version)
-	if _, err := os.Stat(previousSource); err == nil {
+	if stated, err := os.ReadFile(filepath.Join(previousSource, "VERSION")); err == nil {
+		if version := strings.TrimSpace(string(stated)); version != previousVersion {
+			return "build/previous holds the source of " + version + ", and the previous version is " + previousVersion
+		}
 		if built.version == previousVersion {
 			return "the VERSION file still says " + previousVersion + ", the previous version: an update needs a later one"
 		}

@@ -25,18 +25,11 @@ import (
 const (
 	// previousVersion is what the devices in the field run. Its programs are built from its own source, which
 	// `make test-update` puts in previousSource.
-	previousVersion = "0.4.0"
+	previousVersion = "0.5.1"
 	previousSource  = "../../build/previous"
 
 	ownersPIN = "2468"
 )
-
-// The settings that the previous version does not know, as they are on a device that has just been updated.
-var newSettings = map[string]any{
-	"planets.christmas_countdown":        "none",
-	"special_days.christmas_decorations": true,
-	"special_days.birthday_decorations":  true,
-}
 
 // upgradePrograms are the previous version's programs and this source's, or a skipped test without the former.
 func upgradePrograms(t *testing.T) programs {
@@ -210,11 +203,6 @@ func newOwnedDevice(t *testing.T, programs programs) (*device, *phone, belonging
 func (p *phone) chooseEverySetting() {
 	p.t.Helper()
 	defaults := p.settings()
-	for path := range newSettings {
-		if _, isKnown := defaults[path]; isKnown {
-			p.t.Fatalf("the previous version already has the setting %s, so it is not the previous version", path)
-		}
-	}
 
 	zone, err := time.LoadLocation("Australia/Melbourne")
 	if err != nil {
@@ -223,18 +211,19 @@ func (p *phone) chooseEverySetting() {
 	// Hours away, because every change of the schedule ends what was chosen by hand
 	in := func(hours time.Duration) string { return time.Now().In(zone).Add(hours * time.Hour).Format("15:04") }
 	p.change(map[string]any{
-		"brightness":              35,
-		"layout":                  "photos",
-		"power":                   "off",
-		"planets.orbits":          false,
-		"planets.trails":          true,
-		"planets.corners":         []string{"high-low", "sunrise", "sunset", "none"},
-		"photos.overlay":          "clock-weather",
-		"photos.interval_seconds": 45,
-		"photos.order":            "shuffled",
-		"photos.transition":       "fade",
-		"photos.info_every":       3,
-		"clock.twenty_four_hour":  true,
+		"brightness":                  35,
+		"layout":                      "photos",
+		"power":                       "off",
+		"planets.orbits":              false,
+		"planets.trails":              true,
+		"planets.corners":             []string{"high-low", "sunrise", "sunset", "none"},
+		"planets.christmas_countdown": "bottom-left",
+		"photos.overlay":              "clock-weather",
+		"photos.interval_seconds":     45,
+		"photos.order":                "shuffled",
+		"photos.transition":           "fade",
+		"photos.info_every":           3,
+		"clock.twenty_four_hour":      true,
 		"weather.place": map[string]any{
 			"name": "Melbourne", "region": "Victoria", "country": "Australia",
 			"latitude": -37.814, "longitude": 144.96332, "timezone": zone.String(),
@@ -245,10 +234,12 @@ func (p *phone) chooseEverySetting() {
 		"schedule.entries": []map[string]string{
 			{"from": in(8), "to": in(9), "show": "off"}, {"from": in(10), "to": in(11), "show": "weather"},
 		},
-		"special_days.birthday":    "1990-02-28",
-		"special_days.anniversary": "2015-06-20",
-		"special_days.valentines":  false,
-		"special_days.new_year":    false,
+		"special_days.birthday":              "1990-02-28",
+		"special_days.anniversary":           "2015-06-20",
+		"special_days.valentines":            false,
+		"special_days.new_year":              false,
+		"special_days.christmas_decorations": false,
+		"special_days.birthday_decorations":  false,
 	})
 
 	chosen := p.settings()
@@ -485,12 +476,11 @@ func awaitThat(t *testing.T, what string, condition func() bool) {
 
 // Proves the ordinary upgrade of a device in the field: the previous version's own app, updater and selector take in
 // this release, asked by the dashboard's buttons behind the PIN, and keep it after its healthy minute, although the
-// owner had switched the display off and the internet is gone. Every setting is as it was and the new ones have
-// their defaults; the PIN, the albums, the photos, the Spotify login and the stored forecast are there; and no file
-// on the card has changed at all.
+// owner had switched the display off and the internet is gone. Every setting is as it was; the PIN, the albums,
+// the photos, the Spotify login and the stored forecast are there; and no file on the card has changed at all.
 //
-// It then proves the way back by hand: the previous version finds the settings as this one left them, everything else
-// untouched, and leaves the settings it does not know in the file.
+// It then proves the way back by hand: the previous version finds the settings as this one left them, and everything
+// else untouched.
 func TestUpgradingThePreviousVersionKeepsEverythingAndSoDoesGoingBackByHand(t *testing.T) {
 	t.Parallel()
 	programs := upgradePrograms(t)
@@ -501,17 +491,13 @@ func TestUpgradingThePreviousVersionKeepsEverythingAndSoDoesGoingBackByHand(t *t
 	d.awaitKept(release.ID)
 
 	settings := withEntriesAt(had.settings, 35.0)
-	maps.Copy(settings, newSettings)
 	checkSettings(t, "after the upgrade", owner.settings(), settings)
 	d.checkBelongings("after the upgrade", owner, had)
 	if d.card()["settings.json"] != had.card["settings.json"] {
 		t.Error("the upgrade alone has rewritten settings.json")
 	}
 
-	chosen := map[string]any{
-		"planets.christmas_countdown": "bottom-left", "special_days.christmas_decorations": false,
-		"special_days.birthday_decorations": false, "brightness": 70.0, "power": "on",
-	}
+	chosen := map[string]any{"brightness": 70.0, "power": "on"}
 	owner.change(chosen)
 	maps.Copy(settings, chosen)
 	checkSettings(t, "after a change", owner.settings(), settings)
@@ -522,16 +508,8 @@ func TestUpgradingThePreviousVersionKeepsEverythingAndSoDoesGoingBackByHand(t *t
 	})
 	d.awaitHealthyApp(previousVersion)
 	checkSettings(t, "on the card after going back", d.settingsOnCard(), settings)
-	checkSettings(t, "after going back", owner.settings(), withoutNewSettings(settings))
+	checkSettings(t, "after going back", owner.settings(), withEntriesAt(settings, nil))
 	d.checkBelongings("after going back", owner, had)
-}
-
-func withoutNewSettings(settings map[string]any) map[string]any {
-	known := withEntriesAt(settings, nil)
-	for path := range newSettings {
-		delete(known, path)
-	}
-	return known
 }
 
 // withEntriesAt returns the settings with that brightness in every entry of the schedule, or with nil as the previous
@@ -553,9 +531,8 @@ func withEntriesAt(settings map[string]any, brightness any) map[string]any {
 
 // Proves that a failed upgrade costs the owner nothing, not even what they changed during it: this release's real app
 // runs, but its panel never answers, so its updater gives it up and the previous version comes back and says why. The
-// settings changed meanwhile hold; the new ones among them stay in the file, also when the previous version saves a
-// change of its own; and the next good release finds them there. Only the entries of the schedule, which that change
-// saves whole, have their brightness afresh.
+// settings changed meanwhile hold, also when the previous version saves a change of its own, and the next good release
+// finds them there. Only the entries of the schedule, which that change saves whole, have their brightness afresh.
 func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesNoChangeMadeMeanwhile(t *testing.T) {
 	t.Parallel()
 	programs := upgradePrograms(t)
@@ -571,10 +548,7 @@ func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesNoChangeMadeMeanwhil
 		return fetch(d.appURL+"/healthz", &health) && health.Version == built.version
 	})
 
-	chosen := map[string]any{
-		"planets.christmas_countdown": "top-right", "special_days.christmas_decorations": false,
-		"special_days.birthday_decorations": false, "planets.orbits": true, "power": "on",
-	}
+	chosen := map[string]any{"planets.orbits": true, "power": "on"}
 	owner.change(chosen)
 	settings := withEntriesAt(had.settings, 35.0)
 	maps.Copy(settings, chosen)
@@ -594,7 +568,7 @@ func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesNoChangeMadeMeanwhil
 		t.Errorf("the dashboard is told %+v about the rollback, want that the app was not ready", result)
 	}
 	checkSettings(t, "on the card after the rollback", d.settingsOnCard(), settings)
-	checkSettings(t, "after the rollback", owner.settings(), withoutNewSettings(settings))
+	checkSettings(t, "after the rollback", owner.settings(), withEntriesAt(settings, nil))
 	d.checkBelongings("after the rollback", owner, had)
 
 	owner.change(map[string]any{"brightness": 50.0})
