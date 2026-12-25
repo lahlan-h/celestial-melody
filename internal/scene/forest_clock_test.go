@@ -67,6 +67,9 @@ func everyForestClock(visit func(look ForestClock)) {
 	}
 }
 
+// drawForestClock draws the clock as a scene does that has only just begun.
+func drawForestClock(f *frame.Frame, in *Inputs) { new(standingClock).draw(f, in) }
+
 // letteringOf is the clock without a forest: shade leaves black as it is, so what is lit is lettering.
 func letteringOf(in *Inputs) *frame.Frame {
 	picture := &frame.Frame{}
@@ -282,24 +285,113 @@ func TestDrawingTheForestClockDoesNotAllocate(t *testing.T) {
 	everyForestClock(func(look ForestClock) { looks = append(looks, look) })
 	var picture frame.Frame
 	for _, twentyFourHour := range []bool{false, true} {
-		frametest.NoAllocations(t, len(looks), func() func() {
-			next, in := 0, forestClockInputs(widestHalfDay, twentyFourHour, ForestClock{})
+		// Three frames of every look in one second and three in the next
+		const framesEach = 6
+		frametest.NoAllocations(t, len(looks)*framesEach, func() func() {
+			clock, drawn, in := &standingClock{}, 0, forestClockInputs(widestHalfDay, twentyFourHour, ForestClock{})
 			return func() {
-				in.Forest.Clock = looks[next]
-				drawForestClock(&picture, &in)
-				next++
+				in.Forest.Clock = looks[drawn/framesEach]
+				in.Now = widestHalfDay.Add(time.Duration(drawn/3) * time.Second)
+				clock.draw(&picture, &in)
+				drawn++
 			}
 		})
 	}
 }
 
-// BenchmarkForestClock is what the largest clock adds to a frame of the forest.
-func BenchmarkForestClock(b *testing.B) {
+// A clock that has been standing keeps what it worked out, and must notice whatever changes.
+func TestAStandingClockIsAlwaysTheOneThatWouldBeDrawnAfresh(t *testing.T) {
 	in := forestClockInputs(widestHalfDay, false,
-		ForestClock{Position: ClockMiddle, Size: ClockLarge, Seconds: true, Date: true})
-	var picture frame.Frame
-	for b.Loop() {
-		drawForestClock(&picture, &in)
+		ForestClock{Position: ClockBottom, Size: ClockLarge, Seconds: true, Date: true})
+	clock := &standingClock{}
+	var before frame.Frame
+	for _, change := range []struct {
+		what string
+		make func()
+	}{
+		{"nothing yet", func() {}},
+		{"the second", func() { in.Now = in.Now.Add(time.Second) }},
+		{"the zone", func() { in.Now = in.Now.In(time.FixedZone("ACDT", 21*30*60)) }},
+		{"the day", func() { in.Now = in.Now.AddDate(0, 0, 1) }},
+		{"a 24-hour clock", func() { in.TwentyFourHour = true }},
+		{"the position", func() { in.Forest.Clock.Position = ClockTopRight }},
+		{"the size", func() { in.Forest.Clock.Size = ClockMedium }},
+		{"the colour", func() { in.Forest.Clock.Color = ClockAqua }},
+		{"no seconds", func() { in.Forest.Clock.Seconds = false }},
+		{"no date", func() { in.Forest.Clock.Date = false }},
+		{"a clock that is not set", func() { in.ClockSynced = false }},
+	} {
+		change.make()
+		var standing, afresh frame.Frame
+		standing.Fill(white)
+		afresh.Fill(white)
+		clock.draw(&standing, &in)
+		drawForestClock(&afresh, &in)
+		if !standing.Equal(&afresh) {
+			t.Errorf("after a change of %s the clock is still the one before", change.what)
+		}
+		if standing.Equal(&before) {
+			t.Errorf("a change of %s changes nothing", change.what)
+		}
+		before = standing
+	}
+}
+
+// BenchmarkForestClock is what the clock adds to a frame of the forest, and what a second that passes adds to one.
+func BenchmarkForestClock(b *testing.B) {
+	for name, look := range map[string]ForestClock{
+		"medium":      {Position: ClockMiddle, Size: ClockMedium},
+		"largest-all": {Position: ClockMiddle, Size: ClockLarge, Seconds: true, Date: true},
+	} {
+		in := forestClockInputs(widestHalfDay, false, look)
+		var picture frame.Frame
+		b.Run(name, func(b *testing.B) {
+			clock := &standingClock{}
+			for b.Loop() {
+				clock.draw(&picture, &in)
+			}
+		})
+		b.Run(name+"-each-a-new-second", func(b *testing.B) {
+			clock := &standingClock{}
+			for b.Loop() {
+				in.Now = in.Now.Add(time.Second)
+				clock.draw(&picture, &in)
+			}
+		})
+	}
+}
+
+// brightestScreenLevel is the mean level of a record, the most light that any screen gave before the forests.
+const brightestScreenLevel = 71
+
+// The largest clock gives more light than its shade takes away, so over a forest that is as bright as one may be
+// the two together pass brightestForestLevel. They are to stay under what the display already gave.
+func TestAForestWithItsClockGivesNoMoreLightThanTheBrightestScreen(t *testing.T) {
+	for name, background := range map[string]forestBackground{"all-white": whiteForest, "busy": busyForest} {
+		t.Run(name, func(t *testing.T) {
+			var brightForest frame.Frame
+			background.draw(&brightForest, 100)
+			level := int(brightestForestLevel * 256 / meanLevel(&brightForest))
+			for index, light := range brightForest.Pix {
+				brightForest.Pix[index] = uint8(int(light) * level >> 8)
+			}
+
+			most, brightest := 0.0, ForestClock{}
+			everyForestClock(func(look ForestClock) {
+				for _, twentyFourHour := range []bool{false, true} {
+					in := forestClockInputs(widestFullDay, twentyFourHour, look)
+					picture := brightForest
+					drawForestClock(&picture, &in)
+					if light := meanLevel(&picture); light > most {
+						most, brightest = light, look
+					}
+				}
+			})
+			t.Logf("mean level %.1f without a clock, and at most %.1f with one, %+v", meanLevel(&brightForest), most, brightest)
+			if most > brightestScreenLevel {
+				t.Errorf("mean level %.1f with the clock %+v, want at most %d", most, brightest, brightestScreenLevel)
+			}
+		})
 	}
 }
 

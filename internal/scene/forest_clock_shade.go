@@ -17,11 +17,11 @@ const (
 
 // shadeDepths is how much of the full shade falls on an LED so many columns and rows outside a part of the
 // lettering, out of 256.
-var shadeDepths = func() (depths [shadeReach][shadeReach]int) {
+var shadeDepths = func() (depths [shadeReach][shadeReach]uint16) {
 	for down := range depths {
 		for across := range depths[down] {
 			distance := math.Hypot(float64(across), float64(down))
-			depths[down][across] = int(256 * ease(float32((shadeReach-distance)/(shadeReach-shadeRim))))
+			depths[down][across] = uint16(256 * ease(float32((shadeReach-distance)/(shadeReach-shadeRim))))
 		}
 	}
 	return depths
@@ -30,38 +30,42 @@ var shadeDepths = func() (depths [shadeReach][shadeReach]int) {
 // shadeLosses is how much an LED loses in full shade, out of 256, by the level of its brightest colour. A forest
 // at night is dark enough to write on and keeps nearly all it has, while sunlight sinks to under the ceiling. In
 // between a brighter leaf stays the brighter one, so the forest is still seen through the shade.
-var shadeLosses = func() (losses [256]int) {
+var shadeLosses = func() (losses [256]uint32) {
 	for level := range losses {
-		losses[level] = 256 - 256*shadeCeiling/(shadeCeiling+level)
+		losses[level] = uint32(256 - 256*shadeCeiling/(shadeCeiling+level))
 	}
 	return losses
 }()
 
-// shadeBehind darkens the picture behind the lettering and closely round it, and fades out from there. Where the
-// shade of two parts meets, the deeper one counts.
-func shadeBehind(f *frame.Frame, parts []clockPart) {
-	for y := range frame.Height {
-		var depths [frame.Width]int
-		for index := range parts {
-			parts[index].castShade(&depths, y)
-		}
-		for x, depth := range depths {
-			if depth > 0 {
-				lit := f.At(x, y)
-				f.Set(x, y, scaled(lit, 256-shadeLosses[max(lit.R, lit.G, lit.B)]*depth>>8))
+// shadeMap is how much of the full shade falls on every LED of the panel, out of 256.
+type shadeMap [frame.Height][frame.Width]uint16
+
+// castBy deepens the shade round every character of a part. Each casts its own, from no more than the rows and
+// columns it lights, so that the shade of a dash is as low as the dash. Where two meet, the deeper one counts.
+func (m *shadeMap) castBy(part *clockPart) {
+	x, before := part.left, rune(0)
+	for _, character := range part.text.text() {
+		shape := part.face.glyph(character, before)
+		first, last := part.face.height, -1
+		for row := range part.face.height {
+			if shape.rows[row] != 0 {
+				first, last = min(first, row), row
 			}
 		}
+		if last >= first {
+			m.castRound(x, part.top+first*part.scale, shape.width*part.scale, (last-first+1)*part.scale)
+		}
+		x += (shape.width + 1) * part.scale
+		before = character
 	}
 }
 
-// castShade deepens a row's shade, out of 256 for every LED, to what this part casts there.
-func (p *clockPart) castShade(depths *[frame.Width]int, y int) {
-	down := beyond(y, p.top, p.height)
-	if down >= shadeReach {
-		return
-	}
-	for x := max(0, p.left-shadeReach+1); x < min(frame.Width, p.left+p.width+shadeReach-1); x++ {
-		depths[x] = max(depths[x], shadeDepths[down][beyond(x, p.left, p.width)])
+func (m *shadeMap) castRound(left, top, width, height int) {
+	for y := max(0, top-shadeReach+1); y < min(frame.Height, top+height+shadeReach-1); y++ {
+		depths := &shadeDepths[beyond(y, top, height)]
+		for x := max(0, left-shadeReach+1); x < min(frame.Width, left+width+shadeReach-1); x++ {
+			m[y][x] = max(m[y][x], depths[beyond(x, left, width)])
+		}
 	}
 }
 
