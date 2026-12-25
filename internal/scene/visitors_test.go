@@ -228,6 +228,22 @@ func TestAVisitorComesOnceInEveryTwentyMinutes(t *testing.T) {
 	}
 }
 
+// In Adelaide the hour turns in the middle of twenty minutes that are counted in UTC.
+func TestTheTopOfTheHourIsKeptFreeInEveryTimeZone(t *testing.T) {
+	for _, minutesAhead := range []int{0, 9*60 + 30, 8*60 + 45, -(3*60 + 30)} {
+		zone := time.FixedZone("", minutesAhead*60)
+		from := time.Date(2026, time.December, 22, 0, 0, 0, 0, zone)
+		for _, page := range visitedPages {
+			for _, second := range watchFor(t, page.scene, from, 24*time.Hour, true) {
+				if into := second % 3600; into < earliestVisitSeconds {
+					t.Errorf("%s, %d minutes ahead of UTC: a visitor came %d seconds after the hour",
+						page.scene, minutesAhead, into)
+				}
+			}
+		}
+	}
+}
+
 func TestNoVisitorComesWhileTheClockIsNotSetOrJumps(t *testing.T) {
 	if came := watchFor(t, "planets", at(0, 0), 2*time.Hour, false); len(came) != 0 {
 		t.Errorf("%d visitors came to a display that does not know the time", len(came))
