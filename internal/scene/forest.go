@@ -27,6 +27,9 @@ var forestBackgrounds = []struct {
 	painted func() forestBackground
 }{
 	{"placeholder", placeholderLoopSteps, sync.OnceValue(newPlaceholderForest)},
+	{"giants-at-dawn", giantsAtDawnLoopSteps, sync.OnceValue(newGiantsAtDawnForest)},
+	{"fern-hollow", fernHollowLoopSteps, sync.OnceValue(newFernHollowForest)},
+	{"fallen-giant", fallenGiantLoopSteps, sync.OnceValue(newFallenGiantForest)},
 }
 
 // ForestBackgrounds returns every forest's name, in the order the dashboard lists them.
