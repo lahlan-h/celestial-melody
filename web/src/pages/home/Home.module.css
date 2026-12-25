@@ -28,6 +28,8 @@
 .screens {
   display: flex;
   justify-content: space-between;
+  /* Clear of the ring round the chosen one */
+  gap: 8px;
   margin-top: 6px;
 }
 
@@ -107,7 +109,6 @@
   .screens {
     flex-wrap: wrap;
     justify-content: space-evenly;
-    gap: 8px;
   }
 
   /* Side by side, the brightness runs into its number */

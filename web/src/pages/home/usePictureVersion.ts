@@ -9,6 +9,7 @@ import type { Settings, Status } from "../../api/types";
  */
 export const usePictureVersion = (answered: Settings | undefined, time: Status["time"] | undefined): number => {
   const minute = time?.now.slice(0, 16);
-  const drawn = JSON.stringify([answered?.planets, answered?.photos, answered?.clock, answered?.weather]);
+  const { planets, forest, photos, clock, weather } = answered ?? {};
+  const drawn = JSON.stringify([planets, forest, photos, clock, weather]);
   return useMemo(() => Date.now(), [drawn, minute]);
 };

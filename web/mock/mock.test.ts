@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { weatherRoutes } from "../src/pages/weather/mock.ts";
-import type { DevSwitches, DisplayStatus, ReleaseNotes, Settings, Status, Weather } from "../src/api/types.ts";
+import type { DevSwitches, DisplayStatus, Forests, ReleaseNotes, Settings, Status, Weather } from "../src/api/types.ts";
 import { accessRoutes, isLocked } from "./access.ts";
 import { artRoutes } from "./frames.ts";
 import { matchPath, type MockRequest, type Refusal } from "./http.ts";
@@ -151,6 +151,22 @@ test("the countdown is off and the decorations are on until somebody changes the
   expect(ask<Settings>("PATCH", "/api/settings", patch)).toMatchObject(patch);
   expect(() => ask("PATCH", "/api/settings", { planets: { christmas_countdown: "middle" } })).toThrow("_");
   expect(ask<Settings>("GET", "/api/settings")).toMatchObject(patch);
+});
+
+test("every forest there is can be chosen and has a picture, and what the forest cannot be is refused", () => {
+  const { backgrounds } = ask<Forests>("GET", "/api/forests");
+  for (const background of backgrounds) {
+    expect(ask<Settings>("PATCH", "/api/settings", { forest: { background } }).forest).toMatchObject({
+      background, clock_shown: true, clock_position: "bottom", clock_size: "medium", clock_color: "cream",
+    });
+    expect(ask("GET", `/api/art/forests/${background}`)).toBeInstanceOf(Buffer);
+  }
+  expect(() => ask("GET", "/api/art/forests/desert")).toThrow("no such forest");
+  for (const wrong of [{ background: "desert" }, { clock_position: "centre" }, { clock_size: "huge" }, { clock_color: "blue" }]) {
+    expect(() => ask("PATCH", "/api/settings", { forest: wrong })).toThrow("forest.");
+  }
+  expect(ask<DisplayStatus>("POST", "/api/display", { layout: "forest" })).toMatchObject({ showing: "forest", layout: "forest" });
+  expect(ask("GET", "/api/art/screens/forest")).toBeInstanceOf(Buffer);
 });
 
 const pretend = (now: unknown) => ask<DevSwitches>("PATCH", "/api/dev", { now }).now;

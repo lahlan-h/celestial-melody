@@ -1,7 +1,8 @@
-import type { Layout, Widget } from "../src/api/types.ts";
+import type { ClockColor, Layout, Widget } from "../src/api/types.ts";
 import { image, Refusal, type Route } from "./http.ts";
 import { mix, paintCover, paintLandscape, toPNG, toSeeThroughPNG, type Color, type Painting } from "./picture.ts";
 import { displayTime, isCountdownOffered } from "./schedule.ts";
+import { FORESTS } from "./settings.ts";
 import { displayStatus, rotation } from "./status.ts";
 import type { World } from "./world.ts";
 
@@ -100,7 +101,66 @@ const drawWeather = (world: World): Pixels => {
   };
 };
 
-const isLayout = (name: string): name is Layout => ["planets", "weather", "photos", "now-playing"].includes(name);
+const FOREST_LIGHTS: readonly (readonly [sky: Color, glow: Color])[] = [
+  [[14, 26, 58], [70, 220, 210]],
+  [[40, 92, 84], [250, 190, 90]],
+  [[96, 132, 60], [240, 110, 150]],
+];
+
+/** Stands in for a forest: trunks before its sky, and glowing mushrooms on the ground. */
+const drawForest = (background: string): Pixels => {
+  const index = FORESTS.indexOf(background);
+  const [sky, glow] = FOREST_LIGHTS[index]!;
+  return (x, y) => {
+    const ground = 50 + 3 * Math.sin(x / 9 + index);
+    if (Math.hypot((x % 17) - 8, (y - ground) * 1.5) < 3.2 && y < ground) return glow;
+    if (y > ground) return mix(BLACK, sky, 0.4);
+    if ((x + index * 5) % 14 < 4) return mix(BLACK, sky, 0.25);
+    return mix(sky, BLACK, y / 90);
+  };
+};
+
+const CLOCK_COLORS: Record<ClockColor, Color> = {
+  cream: [255, 233, 196],
+  white: [255, 255, 255],
+  gold: [255, 200, 61],
+  ember: [255, 122, 60],
+  leaf: [142, 219, 106],
+  aqua: [95, 216, 220],
+  rose: [255, 143, 176],
+  lilac: [195, 162, 255],
+};
+const CLOCK_SCALES = { small: 1, medium: 2, large: 3 };
+const CLOCK_MARGIN = 3;
+
+/** Stands in for the Forest screen: the time where the owner wants it, and under it the day's number for the date. */
+const drawForestClock = (world: World): Pixels => {
+  const { forest } = world.settings.settings;
+  const behind = drawForest(forest.background);
+  if (!forest.clock_shown) return behind;
+
+  const now = displayTime(world);
+  const time = now.slice(11, forest.clock_seconds ? 19 : 16);
+  // With its seconds the time is too wide for the largest figures
+  const scale = Math.min(CLOCK_SCALES[forest.clock_size], forest.clock_seconds ? 2 : 3);
+  const lines = forest.clock_date ? [time, now.slice(8, 10)] : [time];
+  const place = (from: string, to: string, length: number) => {
+    if (forest.clock_position.includes(from)) return CLOCK_MARGIN;
+    if (forest.clock_position.includes(to)) return SIZE - CLOCK_MARGIN - length;
+    return Math.floor((SIZE - length) / 2);
+  };
+  const lineHeight = 6 * scale;
+  const top = place("top", "bottom", lines.length * lineHeight - scale);
+  const texts = lines.map((text, index) => ({
+    text,
+    left: place("left", "right", measureText(text, scale)),
+    top: top + index * lineHeight,
+    scale,
+  }));
+  return (x, y) => (texts.some((text) => isInText(text, x, y)) ? CLOCK_COLORS[forest.clock_color] : behind(x, y));
+};
+
+const isLayout = (name: string): name is Layout => ["planets", "weather", "forest", "photos", "now-playing"].includes(name);
 
 /** Stands in for the screen a layout has now. */
 const drawLayout = (world: World, layout: Layout, now: number): Pixels => {
@@ -109,6 +169,8 @@ const drawLayout = (world: World, layout: Layout, now: number): Pixels => {
       return drawPlanets(world, now);
     case "weather":
       return drawWeather(world);
+    case "forest":
+      return drawForestClock(world);
     case "photos":
       return drawSlideshow(world, now);
     case "now-playing":
@@ -205,6 +267,11 @@ export const artRoutes: Route[] = [
       throw new Refusal(404, "There are no photos to show.");
     }
     return { type: "image/png", bytes: toPNG(toPainting(drawLayout(world, layout, Date.now()), SIZE, SIZE), SIZE, SIZE) };
+  }),
+  image("/api/art/forests/:background", ({ params }) => {
+    const background = params.background!;
+    if (!FORESTS.includes(background)) throw new Refusal(404, "The display has no such forest.");
+    return { type: "image/png", bytes: toPNG(toPainting(drawForest(background), SIZE, SIZE), SIZE, SIZE) };
   }),
   image("/api/art/widgets/:widget", ({ params }) => {
     const widget = params.widget!;

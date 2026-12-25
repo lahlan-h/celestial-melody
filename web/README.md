@@ -108,7 +108,7 @@ const EditAlbum = ({ details }: SheetProps) => <Sheet title="Edit album">…{det
 | The way to a sheet, with what is set now | `OpenRow`, with a `RowSymbol` or a `ThemedIcon` as `picture` |
 | On or off | `SwitchRow`; `Switch` alone, with `isTipping` for the display itself |
 | One of a few | `SelectRow`; `SelectField` in a form |
-| One of the panel's screens or corner widgets | `PictureButton` |
+| One of the panel's screens, forests or corner widgets | `PictureButton` |
 | Any number of several | `StarButton` |
 | The brightness | `MoonSlider`. It calls `setValue` when let go, so each call can be a save |
 | Typing | `Field`: `text`, `password`, `pin`, `search`, `time`, `date`, two in a `FieldPair`. Wrap them in a `form` |

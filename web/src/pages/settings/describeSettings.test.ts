@@ -1,13 +1,19 @@
 import { expect, test } from "vitest";
 
-import type { ScheduleEntry } from "../../api/types";
-import { describeCorners, describeSchedule, describeSpecialDays, describeSpotify } from "./describeSettings";
+import type { ScheduleEntry, Settings } from "../../api/types";
+import { describeCorners, describeForest, describeSchedule, describeSpecialDays, describeSpotify } from "./describeSettings";
 
 test("the corners are named without the empty ones", () => {
   expect(describeCorners(["date", "none", "high-low", "moon"])).toBe(
     "Round the planets: date, high and low and moon phase",
   );
   expect(describeCorners(["none", "none", "none", "none"])).toBe("All four corners are empty");
+});
+
+test("the forest is named, with its clock or without", () => {
+  const forest = { background: "moonlit-hollow", clock_shown: true } as Settings["forest"];
+  expect(describeForest(forest)).toBe("Moonlit hollow, with a clock");
+  expect(describeForest({ ...forest, clock_shown: false })).toBe("Moonlit hollow, without a clock");
 });
 
 test("the schedule says when the display is off, or how many times there are", () => {

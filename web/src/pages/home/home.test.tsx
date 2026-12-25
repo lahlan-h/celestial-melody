@@ -268,3 +268,14 @@ test("the Moon has the brightness that the schedule asks for, and one set by han
   expect(told()).toEqual([["/api/settings", { brightness: 60 }]]);
   expect(moon().value).toBe("60");
 });
+
+test("the forest is one of five screens, and leads to its background and its clock", async () => {
+  const { told } = await open({});
+  const screens = document.querySelectorAll('[aria-label="What the display shows"] button');
+  expect([...screens].map(({ textContent }) => textContent)).toEqual(["Planets", "Weather", "Forest", "Photos", "Music"]);
+  await click("Forest");
+  await followPanel();
+  expect(told()).toEqual([["/api/display", { layout: "forest" }]]);
+  expect(readSentence()).toBe("Showing the forest.");
+  expect([...document.querySelectorAll("button")].some(({ textContent }) => textContent === "Forest and clock")).toBe(true);
+});

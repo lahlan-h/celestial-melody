@@ -1,8 +1,12 @@
-/* One of the panel's screens, with its name under it */
+/* One of the panel's screens, with its name under it. In a row that is too narrow for all of them they shrink. */
 .screen {
   --side: 72px;
 
-  width: var(--side);
+  display: flex;
+  flex: 0 1 var(--side);
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
   color: var(--text-muted);
   font-size: var(--text-small);
   font-weight: 500;
@@ -11,9 +15,10 @@
 }
 
 .screen .picture {
-  width: var(--side);
-  height: var(--side);
-  margin: 0 auto 6px;
+  width: 100%;
+  max-width: var(--side);
+  aspect-ratio: 1;
+  margin-bottom: 6px;
   border-radius: 15px;
 }
 
@@ -54,7 +59,7 @@
 
 .screen[aria-pressed="true"] .picture {
   box-shadow:
-    0 0 0 2.5px var(--sky-middle),
+    0 0 0 2.5px var(--behind, var(--sky-middle)),
     0 0 0 5px var(--link);
 }
 
@@ -88,7 +93,6 @@
   .screen {
     --side: 54px;
 
-    width: 60px;
     font-size: var(--text-tiny);
   }
 

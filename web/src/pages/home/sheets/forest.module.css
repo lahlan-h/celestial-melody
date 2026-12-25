@@ -1,0 +1,40 @@
+/* Nine places over the lamps, as the clock can stand on the panel */
+.places {
+  position: absolute;
+  inset: var(--edge);
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+}
+
+.place {
+  position: relative;
+}
+
+.place::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--star) 45%, transparent);
+  border-radius: 9px;
+}
+
+.place[aria-pressed="true"]::before {
+  border: 2.5px solid var(--star);
+  background: color-mix(in srgb, var(--star) 13%, transparent);
+}
+
+.backgrounds {
+  /* What shows between a chosen picture and the ring round it */
+  --behind: var(--surface);
+
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px 8px;
+  padding: 10px 0 4px;
+}
+
+@media (max-width: 290px) {
+  .backgrounds {
+    grid-template-columns: 1fr 1fr;
+  }
+}
