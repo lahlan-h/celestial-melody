@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
@@ -141,7 +142,9 @@ func TestEveryForestIsListedAndDrawnWithoutTheClock(t *testing.T) {
 		}
 		wantPicture(t, background, r.art("forests/"+background, 64, 64), &want, color.NRGBA{A: 255})
 	}
-	r.hasNoArt("forests/coral-reef", "forests/")
+	r.hasNoArt("forests/coral-reef", "forests/", "forests/Moon-Pond", "forests/moon-pond.png", "forests/moon-pond%20",
+		"forests/moon-pond%00", "forests/moon-pond/", "forests/%2e%2e", "forests/..%2Fscreens%2Fforest", "forests/%E2%9C%A8",
+		"forests/"+strings.Repeat("a", 5000))
 }
 
 func TestTheForestIsShownWithItsClockOrWithout(t *testing.T) {

@@ -193,6 +193,28 @@ func TestTheSettingsOfV030AreLoadedAndItsSceneIsKeptForGoingBack(t *testing.T) {
 	}
 }
 
+func TestTheSettingsOfV052AreLoadedWholeAndTheForestBeginsWithItsDefaults(t *testing.T) {
+	directory := t.TempDir()
+	var stored map[string]any
+	if err := json.Unmarshal([]byte(everything), &stored); err != nil {
+		t.Fatal(err)
+	}
+	delete(stored, "forest")
+	content, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSettingsFile(t, directory, content)
+
+	store := Load(directory)
+	if len(store.Warnings()) != 0 {
+		t.Fatalf("the file of v0.5.2 gave warnings: %v", store.Warnings())
+	}
+	want := everythingChanged()
+	want.Forest = Defaults().Forest
+	expect(t, store.Current(), want)
+}
+
 func TestAFileThatCannotBeUnderstoodIsMovedAsideAndTheDefaultsAreUsed(t *testing.T) {
 	cases := map[string][]byte{
 		"an empty file":                    {},

@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
@@ -96,6 +97,35 @@ func TestAForestOnShowIsTheOneThatWouldBeDrawnAfresh(t *testing.T) {
 			t.Errorf("a change to %s changes nothing", change.what)
 		}
 		before = shown
+	}
+}
+
+// The display and the pictures for the dashboard draw the same forest at the same time.
+func TestAForestIsTheSamePictureWhileOthersDrawIt(t *testing.T) {
+	const drawers, stepsEach = 4, 100
+	for _, entry := range forestBackgrounds {
+		t.Run(entry.name, func(t *testing.T) {
+			background := entry.painted()
+			stepOf := func(drawer, nth int) int { return (drawer*entry.loopSteps/drawers + nth) % entry.loopSteps }
+			var alone, together [drawers][stepsEach]frame.Frame
+			var drawing sync.WaitGroup
+			for drawer := range drawers {
+				for nth := range stepsEach {
+					background.draw(&alone[drawer][nth], stepOf(drawer, nth))
+				}
+			}
+			for drawer := range drawers {
+				drawing.Go(func() {
+					for nth := range stepsEach {
+						background.draw(&together[drawer][nth], stepOf(drawer, nth))
+					}
+				})
+			}
+			drawing.Wait()
+			if together != alone {
+				t.Error("a forest that several draw at once is another picture")
+			}
+		})
 	}
 }
 

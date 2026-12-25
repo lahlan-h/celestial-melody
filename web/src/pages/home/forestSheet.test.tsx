@@ -72,6 +72,26 @@ test("each background is offered by its title and its picture, and a tap chooses
   expect(sent()).toEqual([{ forest: { background: "ferny-brook" } }]);
 });
 
+test("the panel's picture is asked for anew once the display has another forest", async () => {
+  await open();
+  const readPicture = () => document.querySelector('img[src^="/api/art/screens/forest"]')!.getAttribute("src");
+  const before = readPicture();
+  // The version is the moment of the change, to the millisecond
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 5))));
+  await click("Ferny brook");
+  await settle();
+  expect(readPicture()).not.toBe(before);
+});
+
+test("a forest that is no longer offered is not marked, and another can be chosen", async () => {
+  const sent = await open({ background: "felled-wood" });
+  expect(readChosen("Which background")).toEqual([]);
+  await click("Moonlit hollow");
+  await settle();
+  expect(readChosen("Which background")).toEqual(["Moonlit hollow"]);
+  expect(sent()).toEqual([{ forest: { background: "moonlit-hollow" } }]);
+});
+
 test("the clock can stand in nine places, in the order they have on the panel", async () => {
   const sent = await open();
   const places = [...findGroup("Where the clock stands")!.querySelectorAll("button")];
