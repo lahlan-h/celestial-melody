@@ -149,14 +149,40 @@ func TestTheWeatherLineHasRoomWhateverItSays(t *testing.T) {
 	}
 }
 
-func TestNoStarComesNearTheTimeThatStandsInForTheWeather(t *testing.T) {
-	for _, moment := range []fixture{noWeather, notSyncedNoWeather} {
-		for tick := range uint64(300) {
-			picture := drawMoment(t, "earth", moment, tick)
-			for y := range largeHeight + 2 {
+// withoutStars is the page as it would be under a sky with no stars in it.
+func withoutStars(t *testing.T) *earth {
+	t.Helper()
+	made := mustMake(t, "earth").(*earth)
+	starless := *made.earthStill
+	starless.stars = nil
+	made.earthStill = &starless
+	return made
+}
+
+// Every lit LED of a star has two dark ones between it and anything else, or it would be read as a full stop.
+func TestAStarCrowdsNothingThatThePageShows(t *testing.T) {
+	bare := withoutStars(t)
+	for _, moment := range earthMoments() {
+		for tick := uint64(0); tick < 600; tick += 7 {
+			inputs := moment.inputs
+			inputs.TicksPerSecond, inputs.Tick = testTicksPerSecond, tick
+			var with, without frame.Frame
+			mustMake(t, "earth").Draw(&with, &inputs)
+			bare.Draw(&without, &inputs)
+			for y := range frame.Height {
 				for x := range frame.Width {
-					if color := picture.At(x, y); color != (frame.Color{}) && color != timeColor && color != widgetColor {
-						t.Fatalf("%s: a star at (%d,%d), beside the time", moment.name, x, y)
+					if with.At(x, y) == without.At(x, y) {
+						continue
+					}
+					if without.At(x, y) != (frame.Color{}) {
+						t.Fatalf("%s: a star shines through what is at (%d,%d)", moment.name, x, y)
+					}
+					for nearY := y - 2; nearY <= y+2; nearY++ {
+						for nearX := x - 2; nearX <= x+2; nearX++ {
+							if without.At(nearX, nearY) != (frame.Color{}) {
+								t.Fatalf("%s: a star at (%d,%d) crowds what the page shows", moment.name, x, y)
+							}
+						}
 					}
 				}
 			}
@@ -164,25 +190,61 @@ func TestNoStarComesNearTheTimeThatStandsInForTheWeather(t *testing.T) {
 	}
 }
 
-func TestStarsKeepClearOfTheWeatherLineAndTheEarth(t *testing.T) {
-	made := newEarth().(*earth)
-	var stars frame.Frame
-	for tick := range uint64(300) {
-		made.drawStars(&stars, tick, 0)
-	}
+// The owner asked for stars over the whole page: none of the sky is kept empty for the lettering's sake.
+func TestTheStarsRunUpToTheTopOfThePage(t *testing.T) {
 	for _, moment := range earthMoments() {
-		if moment.inputs.Weather == nil {
-			continue
-		}
-		var line frame.Frame
-		drawWeatherLine(&line, &moment.inputs)
-		for y := range frame.Height {
+		picture := drawMoment(t, "earth", moment, 0)
+		bare := withoutStars(t)
+		inputs := moment.inputs
+		inputs.TicksPerSecond = testTicksPerSecond
+		var without frame.Frame
+		bare.Draw(&without, &inputs)
+		stars := 0
+		for y := range WidgetHeight + 2 {
 			for x := range frame.Width {
-				if line.At(x, y) != (frame.Color{}) && stars.At(x, y) != (frame.Color{}) {
-					t.Fatalf("%s: a star shines through the lettering at (%d,%d)", moment.name, x, y)
+				// Where isWritten keeps a visitor out is where the stars used to be kept out as well
+				if isWritten(x, y) && picture.At(x, y) != without.At(x, y) {
+					stars++
 				}
 			}
 		}
+		if stars == 0 {
+			t.Errorf("%s: no star among the lettering along the top", moment.name)
+		}
+	}
+}
+
+// A star that came and went as the rain fell past it would flicker.
+func TestAStarIsThereAllTheTimeOrNotAtAll(t *testing.T) {
+	for _, moment := range earthMoments() {
+		made := mustMake(t, "earth").(*earth)
+		shown := make([]int, len(made.stars))
+		const frames = 300
+		for tick := range uint64(frames) {
+			inputs := moment.inputs
+			inputs.TicksPerSecond, inputs.Tick = testTicksPerSecond, tick
+			var picture frame.Frame
+			withoutStars(t).Draw(&picture, &inputs)
+			for index, star := range made.stars {
+				if isDarkAround(&picture, star.x, star.y, star.reach()) {
+					shown[index]++
+				}
+			}
+		}
+		for index, count := range shown {
+			if count != 0 && count != frames {
+				star := made.stars[index]
+				t.Errorf("%s: the star at (%d,%d) shows in %d of %d frames", moment.name, star.x, star.y, count, frames)
+			}
+		}
+	}
+}
+
+func TestNoStarShinesThroughTheEarth(t *testing.T) {
+	made := newEarth().(*earth)
+	var stars frame.Frame
+	for tick := range uint64(300) {
+		made.drawStars(&stars, tick)
 	}
 	for _, pixel := range made.globe {
 		if stars.At(int(pixel.x), int(pixel.y)) != (frame.Color{}) {

@@ -40,16 +40,14 @@ func (s *earth) Draw(f *frame.Frame, in *Inputs) {
 	step := stepsIn(in.Tick, in)
 	f.Clear()
 	if in.Weather == nil {
-		// The time is larger than the line that the stars keep clear of
-		s.drawStars(f, step, largeHeight+2)
 		// Whether it is day is only a guess from the clock, and nothing but the light depends on it
 		isDay := !in.ClockSynced || in.Now.Hour() >= 6 && in.Now.Hour() < 18
 		s.drawGlobe(f, step, isDay, &covers[sky.Clear])
 		drawTimeWithoutWeather(f, in)
+		s.drawStars(f, step)
 		return
 	}
 
-	s.drawStars(f, step, 0)
 	condition := in.Weather.Condition
 	s.drawGlobe(f, step, in.Weather.IsDay, &covers[condition])
 	if condition == sky.Thunderstorm {
@@ -58,8 +56,9 @@ func (s *earth) Draw(f *frame.Frame, in *Inputs) {
 	s.drawShower(f, step, showers[condition])
 	s.drawFlakes(f, step, flakesFalling[condition])
 	drawWeatherLine(f, in)
-	// Under the temperature, where the sky is dark and no star comes, as the second line of a widget
+	// Under the temperature, as the second line of a widget
 	DrawText(f, 0, secondLine, in.Weather.Ahead, aheadColor)
+	s.drawStars(f, step)
 	s.visits.draw(f, in)
 }
 
@@ -108,8 +107,8 @@ type earthStar struct {
 }
 
 const (
-	earthStarCount = 40
-	largeStarCount = 8
+	earthStarCount = 56
+	largeStarCount = 9
 	lowestStarRow  = 38
 )
 
@@ -119,7 +118,7 @@ func scatterEarthStars() []earthStar {
 	for len(stars) < earthStarCount {
 		x := 1 + int(float64(random.roll())*(frame.Width-2))
 		y := 1 + int(float64(random.roll())*lowestStarRow)
-		if isWritten(x, y) || math.Hypot(float64(x)-globeX, float64(y)-globeY) < globeRadius+2.5 {
+		if math.Hypot(float64(x)-globeX, float64(y)-globeY) < globeRadius+2.5 {
 			continue
 		}
 		isLarge := len(stars) < largeStarCount
@@ -141,8 +140,8 @@ func scatterEarthStars() []earthStar {
 }
 
 // isWritten reports whether there is lettering at a place in the sky while the weather is known, or so near that
-// a star there could be taken for a full stop: the line along the top, and in the corners under it the second line
-// of a widget and the foot of the sign.
+// a visitor there would crowd it: the line along the top, and in the corners under it the second line of a widget
+// and the foot of the sign.
 func isWritten(x, y int) bool {
 	if x < WidgetWidth+2 || x >= frame.Width-WidgetWidth-2 {
 		return y < WidgetHeight+2
@@ -159,11 +158,12 @@ func isCrowded(stars []earthStar, x, y int, apart float64) bool {
 	return false
 }
 
-// drawStars draws the stars from the row highest down. Above it stands something larger than the weather's line.
-func (s *earth) drawStars(f *frame.Frame, step uint64, highest int) {
+// drawStars draws the stars over the whole sky, behind everything else that the page has drawn by now: a star
+// shows only where it crowds nothing, and it is drawn whole or not at all.
+func (s *earth) drawStars(f *frame.Frame, step uint64) {
 	for index := range s.stars {
 		star := &s.stars[index]
-		if star.y < highest {
+		if !isDarkAround(f, star.x, star.y, star.reach()) {
 			continue
 		}
 		shine := breath(step+uint64(star.begins), star.period)
@@ -176,6 +176,27 @@ func (s *earth) drawStars(f *frame.Frame, step uint64, highest int) {
 			f.Set(star.x, star.y+1, arm)
 		}
 	}
+}
+
+// reach is how far from its heart a star needs the sky dark: two LEDs beyond itself, because a dot with only one
+// dark LED between it and a word is read as that word's full stop.
+func (s *earthStar) reach() int {
+	if s.isLarge {
+		return 3
+	}
+	return 2
+}
+
+// isDarkAround reports whether nothing is lit at a place or within reach of it.
+func isDarkAround(f *frame.Frame, x, y, reach int) bool {
+	for nearY := y - reach; nearY <= y+reach; nearY++ {
+		for nearX := x - reach; nearX <= x+reach; nearX++ {
+			if f.At(nearX, nearY) != (frame.Color{}) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // aheadColor is for how far ahead a forecast is, which must not be taken for part of the weather now.
@@ -217,9 +238,6 @@ func drawTimeWithoutWeather(f *frame.Frame, in *Inputs) {
 	now := timeNow(in)
 	now.drawLarge(f, (frame.Width-now.largeWidth()+1)/2, 0, timeColor)
 
-	const reason, top = "NO WEATHER", largeHeight + 2
-	width := TextWidth(reason)
-	left := (frame.Width - width + 1) / 2
-	f.FillRect(left-3, top-1, width+6, TextHeight+3, frame.Color{})
-	DrawText(f, left, top, reason, widgetColor)
+	const reason = "NO WEATHER"
+	DrawText(f, (frame.Width-TextWidth(reason)+1)/2, largeHeight+2, reason, widgetColor)
 }
