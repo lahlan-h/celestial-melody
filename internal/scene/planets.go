@@ -42,9 +42,10 @@ type planets struct {
 	winding, settling bool
 	settledFrom       uint64
 
-	// resting is a picture of standing, kept because it seldom changes.
-	resting  frame.Frame
-	standing standing
+	// resting is a picture of standing, kept because it seldom changes, and lines is that picture without the
+	// planets: the rings and the trails, which only set the scene, so that a visitor passes in front of them.
+	resting, lines frame.Frame
+	standing       standing
 
 	visits *visits
 }
@@ -67,20 +68,14 @@ const (
 	turnOfHour
 )
 
-// planetsSky is where a visitor may cross: the whole of the solar system, down to the time.
-var planetsSky = skyBand{top: visitMargin, bottom: systemBottom - 1}
-
-// isWrittenOnPlanets reports whether a corner's widget or the time can stand at a place, or right beside it.
-func isWrittenOnPlanets(x, y int) bool {
-	if y >= frame.Height-WidgetHeight-2 {
-		return true
-	}
-	return y < WidgetHeight+2 && (x < WidgetWidth+2 || x >= frame.Width-WidgetWidth-2)
-}
+// planetsSky is where a visitor may cross: under the widgets of the upper corners and above the time and the
+// widgets of the lower ones, with two dark rows between it and each.
+var planetsSky = skyBand{top: WidgetHeight + 2, bottom: frame.Height - WidgetHeight - 3}
 
 func newPlanets() Scene {
-	s := &planets{visits: newVisits(planetsPage, planetsSky, bareOrbits, isWrittenOnPlanets)}
-	s.standing.draw(&s.resting)
+	s := &planets{}
+	s.visits = newVisits(planetsPage, planetsSky, &s.lines)
+	s.standing.draw(&s.lines, &s.resting)
 	return s
 }
 
@@ -88,7 +83,7 @@ func (s *planets) Draw(f *frame.Frame, in *Inputs) {
 	s.follow(in)
 	if now := (standing{s.anglesNow(in), in.Planets.Orbits, in.Planets.Trails}); now != s.standing {
 		s.standing = now
-		s.standing.draw(&s.resting)
+		s.standing.draw(&s.lines, &s.resting)
 	}
 	f.CopyFrom(&s.resting)
 

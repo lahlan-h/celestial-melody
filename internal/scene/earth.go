@@ -12,7 +12,10 @@ import (
 // with the temperature, the weather in a word, and its sign.
 type earth struct {
 	*earthStill
-	visits *visits
+	// starlight is the stars alone as the last frame had them. They only set the scene, so a visitor passes in
+	// front of them.
+	starlight frame.Frame
+	visits    *visits
 }
 
 // earthStill is what is the same in every frame, and for every earth that is shown.
@@ -29,11 +32,15 @@ var paintedEarth = sync.OnceValue(func() *earthStill {
 	return &earthStill{globe: paintGlobe(), clouds: newCloudMap(), flakes: scatterFlakes(), stars: scatterEarthStars()}
 })
 
-// earthSky is where a visitor may cross: under the lettering, and behind the globe where that begins.
-var earthSky = skyBand{top: TextHeight + 2, bottom: lowestStarRow}
+// earthSky is where a visitor may cross: under the widgets of the corners, with two dark rows between, and down
+// to where the globe reaches the sides of the panel. In the middle the globe rises to the row globeTop and hides
+// what is lower.
+var earthSky = skyBand{top: WidgetHeight + 2, bottom: 31}
 
 func newEarth() Scene {
-	return &earth{earthStill: paintedEarth(), visits: newVisits(earthPage, earthSky, &blackSky, isWritten)}
+	made := &earth{earthStill: paintedEarth()}
+	made.visits = newVisits(earthPage, earthSky, &made.starlight)
+	return made
 }
 
 func (s *earth) Draw(f *frame.Frame, in *Inputs) {
@@ -139,16 +146,6 @@ func scatterEarthStars() []earthStar {
 	return stars
 }
 
-// isWritten reports whether there is lettering at a place in the sky while the weather is known, or so near that
-// a visitor there would crowd it: the line along the top, and in the corners under it the second line of a widget
-// and the foot of the sign.
-func isWritten(x, y int) bool {
-	if x < WidgetWidth+2 || x >= frame.Width-WidgetWidth-2 {
-		return y < WidgetHeight+2
-	}
-	return y < TextHeight+2
-}
-
 func isCrowded(stars []earthStar, x, y int, apart float64) bool {
 	for _, other := range stars {
 		if math.Hypot(float64(x-other.x), float64(y-other.y)) < apart {
@@ -159,23 +156,30 @@ func isCrowded(stars []earthStar, x, y int, apart float64) bool {
 }
 
 // drawStars draws the stars over the whole sky, behind everything else that the page has drawn by now: a star
-// shows only where it crowds nothing, and it is drawn whole or not at all.
+// shows only where it crowds nothing, and it is drawn whole or not at all. What it draws is kept as starlight.
 func (s *earth) drawStars(f *frame.Frame, step uint64) {
+	s.starlight.Clear()
 	for index := range s.stars {
 		star := &s.stars[index]
 		if !isDarkAround(f, star.x, star.y, star.reach()) {
 			continue
 		}
 		shine := breath(step+uint64(star.begins), star.period)
-		f.Set(star.x, star.y, scaled(star.color, 60+int(170*shine)))
+		s.light(f, star.x, star.y, scaled(star.color, 60+int(170*shine)))
 		if star.isLarge && shine > 0.3 {
 			arm := scaled(star.color, int(130*shine)-14)
-			f.Set(star.x-1, star.y, arm)
-			f.Set(star.x+1, star.y, arm)
-			f.Set(star.x, star.y-1, arm)
-			f.Set(star.x, star.y+1, arm)
+			s.light(f, star.x-1, star.y, arm)
+			s.light(f, star.x+1, star.y, arm)
+			s.light(f, star.x, star.y-1, arm)
+			s.light(f, star.x, star.y+1, arm)
 		}
 	}
+}
+
+// light colours an LED of a star, on the page and in the starlight.
+func (s *earth) light(f *frame.Frame, x, y int, c frame.Color) {
+	f.Set(x, y, c)
+	s.starlight.Set(x, y, c)
 }
 
 // reach is how far from its heart a star needs the sky dark: two LEDs beyond itself, because a dot with only one

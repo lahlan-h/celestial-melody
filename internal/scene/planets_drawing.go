@@ -129,18 +129,6 @@ func laySun() []sunPixel {
 	return pixels
 }
 
-// bareOrbits is the rings alone, as they are where no planet, trail or light lies over them. A visitor to the
-// page passes in front of them, and behind everything else.
-var bareOrbits = func() *frame.Frame {
-	rings := &frame.Frame{}
-	for index := range systemPixels {
-		if pixel := &systemPixels[index]; pixel.orbit >= 0 {
-			glow(rings, pixel.x, pixel.y, orbitColor, pixel.cover)
-		}
-	}
-	return rings
-}()
-
 // orbitReach is half the width of a planet's orbit.
 func orbitReach(planet int) float32 { return innermostReach + orbitSpacing*float32(planet) }
 
@@ -151,9 +139,10 @@ func planetCorner(planet, angle int) (left, top int) {
 	return int(x - float32(picture.width-1)/2 + 0.5), int(y - float32(picture.height-1)/2 + 0.5)
 }
 
-// draw paints the orbits, the arcs that the planets have just travelled, and the planets.
-func (s *standing) draw(f *frame.Frame) {
-	f.Clear()
+// draw paints the orbits and the arcs that the planets have just travelled onto lines, and the same with the
+// planets over them onto whole.
+func (s *standing) draw(lines, whole *frame.Frame) {
+	lines.Clear()
 	for index := range systemPixels {
 		pixel := &systemPixels[index]
 		if pixel.orbit < 0 {
@@ -173,11 +162,12 @@ func (s *standing) draw(f *frame.Frame) {
 				continue
 			}
 		}
-		glow(f, pixel.x, pixel.y, line, pixel.cover)
+		glow(lines, pixel.x, pixel.y, line, pixel.cover)
 	}
+	whole.CopyFrom(lines)
 	for planet, angle := range s.angles {
 		left, top := planetCorner(planet, angle)
-		planetLooks[planet].picture.draw(f, left, top)
+		planetLooks[planet].picture.draw(whole, left, top)
 	}
 }
 

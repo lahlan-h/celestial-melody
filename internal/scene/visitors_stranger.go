@@ -10,57 +10,6 @@ import (
 var strangerVisitors = []visitor{
 	{name: "onlooker", lasts: onlookerLasts, weight: 2, draw: drawOnlooker},
 	{name: "companions", lasts: companionsLast, weight: 1, draw: drawCompanions},
-	{name: "lantern", lasts: lanternLasts, weight: 2, draw: drawLantern},
-	{name: "seed-pod", lasts: seedPodLasts, weight: 2, draw: drawSeedPod},
-	{name: "caller", lasts: callerLasts, weight: 1, draw: drawCaller},
-	{name: "scout", lasts: scoutLasts, weight: 2, draw: drawScout},
-}
-
-const (
-	// openTop is the rows at the top of the sky that are free in the middle of both pages, above the Earth.
-	openTop = 14
-	// besideLetters is how far below the top a stranger comes in and leaves, or the corners would hide it, and
-	// besideLettersRoom how much lower than that it may be.
-	besideLetters     = 7
-	besideLettersRoom = 6
-	// deepSky is the rows of a sky that the planets' orbits fill, and besideOrbits how much further down a
-	// stranger comes in there. That bends its way round the outside of the orbits, whose lines would cut it up.
-	deepSky      = 45
-	besideOrbits = 6
-)
-
-// Every stranger is worked out as if it went from left to right. One that goes the other way is seen in a mirror.
-
-// isMirrored tells whether a visit goes from right to left.
-func isMirrored(way uint32) bool { return way&1 == 1 }
-
-// mirroredColumn is where a column lies on a visit that may go from right to left.
-func mirroredColumn(x float32, way uint32) float32 {
-	if isMirrored(way) {
-		return frame.Width - 1 - x
-	}
-	return x
-}
-
-// shareOf picks a value from 0 to 1 for a visit, another for every salt.
-func shareOf(way, salt uint32) float32 { return float32(scrambled(way, salt)>>8) / (1 << 24) }
-
-// rowOnTheWay is the row of the top of a ship of that height, after a share of its way across. The way is an arc
-// over the middle of the page, which seldom ends as high as it began.
-func rowOnTheWay(way uint32, sky skyBand, height int, crossed float32) float32 {
-	from, to := shareOf(way, 1)*besideLettersRoom, shareOf(way, 2)*besideLettersRoom
-	beside := besideLetters + from + (to-from)*crossed
-	middle := shareOf(way, 3) * float32(max(0, openTop-height))
-	if sky.bottom-sky.top >= deepSky {
-		beside, middle = beside+besideOrbits, 0
-	}
-	arch := 4 * crossed * (1 - crossed)
-	return float32(sky.top) + beside + (middle-beside)*arch
-}
-
-// columnOnTheWay is the column of the left of a ship of that width, which is out of sight at both ends.
-func columnOnTheWay(width int, crossed float32) float32 {
-	return -float32(width) + float32(frame.Width+width)*crossed
 }
 
 // nearestLed is the whole LED nearest to a position, which may be outside the panel.
@@ -108,7 +57,7 @@ var (
 
 func drawOnlooker(f *frame.Frame, since int, way uint32, sky skyBand) {
 	outside := -float32(onlookerPicture.width)
-	stop := 14 + 27*shareOf(way, 4)
+	stop := 14 + 27*chanceOf(way, 4)
 	column := stop
 	looked := since - onlookerArrives
 	if looked < 0 {
@@ -119,7 +68,8 @@ func drawOnlooker(f *frame.Frame, since int, way uint32, sky skyBand) {
 		column = stop + (frame.Width-stop)*hurry*hurry*hurry
 	}
 	bob := breath(uint64(since), 3*stepsPerSecond)
-	x, y := nearestLed(column), int(rowOnTheWay(way, sky, onlookerHeight, clampUnit(column/frame.Width))+bob+0.5)
+	middle := column + float32(onlookerPicture.width)/2
+	x, y := nearestLed(column), nearestLed(routeTop(middle, onlookerHeight, way, sky)+bob)
 
 	if looked > 0 && looked < onlookerLooks {
 		level := 88 * ease(float32(min(looked, onlookerLooks-looked))/stepsPerSecond)
@@ -139,231 +89,99 @@ func drawOnlooker(f *frame.Frame, since int, way uint32, sky skyBand) {
 	}
 }
 
-// The companions are two ships that could hardly be less alike, and that travel together all the same. The
-// slender one has a warm engine; the squat one, all corners, a violet light of its own. Now one is ahead and now
-// the other, side by side in between, and whenever one lights its lamp the other answers.
+// The companions are two ships that could hardly be less alike, and that travel together all the same. The one in
+// front was never built: three bubbles of violet light that roll about each other. The one behind is ours, slim and
+// grey, with a warm engine and a red light that blinks. A thread of light joins them, and along it a greeting goes
+// over and an answer comes back.
 const (
-	companionsLast = 24 * stepsPerSecond
-	// companionsWidth and companionsHeight are those of the two together, at their widest and at their highest.
-	companionsWidth  = 18
+	companionsLast = 27 * stepsPerSecond
+	// companionsWidth and companionsHeight are those of the two together, with the flame of the one and all that
+	// the other rolls about.
+	companionsWidth  = 28
 	companionsHeight = 9
-	// companionLead is how far from the middle of the two either gets, and companionDip how far below the other
-	// the squat one is while they are side by side.
-	companionLead = 4.2
-	companionDip  = 5
-	lampPeriod    = 4 * stepsPerSecond
+	greetingPeriod   = 5 * stepsPerSecond
 )
 
 var (
-	slenderPicture = newStamp(map[byte]frame.Color{
-		'f': {R: 100, G: 110, B: 128}, 'h': {R: 156, G: 166, B: 182}, 'n': {R: 204, G: 208, B: 214},
+	slimPicture = newStamp(map[byte]frame.Color{
+		'f': {R: 92, G: 100, B: 116}, 'h': {R: 150, G: 158, B: 172}, 'n': {R: 214, G: 218, B: 224},
 	},
-		".f......",
-		".hhhhhhn",
-		".f......")
-	squatPicture = newStamp(map[byte]frame.Color{
-		'v': {R: 124, G: 66, B: 190}, 'd': {R: 62, G: 32, B: 106},
-	},
-		"..vv.",
-		".vddv",
-		"vdddv",
-		"vv.vv")
-	engineColor    = frame.Color{R: 255, G: 122, B: 34}
-	cabinColor     = frame.Color{R: 255, G: 206, B: 120}
-	squatLampColor = frame.Color{R: 60, G: 220, B: 170}
+		"ff.hhh....",
+		".hhhhhhhnn",
+		"ff.hhh....")
+	engineColor     = frame.Color{R: 255, G: 122, B: 34}
+	cabinColor      = frame.Color{R: 255, G: 206, B: 120}
+	navigationColor = frame.Color{R: 255, G: 30, B: 20}
+	bubbleColor     = frame.Color{R: 176, G: 62, B: 255}
+	heartColor      = frame.Color{R: 120, G: 255, B: 150}
+	threadColor     = frame.Color{R: 40, G: 200, B: 220}
 )
 
 func drawCompanions(f *frame.Frame, since int, way uint32, sky skyBand) {
-	crossed := float32(since) / companionsLast
-	middle := columnOnTheWay(companionsWidth, crossed) + companionsWidth/2
-	row := rowOnTheWay(way, sky, companionsHeight, crossed)
-	// Half of the visits begin with the one ahead and half with the other
-	place := since*wholeTurn/companionsLast + int(way>>1&1)*wholeTurn/2
-	lead := companionLead * max(-1, min(1, 1.5*cosTurn(place)))
-	// The squat one is well below by the time that the two would touch, and level with the other in between
-	dip := companionDip * clampUnit(2.6*(max(sinTurn(place), -sinTurn(place))-0.45))
+	const slimLeft, slimNose, bubblesFromMiddle, threadEnds = -11, -1, 9, 6
+	middle := crossing(since, companionsLast, companionsWidth)
+	row := nearestLed(routeTop(middle, companionsHeight, way, sky)) + companionsHeight/2
 
-	x, y := nearestLed(middle+lead-4), int(row+0.5)
-	printShip(f, slenderPicture, x, y, way)
-	hum := 150 + 50*breath(uint64(since), 20)
-	glowAt(f, mirroredColumn(float32(x), way), float32(y+1), engineColor, hum)
-	glowAt(f, mirroredColumn(float32(x-1), way), float32(y+1), engineColor, hum*0.4)
-	lightShip(f, x+5, y+1, scaled(cabinColor, 90+lampLevel(since)), way)
+	// Half of a period for the greeting and half for the answer, each with a wait after it
+	into := since % greetingPeriod
+	isAnswer := into >= greetingPeriod/2
+	carried := clampUnit(float32(into%(greetingPeriod/2)) / (greetingPeriod / 3))
+	arrived := surge(into%(greetingPeriod/2)-greetingPeriod/3, 4, greetingPeriod/6)
 
-	x, y = nearestLed(middle-lead-2), int(row+dip+0.5)
-	printShip(f, squatPicture, x, y, way)
-	lamp := scaled(squatLampColor, 90+lampLevel(since-lampPeriod/4))
-	lightShip(f, x+2, y+1, lamp, way)
-	lightShip(f, x+2, y+2, lamp, way)
-}
-
-// lampLevel is how much brighter a companion's lamp is for the greeting that it gives once in every period.
-func lampLevel(since int) int {
-	const greeting = stepsPerSecond
-	into := (since + lampPeriod) % lampPeriod
-	if into >= greeting {
-		return 0
+	column := nearestLed(middle)
+	threadLength := float32(threadEnds - slimNose)
+	for out := range threadEnds - slimNose {
+		light := column + slimNose + out
+		lightShip(f, light, row, scaled(threadColor, 76), way)
 	}
-	return int(150 * breath(uint64(into), greeting))
+	from, color := float32(column+slimNose), cabinColor
+	at := from + threadLength*carried
+	if isAnswer {
+		at, color = from+threadLength*(1-carried), heartColor
+	}
+	glowAt(f, mirroredColumn(at, way), float32(row), color, 256*(1-arrived))
+
+	heart := float32(150)
+	if !isAnswer {
+		heart += 200 * arrived
+	}
+	drawBubbles(f, float32(column+bubblesFromMiddle), float32(row), since, heart, way)
+
+	x, y := column+slimLeft, row-1
+	printShip(f, slimPicture, x, y, way)
+	hum := 200 + 56*breath(uint64(since), 20)
+	glowAt(f, mirroredColumn(float32(x), way), float32(row), engineColor, hum)
+	glowAt(f, mirroredColumn(float32(x-1), way), float32(row), engineColor, hum*0.5)
+	cabin := 150
+	if isAnswer {
+		cabin += int(150 * arrived)
+	}
+	lightShip(f, x+6, row, scaled(cabinColor, cabin), way)
+	if since%(3*stepsPerSecond/2) < stepsPerSecond/4 {
+		lightShip(f, x+4, y, navigationColor, way)
+	}
 }
 
-// The lantern is a craft of jade ribs round a small golden fire, which somebody lit and let go. It rises
-// and sinks as it drifts, and the fire flickers.
-const (
-	lanternLasts  = 32 * stepsPerSecond
-	lanternHeight = 8
-)
-
-var (
-	lanternPicture = newStamp(map[byte]frame.Color{
-		'j': {R: 32, G: 140, B: 104}, 'd': {R: 18, G: 76, B: 60},
-	},
-		"..j..",
-		".jdj.",
-		"jd.dj",
-		"jd.dj",
-		".jdj.",
-		"..j..")
-	lanternFireColor = frame.Color{R: 255, G: 168, B: 60}
-)
-
-func drawLantern(f *frame.Frame, since int, way uint32, sky skyBand) {
-	crossed := float32(since) / lanternLasts
-	column := columnOnTheWay(lanternPicture.width, crossed)
-	row := rowOnTheWay(way, sky, lanternHeight, crossed) + breath(uint64(since), 8*stepsPerSecond)
-	x, y := nearestLed(column), int(row+0.5)
-	printShip(f, lanternPicture, x, y, way)
-	fire := 170 + 40*sinTurn(since*23) + 26*sinTurn(since*61)
-	middle := mirroredColumn(float32(x+2), way)
-	glowAt(f, middle, float32(y+2), lanternFireColor, fire*0.7)
-	glowAt(f, middle, float32(y+3), lanternFireColor, fire)
-	// A spark hangs below on a thread too thin to see, and swings as it goes
-	glowAt(f, middle+sinTurn(since*wholeTurn/(4*stepsPerSecond)), float32(y+6), lanternFireColor, fire*0.4)
-}
-
-// The seed pod is a ship that was grown rather than built: a kernel with three curved arms, which turns slowly
-// as it drifts, a light at the end of every arm.
-const (
-	seedPodLasts = 30 * stepsPerSecond
-	seedPodWidth = 7
-	seedPodArms  = 3
-	// seedPodTurn is how long it takes to turn round once.
-	seedPodTurn = 9 * stepsPerSecond
-)
-
-var (
-	seedKernelColor = frame.Color{R: 255, G: 150, B: 190}
-	seedArmColor    = frame.Color{R: 201, G: 110, B: 255}
-	seedTipColor    = frame.Color{R: 170, G: 240, B: 120}
-)
-
-func drawSeedPod(f *frame.Frame, since int, way uint32, sky skyBand) {
-	const middle = seedPodWidth / 2
-	crossed := float32(since) / seedPodLasts
-	x := mirroredColumn(columnOnTheWay(seedPodWidth, crossed)+middle, way)
-	y := rowOnTheWay(way, sky, seedPodWidth, crossed) + middle
-	glowAt(f, x, y, seedKernelColor, 240+60*breath(uint64(since), 3*stepsPerSecond))
-	for arm := range seedPodArms {
-		root := since*wholeTurn/seedPodTurn + arm*wholeTurn/seedPodArms
-		for out := 1; out <= middle; out++ {
-			// Each further part of an arm lies further back, which is what curves it
-			angle := root - (out-1)*wholeTurn/12
-			reach := float32(out)
-			color, level := seedArmColor, float32(208)
-			if out == middle {
-				color, level = seedTipColor, 190+110*breath(uint64(since+arm*stepsPerSecond), 3*stepsPerSecond)
+// drawBubbles draws a large bubble that two smaller ones roll round, all of it within four LEDs of the middle. Each
+// is a skin of light that is darker inside, and the heart of the large one glows at the given level.
+func drawBubbles(f *frame.Frame, x, y float32, since int, heart float32, way uint32) {
+	const reach, rollSteps = 4, 11 * stepsPerSecond
+	roll := since * wholeTurn / rollSteps
+	bubbles := [...]struct{ x, y, radius float32 }{
+		{0, 0, 2.4},
+		{2.6 * cosTurn(roll), 2.6 * sinTurn(roll), 1.4},
+		{2.9 * cosTurn(roll+wholeTurn*2/5), 2.9 * sinTurn(roll+wholeTurn*2/5), 0.9},
+	}
+	for down := -reach; down <= reach; down++ {
+		for across := -reach; across <= reach; across++ {
+			skin := float32(0)
+			for _, bubble := range bubbles {
+				away := float32(math.Hypot(float64(float32(across)-bubble.x), float64(float32(down)-bubble.y)))
+				cover := clampUnit(bubble.radius + 0.5 - away)
+				skin = max(skin, cover*(0.35+0.65*clampUnit(away-bubble.radius+1.5)))
 			}
-			glowAt(f, x+reach*cosTurn(angle), y+reach*sinTurn(angle), color, level)
+			glowAt(f, mirroredColumn(x+float32(across), way), y+float32(down), bubbleColor, 230*skin)
 		}
 	}
-}
-
-// The caller goes by with one lamp, with which it says one, two, three. Then it waits for an answer, gets none,
-// and says it again.
-const (
-	callerLasts  = 26 * stepsPerSecond
-	callerHeight = 6
-	// callPeriod is a call and the wait after it, and callBeat the time of one blink and the dark after it.
-	callPeriod = 6 * stepsPerSecond
-	callBeat   = 10
-)
-
-var (
-	callerPicture = newStamp(map[byte]frame.Color{
-		'h': {R: 64, G: 98, B: 156}, 'l': {R: 104, G: 146, B: 200}, 'd': {R: 30, G: 50, B: 92},
-	},
-		"dd..ll.",
-		".hhhhhl",
-		"dd.dd..")
-	callColor = frame.Color{R: 255, G: 226, B: 170}
-	// callBeats has a blink in every beat that is set: one, two, three.
-	callBeats = [...]bool{true, false, false, true, true, false, false, true, true, true}
-)
-
-func drawCaller(f *frame.Frame, since int, way uint32, sky skyBand) {
-	crossed := float32(since) / callerLasts
-	x := nearestLed(columnOnTheWay(callerPicture.width, crossed))
-	y := int(rowOnTheWay(way, sky, callerHeight, crossed)+0.5) + 2
-	printShip(f, callerPicture, x, y, way)
-	call := since % callPeriod
-	if beat := call / callBeat; beat < len(callBeats) && callBeats[beat] && call%callBeat < callBeat*2/3 {
-		lampX, lampY := mirroredColumn(float32(x+3), way), float32(y-1)
-		glowAt(f, lampX, lampY, callColor, 210)
-		flare(f, lampX, lampY, 2, callColor, 200)
-	}
-}
-
-// The scout is hardly more than a spark. It darts from one place to the next, up and down across the sky, and
-// holds still for a moment at each to get its bearings.
-const (
-	scoutLegs  = 8
-	scoutLeg   = stepsPerSecond
-	scoutLasts = scoutLegs * scoutLeg
-	// scoutHeight is the rows that it darts up and down in.
-	scoutHeight  = 7
-	scoutTrail   = 5
-	scoutOutside = 4
-)
-
-var (
-	scoutColor      = frame.Color{R: 190, G: 236, B: 130}
-	scoutTrailColor = frame.Color{R: 96, G: 255, B: 112}
-)
-
-func drawScout(f *frame.Frame, since int, way uint32, sky skyBand) {
-	for behind := scoutTrail; behind > 0; behind-- {
-		if since < behind {
-			continue
-		}
-		x, y := scoutPlace(since-behind, way, sky)
-		glowAt(f, x, y, scoutTrailColor, 82*(1-float32(behind)/(scoutTrail+1)))
-	}
-	x, y := scoutPlace(since, way, sky)
-	glowAt(f, x, y, scoutColor, 230)
-	wing := 57 + 38*breath(uint64(since), 12)
-	glowAt(f, x-1, y, scoutTrailColor, wing)
-	glowAt(f, x+1, y, scoutTrailColor, wing)
-}
-
-// scoutPlace is where the scout is, a number of steps after it came.
-func scoutPlace(since int, way uint32, sky skyBand) (x, y float32) {
-	leg := since / scoutLeg
-	// It has arrived well before the leg is over
-	along := ease(float32(since%scoutLeg) / (scoutLeg * 0.6))
-	fromX, fromY := scoutStop(leg, way, sky)
-	toX, toY := scoutStop(leg+1, way, sky)
-	return mirroredColumn(fromX+(toX-fromX)*along, way), fromY + (toY-fromY)*along
-}
-
-// scoutStop is a place where the scout holds still, by turns high and low. The first and the last are out of
-// sight.
-func scoutStop(stop int, way uint32, sky skyBand) (x, y float32) {
-	// Whole LEDs, or its light would be shared out and dim just where it stops to be seen
-	x = float32(-scoutOutside + (frame.Width+2*scoutOutside)*stop/scoutLegs)
-	depth := 0.4 * shareOf(way, uint32(stop)+5)
-	if stop%2 == 1 {
-		depth = 1 - depth
-	}
-	y = rowOnTheWay(way, sky, scoutHeight, float32(stop)/scoutLegs) + depth*(scoutHeight-1)
-	return x, float32(int(y + 0.5))
+	glowAt(f, mirroredColumn(x, way), y, heartColor, heart)
 }

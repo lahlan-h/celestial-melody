@@ -16,17 +16,20 @@ type visitor struct {
 	weight int
 	// draw paints it as it is the given number of steps after it came, onto a picture that is black but for
 	// it. way differs from one visit to the next, for a visitor that does not always come the same way. It
-	// stays within the rows of the sky, comes in from an edge or out of the dark and leaves the same way, and
-	// must not allocate.
+	// lights nothing outside the rows of the sky, comes in from the left or the right edge or out of the dark
+	// and leaves the same way, and must not allocate.
 	draw func(f *frame.Frame, since int, way uint32, sky skyBand)
 }
 
-// skyBand is the rows of a page where its sky is open, from top to bottom, both within it.
+// skyBand is the rows of a page, from top to bottom and both within it, where nothing is written from one side
+// of the panel to the other. A visitor keeps to them for the whole of its crossing: one that went higher or
+// lower would pass behind a widget or the time and be cut off where nothing can be seen to hide it.
 type skyBand struct{ top, bottom int }
 
-// visitors lists everything that may come. Each of the four files it is put together from holds the visitors of
+// visitors lists everything that may come. Each of the five files it is put together from holds the visitors of
 // one kind.
-var visitors = slices.Concat(phenomenonVisitors, spacecraftVisitors, strangerVisitors, whimsyVisitors)
+var visitors = slices.Concat(phenomenonVisitors, spacecraftVisitors, strangerVisitors, whimsyVisitors,
+	newcomerVisitors)
 
 const (
 	// visitSlotSeconds is how often a visitor comes: once in every twenty minutes of the clock, at a moment of
@@ -53,11 +56,9 @@ type visits struct {
 	// page tells the pages apart, so that they are not visited at the same moments by the same things.
 	page uint32
 	sky  skyBand
-	// isOpen is where a visitor may show if nothing else does: not where the page writes, nor right beside it.
-	isOpen [frame.Height][frame.Width]bool
-	// backdrop is what the page draws only to set its scene, which a visitor may pass in front of: the bare
-	// rings of the orbits, and nothing for a page whose sky is black. An LED that shows anything else is the
-	// page's own and stays as it is.
+	// backdrop is what the page draws only to set its scene, as it is in this frame, which a visitor passes in
+	// front of: the rings and trails of the orbits, the stars over the Earth. An LED that shows anything else is
+	// the page's own and stays as it is.
 	backdrop *frame.Frame
 
 	// lastSecond is the clock on the wall as the last frame had it, if isWatching: a visitor comes only when its
@@ -73,23 +74,13 @@ type visits struct {
 	picture frame.Frame
 }
 
-// blackSky is the backdrop of a page that draws nothing behind what it shows.
-var blackSky frame.Frame
-
-// newVisits prepares the visits to a page. isWritten reports where the page writes, or so near that a light
-// there would be read as part of it.
-func newVisits(page uint32, sky skyBand, backdrop *frame.Frame, isWritten func(x, y int) bool) *visits {
-	made := &visits{page: page, sky: sky, backdrop: backdrop}
-	for y := visitMargin; y < frame.Height-visitMargin; y++ {
-		for x := visitMargin; x < frame.Width-visitMargin; x++ {
-			made.isOpen[y][x] = !isWritten(x, y)
-		}
-	}
-	return made
+// newVisits prepares the visits to a page.
+func newVisits(page uint32, sky skyBand, backdrop *frame.Frame) *visits {
+	return &visits{page: page, sky: sky, backdrop: backdrop}
 }
 
-// draw puts the visitor of the moment, if there is one, wherever the finished page is open and shows nothing
-// but its backdrop.
+// draw puts the visitor of the moment, if there is one, wherever the finished page shows nothing but its
+// backdrop.
 func (v *visits) draw(f *frame.Frame, in *Inputs) {
 	v.follow(in)
 	if v.visitor == nil {
@@ -101,11 +92,8 @@ func (v *visits) draw(f *frame.Frame, in *Inputs) {
 	}
 	v.picture.Clear()
 	v.visitor.draw(&v.picture, int(stepsIn(in.Tick-v.cameAt, in)), v.way, v.sky)
-	for y := visitMargin; y < frame.Height-visitMargin; y++ {
+	for y := v.sky.top; y <= v.sky.bottom; y++ {
 		for x := visitMargin; x < frame.Width-visitMargin; x++ {
-			if !v.isOpen[y][x] {
-				continue
-			}
 			lit := v.picture.At(x, y)
 			if shown := f.At(x, y); lit != (frame.Color{}) && (shown == (frame.Color{}) || shown == v.backdrop.At(x, y)) {
 				f.Set(x, y, lit)

@@ -91,10 +91,17 @@ func TestAVisitorCoversNothingThatAPageShows(t *testing.T) {
 	for _, page := range visitedPages {
 		for _, visitor := range everyVisitor() {
 			t.Run(page.scene+"-"+visitor.name, func(t *testing.T) {
-				shown, visits := 0, visitsOf(t, mustMake(t, page.scene))
+				// The backdrop is what a scene of its own has just drawn of it, at the same moment
+				shown, unvisited := 0, mustMake(t, page.scene)
+				visits := visitsOf(t, unvisited)
+				var unseen frame.Frame
+				isOffStage := func(x, y int) bool {
+					return y < visits.sky.top || y > visits.sky.bottom || x < visitMargin || x >= frame.Width-visitMargin
+				}
 				for _, way := range []uint32{0, 1, 77, 4242} {
 					for since := 0; since < visitor.lasts; since++ {
 						visited, plain := drawVisit(t, page.scene, page.moment, visitor, uint64(since), way)
+						unvisited.Draw(&unseen, page.moment.at(uint64(since)))
 						for y := range frame.Height {
 							for x := range frame.Width {
 								with, without := visited.At(x, y), plain.At(x, y)
@@ -105,7 +112,7 @@ func TestAVisitorCoversNothingThatAPageShows(t *testing.T) {
 								if without != (frame.Color{}) && without != visits.backdrop.At(x, y) {
 									t.Fatalf("step %d: it changes (%d,%d), where the page shows something", since, x, y)
 								}
-								if !visits.isOpen[y][x] {
+								if isOffStage(x, y) {
 									t.Fatalf("step %d: it lights (%d,%d), beside what the page writes or at its edge", since, x, y)
 								}
 							}
@@ -116,6 +123,91 @@ func TestAVisitorCoversNothingThatAPageShows(t *testing.T) {
 					t.Error("it is never seen")
 				}
 			})
+		}
+	}
+}
+
+// A star or the trail of a planet only sets the scene: one that showed through a visitor would be a stray dot on
+// it, or cut it in two.
+func TestAVisitorPassesInFrontOfTheStarsAndTheTrails(t *testing.T) {
+	for _, page := range visitedPages {
+		unvisited := mustMake(t, page.scene)
+		backdrop := visitsOf(t, unvisited).backdrop
+		var unseen frame.Frame
+		inFront := 0
+		for since := range uint64(passingLight.lasts) {
+			visited, plain := drawVisit(t, page.scene, page.moment, &passingLight, since, 0)
+			unvisited.Draw(&unseen, page.moment.at(since))
+			for y := range frame.Height {
+				for x := range frame.Width {
+					isScenery := backdrop.At(x, y) != (frame.Color{}) && plain.At(x, y) == backdrop.At(x, y)
+					if !isScenery || visited.At(x, y) == plain.At(x, y) {
+						continue
+					}
+					inFront++
+				}
+			}
+		}
+		if inFront == 0 {
+			t.Errorf("%s: the visitor passes in front of nothing that sets the scene", page.scene)
+		}
+	}
+}
+
+// The owner's words: "I don't like how the widget blocks them." A visitor that lit an LED outside the rows of its
+// sky would lose that part of itself behind a widget or the time, so none ever does.
+func TestAVisitorKeepsToTheOpenSkyForItsWholeCrossing(t *testing.T) {
+	for _, sky := range []skyBand{planetsSky, earthSky} {
+		for index := range visitors {
+			visitor := &visitors[index]
+			var alone frame.Frame
+			for way := range uint32(48) {
+				for since := range visitor.lasts {
+					alone.Clear()
+					visitor.draw(&alone, since, way*2654435761+way, sky)
+					for y := range frame.Height {
+						for x := range frame.Width {
+							if (y < sky.top || y > sky.bottom) && alone.At(x, y) != (frame.Color{}) {
+								t.Fatalf("%s, way %d, step %d: it lights (%d,%d), outside the rows %d to %d of its sky",
+									visitor.name, way, since, x, y, sky.top, sky.bottom)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A visitor that spent its crossing behind the Earth or the sun would be as good as none.
+func TestAVisitorIsSeenForMostOfItsCrossing(t *testing.T) {
+	const leastSeenOfThree = 2
+	for _, page := range visitedPages {
+		sky := visitsOf(t, mustMake(t, page.scene)).sky
+		for index := range visitors {
+			visitor := &visitors[index]
+			lit, seen := 0, 0
+			var alone frame.Frame
+			for _, way := range []uint32{0, 1, 77, 4242} {
+				for since := 0; since < visitor.lasts; since += 3 {
+					alone.Clear()
+					visitor.draw(&alone, since, way, sky)
+					visited, plain := drawVisit(t, page.scene, page.moment, visitor, uint64(since), way)
+					for y := range frame.Height {
+						for x := visitMargin; x < frame.Width-visitMargin; x++ {
+							if alone.At(x, y) != (frame.Color{}) {
+								lit++
+							}
+							if visited.At(x, y) != plain.At(x, y) {
+								seen++
+							}
+						}
+					}
+				}
+			}
+			if seen*3 < lit*leastSeenOfThree {
+				t.Errorf("%s on %s: %d of its %d lit LEDs are seen, want two in three", visitor.name, page.scene, seen, lit)
+			}
 		}
 	}
 }

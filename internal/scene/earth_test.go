@@ -200,10 +200,10 @@ func TestTheStarsRunUpToTheTopOfThePage(t *testing.T) {
 		var without frame.Frame
 		bare.Draw(&without, &inputs)
 		stars := 0
-		for y := range WidgetHeight + 2 {
+		// The rows of the widgets, which the stars used to be kept out of
+		for y := range earthSky.top {
 			for x := range frame.Width {
-				// Where isWritten keeps a visitor out is where the stars used to be kept out as well
-				if isWritten(x, y) && picture.At(x, y) != without.At(x, y) {
+				if picture.At(x, y) != without.At(x, y) {
 					stars++
 				}
 			}
