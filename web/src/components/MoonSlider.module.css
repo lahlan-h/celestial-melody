@@ -1,0 +1,82 @@
+.words {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: 20px;
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+}
+
+.slide {
+  position: relative;
+  height: 50px;
+  touch-action: none;
+  transition: opacity var(--motion-quick) var(--ease-standard);
+}
+
+.slide[data-disabled="true"] {
+  opacity: 0.4;
+}
+
+/* The browser's own slider is there for the keyboard and the screen reader; the Moon is what is seen */
+.range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  touch-action: none;
+}
+
+.track {
+  position: absolute;
+  top: 23px;
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.filled {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #29617C, #ADD8E6);
+  transform-origin: 0 50%;
+}
+
+.moon {
+  position: absolute;
+  top: 25px;
+  left: 0;
+  overflow: visible;
+  width: 48px;
+  height: 48px;
+  margin: -24px;
+  pointer-events: none;
+}
+
+.night {
+  fill: var(--moon-night);
+}
+
+.seas {
+  fill: #5F9AB4;
+  opacity: 0.38;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--link);
+  stroke-width: 1.25;
+}
+
+.range:focus-visible ~ .moon .edge {
+  stroke: var(--text);
+  stroke-width: 2.5;
+}

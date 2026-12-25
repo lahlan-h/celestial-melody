@@ -1,0 +1,45 @@
+#!/bin/sh
+# Runs at every boot before /data is mounted (celestial-data-check.service): repairs the data filesystem,
+# or makes a new one when an erase was asked for.
+#
+# The erase happens here and not when it is asked for, because here nothing can be using the filesystem:
+# it is not mounted yet. celestial-erase-data.service only leaves the request and restarts the Pi. The
+# request is removed after the new filesystem is complete, so a power cut in the middle repeats the erase
+# at the next boot.
+#
+# Frozen: installed once by provision.sh and never updated.
+set -u
+
+IMAGE=/var/lib/celestial/data.img
+ERASE_REQUEST=/var/lib/celestial/erase-requested
+
+if [ -e "$ERASE_REQUEST" ]; then
+  echo "celestial: an erase of the storage was asked for"
+  /usr/local/lib/celestial/format-data "$IMAGE" || exit 1
+  rm -f "$ERASE_REQUEST"
+  sync "$(dirname "$ERASE_REQUEST")"
+  exit 0
+fi
+
+# e2fsck is given a loop device, not the file itself. On a damaged filesystem it can write to a block number
+# far beyond the end; a device refuses that, but a file accepts it by growing. Measured with e2fsprogs
+# 1.47.2: a 1 GiB image with noise over its first megabytes came out of `e2fsck -y` as a sparse file of
+# 13 TB, and the next erase then tried to allocate all of it.
+device="$(losetup --find --show "$IMAGE")" || {
+  echo "celestial: could not attach $IMAGE to a loop device; /data stays unmounted" >&2
+  exit 1
+}
+# The EXIT trap must also run when systemd ends this unit with a signal
+trap 'losetup --detach "$device"' EXIT
+trap 'exit 1' HUP INT TERM
+
+# -y answers yes to every repair, as fsck.repair=yes on the kernel command line does for the root
+# filesystem: nobody will ever be there to answer.
+e2fsck -y "$device"
+status=$?
+# 1 and 2 both mean errors were found and corrected (2 adds advice that applies to a mounted filesystem)
+if [ "$status" -le 2 ]; then
+  exit 0
+fi
+echo "celestial: e2fsck could not repair $IMAGE (exit status $status); /data stays unmounted" >&2
+exit 1

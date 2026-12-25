@@ -1,0 +1,64 @@
+.grid {
+  display: grid;
+  /* Or the browser would scroll after the photos that change places while one is dragged */
+  overflow-anchor: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--border);
+  /* Holding a photo moves it, so the phone must not offer to save or select it */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.photo img,
+.ghost {
+  display: block;
+  object-fit: cover;
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+}
+
+.grid[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.held {
+  opacity: 0.25;
+}
+
+.ghost {
+  position: fixed;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  width: 124px;
+  height: 124px;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 40%);
+  /* Out of sight until it is put under the finger */
+  transform: translate(-200%, -200%);
+  pointer-events: none;
+}
+
+.upload {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-tiny);
+}

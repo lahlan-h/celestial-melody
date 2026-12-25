@@ -1,0 +1,117 @@
+/* One screen without scrolling: the panel takes whatever height is left */
+.home {
+  display: flex;
+  flex-direction: column;
+  height: var(--page-height);
+  min-height: 400px;
+}
+
+.panel {
+  flex: 1;
+  min-height: 128px;
+  margin: 14px 0 6px;
+}
+
+/* About the size the panel will have, which depends on the height of the screen */
+.waiting {
+  width: min(100%, max(128px, var(--page-height) - 330px));
+  margin: 24px auto;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+}
+
+.screens {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.controls {
+  display: flex;
+  gap: 24px;
+  margin-top: 16px;
+}
+
+.state {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.brightness {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-height: 760px) {
+  .panel {
+    margin: 8px 0 0;
+  }
+
+  .action {
+    height: 46px;
+  }
+
+  .screens {
+    margin-top: 2px;
+  }
+
+  .controls {
+    margin-top: 10px;
+  }
+}
+
+@media (max-height: 620px) {
+  /* Room for a third line of the sentence and a line about what is wrong */
+  .panel {
+    min-height: 96px;
+  }
+
+  .action {
+    height: 44px;
+  }
+
+  .screens {
+    margin-top: 0;
+  }
+
+  .controls {
+    margin-top: 6px;
+  }
+}
+
+@media (max-width: 350px) {
+  .controls {
+    gap: 16px;
+  }
+}
+
+/* A page zoomed to about twice its size: the screens stand in two rows, and it scrolls */
+@media (max-width: 250px) {
+  .home {
+    height: auto;
+  }
+
+  .panel {
+    flex: none;
+    height: 160px;
+  }
+
+  .screens {
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+    gap: 8px;
+  }
+
+  /* Side by side, the brightness runs into its number */
+  .controls {
+    flex-direction: column;
+  }
+}

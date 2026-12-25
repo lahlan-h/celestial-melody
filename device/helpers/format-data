@@ -1,0 +1,58 @@
+#!/bin/sh
+# Makes the image file of the data filesystem anew, with an empty filesystem in it: everything that was in
+# it is lost, and it does not matter what state it was in or whether it was there at all.
+#   format-data /var/lib/celestial/data.img
+# provision.sh runs this once; check-data runs it at boot when the recovery page's "erase storage" was used.
+# The image must not be mounted.
+#
+# Frozen: installed once by provision.sh and never updated.
+set -eu
+
+IMAGE="${1:?usage: format-data <image file>}"
+# How large the image is, in bytes, as chosen when the device was set up
+SIZE_FILE=/var/lib/celestial/data.size
+DEFAULT_SIZE=4294967296
+# 65536 blocks of 4 KiB = 256 MiB that only root may use. The app (user celestial) is the only thing that
+# can fill /data, and it stops at this line, so the updater always has room: it refuses to start an
+# install with under 150 MB free and a release unpacks to at most 128 MB.
+ROOT_RESERVED_BLOCKS=65536
+
+# Writing a new filesystem under a mounted one would corrupt whatever still uses it
+if [ -e "$IMAGE" ] && [ -n "$(losetup --associated "$IMAGE")" ]; then
+  echo "celestial: $IMAGE is attached to a loop device, so it is mounted; not touching it" >&2
+  exit 1
+fi
+
+size="$(cat "$SIZE_FILE" 2> /dev/null || true)"
+case "$size" in
+  '' | *[!0-9]*)
+    echo "celestial: $SIZE_FILE does not say how large the image is; making it $DEFAULT_SIZE bytes" >&2
+    size="$DEFAULT_SIZE"
+    ;;
+esac
+
+# Never the old file: a damaged card can have cut it short, and e2fsck can have made it far too long.
+# fallocate reserves every block now, so a full root filesystem can never make a write to /data fail.
+rm -f "$IMAGE"
+umask 077
+fallocate --length "$size" "$IMAGE"
+
+# In /run because that is there from the first moment of the boot, when /tmp may not be yet
+skeleton="$(mktemp -d /run/celestial-skeleton.XXXXXX)"
+trap 'rm -rf "$skeleton"' EXIT
+install -d -o root -g root -m 0755 "$skeleton/releases" "$skeleton/state"
+install -d -o celestial -g celestial -m 0750 "$skeleton/app"
+
+echo "celestial: creating an ext4 filesystem in $IMAGE"
+# -d puts the directories in as the filesystem is made, so it never exists without them (a power cut
+#    between mkfs and a later mkdir would otherwise leave a /data the app cannot use and nothing repairs).
+# nodiscard: mkfs would otherwise punch the preallocated blocks out of the image file, and a full root
+#    filesystem could later make writes to /data fail.
+# lazy_*_init=0: write the inode tables and journal now, not from a kernel thread during the first hours
+#    of running, when SD card writes are being measured against the display.
+mkfs.ext4 -q -F -L celestial-data -E nodiscard,lazy_itable_init=0,lazy_journal_init=0 -d "$skeleton" "$IMAGE"
+tune2fs -r "$ROOT_RESERVED_BLOCKS" "$IMAGE" > /dev/null
+# Allocates again any block mkfs released while zeroing; changes no data
+fallocate --length "$size" "$IMAGE"
+sync "$IMAGE"
+echo "celestial: $IMAGE holds a new, empty filesystem"

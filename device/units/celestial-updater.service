@@ -1,0 +1,24 @@
+# The updater: installs releases from the registry and serves the recovery page on port 8081.
+[Unit]
+Description=celestial: updater
+Requires=celestial-select.service
+After=celestial-select.service
+PartOf=celestial-select.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=celestial-fallback@%n.service
+
+[Service]
+EnvironmentFile=-/etc/celestial/device.env
+ExecStart=/run/celestial/current/updater serve
+Restart=always
+RestartSec=5
+# See celestial-panel.service: OnFailure= only at the start limit
+RestartMode=direct
+# A change of release waits for every program of the old one to end
+TimeoutStopSec=10
+# Unpacking and checking a release takes seconds of processor time and a lot of writing. The app, which draws
+# the picture at the same time, goes first. (IOWeight= only counts with an I/O scheduler that knows weights;
+# device/acceptance/survey.sh prints the one in use.)
+CPUWeight=20
+IOWeight=20

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Celestial Melody: software</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 17px/1.45 system-ui, sans-serif; max-width: 34rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.3rem; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; }
+  dt { opacity: .7; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  #message { min-height: 1.5em; font-weight: 600; }
+  button { font: inherit; display: block; width: 100%; margin: .6rem 0; padding: .8rem; border-radius: .5rem;
+           border: 1px solid; background: none; color: inherit; }
+  button:disabled { opacity: .4; }
+  #erase { border-color: #c22; color: #c22; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Celestial Melody: software</h1>
+<p>This page comes from the updater and works when the rest of the device does not.</p>
+<dl>
+  <dt>Running</dt><dd id="running">…</dd>
+  <dt>Doing</dt><dd id="phase">…</dd>
+  <dt>Available</dt><dd id="available">…</dd>
+  <dt>Last check</dt><dd id="checked">…</dd>
+  <dt>Last result</dt><dd id="result">…</dd>
+</dl>
+<p id="unplug" hidden>The storage has stopped taking anything new, so nothing can be saved or installed. Your photos and
+  settings are still on it. Unplug the display, wait ten seconds and plug it in again: it repairs the storage as it
+  starts.</p>
+<p id="unrepaired" hidden>The storage could not be opened when the display started, so nothing can be saved or
+  installed. First unplug the display, wait ten seconds and plug it in again: that may be all it needs, and it loses
+  nothing. If this message comes back, erase the storage below. That deletes your photos and settings for good.</p>
+<p id="message" role="status"></p>
+<p id="locked" hidden><a id="dashboard">Open the dashboard</a></p>
+<button id="check">Check for a new version</button>
+<button id="install">Install</button>
+<button id="revert">Go back to previous version</button>
+<button id="erase" hidden>Erase storage</button>
+<script>
+"use strict";
+const doing = {
+  idle: "Nothing", checking: "Checking the registry", preparing: "Getting the update ready",
+  downloading: "Downloading", verifying: "Verifying the download",
+  testing: "Testing the new version", switching: "Switching; everything restarts in a moment",
+  confirming: "Watching the new version for a minute before keeping it",
+  reverting: "Going back; everything restarts in a moment",
+};
+const results = { installed: "Installed", rolled_back: "Went back", refused: "Not installed", interrupted: "Interrupted" };
+const buttons = ["check", "install", "revert", "erase"].map((id) => document.getElementById(id));
+let loadedVersion = null;
+
+function show(id, text) { document.getElementById(id).textContent = text; }
+
+function render(status) {
+  if (loadedVersion === null) loadedVersion = status.version;
+  // Another version answers: this page belongs to the one that is gone
+  if (status.version !== loadedVersion) { location.reload(); return; }
+
+  const idle = status.phase === "idle";
+  show("running", status.version + (status.running ? " (" + status.running.slot + ")" : ""));
+  show("phase", doing[status.phase] || status.phase);
+  show("available", status.available ? status.available.version
+    : status.checked_at && !status.error ? "Nothing newer" : "Not known; check first");
+  show("checked", status.checked_at
+    ? new Date(status.checked_at).toLocaleString() + (status.error ? ": " + status.error : "") : "Not since the last restart");
+  const last = status.last_result;
+  show("result", !last ? "None recorded" : (results[last.result] || last.result)
+    + (last.to_version ? " " + last.to_version : "") + (last.from_version ? " (from " + last.from_version + ")" : "")
+    + (last.reason ? ": " + last.reason : "") + (last.at ? " — " + new Date(last.at).toLocaleString() : ""));
+
+  const unrepaired = !status.data_usable && !status.data_mounted;
+  document.getElementById("unplug").hidden = status.data_usable || !status.data_mounted;
+  document.getElementById("unrepaired").hidden = !unrepaired;
+  document.getElementById("check").disabled = !idle;
+  document.getElementById("install").disabled = !idle || !status.available || status.pending !== "" || !status.data_usable;
+  document.getElementById("install").textContent = status.available ? "Install " + status.available.version : "Install";
+  document.getElementById("revert").disabled = !idle || !status.running || status.running.slot === "factory" || status.pending !== "";
+  document.getElementById("erase").hidden = !unrepaired;
+  document.getElementById("erase").disabled = false;
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/v1/status", { cache: "no-store" });
+    if (!response.ok) throw new Error(response.status);
+    render(await response.json());
+  } catch (error) {
+    // Expected while a new version starts; the next poll finds whoever answers then
+    show("phase", "Not answering; it is probably restarting. This page keeps trying.");
+    buttons.forEach((button) => { button.disabled = true; });
+  }
+}
+
+async function act(path, question) {
+  if (!confirm(question)) return;
+  show("message", "");
+  document.getElementById("locked").hidden = true;
+  try {
+    const response = await fetch(path, {
+      method: "POST", headers: { "X-Celestial": "1", "Content-Type": "application/json" }, body: "{}",
+    });
+    const body = await response.json();
+    document.getElementById("locked").hidden = response.status !== 401;
+    if (response.ok) render(body); else show("message", body.error || "That did not work (" + response.status + ").");
+  } catch (error) {
+    show("message", "The device did not answer; it may be restarting.");
+  }
+}
+
+document.getElementById("check").onclick = () => act("/v1/check", "Check the registry for a new version?");
+document.getElementById("install").onclick = () =>
+  act("/v1/install", "Install the new version? The display restarts and is watched for a minute.");
+document.getElementById("revert").onclick = () =>
+  act("/v1/revert", "Go back to the version before this one? The display restarts.");
+document.getElementById("erase").onclick = () =>
+  act("/v1/erase-data", "Have you unplugged the display and plugged it in again first? Erasing deletes all photos and "
+    + "settings for good, and the display restarts.");
+
+// The same name or address as this page, because the PIN is remembered for that one
+document.getElementById("dashboard").href = location.protocol + "//" + location.hostname + "/";
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

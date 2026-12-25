@@ -1,0 +1,31 @@
+# One start of this unit is one GENERATION: the selector decides which release runs, and the panel, the
+# app and the updater (which are PartOf= this unit) are restarted together from that one directory.
+# The selector starts a new generation with `systemctl restart --no-block celestial-select.service`.
+[Unit]
+Description=celestial: choose the release for this generation
+# Started as early in the boot as possible, so that the panel can show its boot dot within seconds: the
+# usual dependencies on sysinit.target and basic.target are dropped, and nothing here needs the network.
+DefaultDependencies=no
+# Runs after the attempt to mount /data has finished, whether it succeeded or failed. The fstab entry is
+# "nofail", so a failed mount does not hold the boot; After= without Requires= waits for the mount job
+# and then starts regardless (RequiresMountsFor= would fail this unit with the mount). There is
+# deliberately no Wants=data.mount: the mount is attempted once per boot by local-fs.target, never by a
+# generation, so that erasing the storage cannot race with a mount.
+After=data.mount
+# A generation is this unit and everything it wants. PartOf= on the three release units only restarts
+# those that are running; a unit that has reached its start limit is not running, and it is Wants= here
+# that starts it again with the next generation. The same goes for the deadline timer.
+Wants=celestial-panel.service celestial-app.service celestial-updater.service celestial-deadline.timer
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# select-generation runs `selector select`; if that fails it points /run/celestial/current at the factory
+# copy by fixed path, so this unit succeeds whenever /run can be written.
+ExecStart=/usr/local/lib/celestial/select-generation
+
+[Install]
+# The one unit to enable: it brings the others with it
+WantedBy=multi-user.target

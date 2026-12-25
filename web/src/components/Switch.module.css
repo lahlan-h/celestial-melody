@@ -1,0 +1,50 @@
+/* The switch itself is the padding too: a fingertip needs more than what is seen */
+.switch {
+  display: block;
+  flex: none;
+  width: 60px;
+  height: 50px;
+  padding: 8px 2px;
+}
+
+.tray {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 56px;
+  height: 34px;
+  border-radius: 17px;
+  background: var(--quiet);
+}
+
+.tray::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--button-fill);
+  opacity: 0;
+  transition: opacity var(--motion-quick) var(--ease-standard);
+}
+
+.switch[aria-checked="true"] .tray::before {
+  opacity: 1;
+}
+
+.ball {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 33%);
+}
+
+.switch[aria-checked="true"] .ball {
+  transform: translateX(22px);
+}
+
+.slides {
+  transition: transform var(--motion-quick) var(--ease-ball);
+}

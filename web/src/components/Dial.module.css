@@ -1,0 +1,80 @@
+.navigation {
+  position: fixed;
+  z-index: 3;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  /* The same sky as behind the page, so that the page goes under it */
+  background: var(--sky) bottom / 100% 100lvh no-repeat;
+}
+
+/* What scrolls fades out before it gets there */
+.navigation::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 22px;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--sky-middle) 20%, var(--sky-foot)));
+  pointer-events: none;
+}
+
+.dial {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 0 8px;
+}
+
+.scale {
+  display: block;
+  width: 100%;
+  height: 28px;
+}
+
+.stations {
+  display: flex;
+}
+
+.station {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 50px;
+  padding-bottom: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.station[aria-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.news {
+  align-self: flex-start;
+  width: 10px;
+  height: 10px;
+  margin: 9px -13px 0 3px;
+}
+
+@media (max-width: 350px) {
+  .station {
+    font-size: var(--text-tiny);
+  }
+}
+
+@media (max-width: 250px) {
+  .dial {
+    padding: 0 2px;
+  }
+
+  .station {
+    min-width: 0;
+    font-size: 11px;
+  }
+}

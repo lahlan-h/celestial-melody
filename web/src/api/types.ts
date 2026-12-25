@@ -1,0 +1,319 @@
+// The shapes of the app's API, as its routes send them. The mock server is typed against these too.
+
+/** A metric of the device: a real value, or the reason there is none. */
+export type Reading<T> = { value: T } | { unavailable: string };
+
+export interface Session {
+  version: string;
+  dev: boolean;
+  /** "needed" while the device is on its own hotspot waiting for Wi-Fi details, "joining" while it tries them. */
+  setup: "needed" | "joining" | "done";
+  locked: boolean;
+  pin_set: boolean;
+}
+
+export type Layout = "planets" | "weather" | "photos" | "now-playing";
+/** What a corner of the Planets screen can hold. */
+export type Widget = "none" | "date" | "temperature" | "weather" | "high-low" | "sunrise" | "sunset" | "moon";
+/** The four corners: top left, top right, bottom left, bottom right. */
+export type Corners = readonly [Widget, Widget, Widget, Widget];
+/** The corner of the Planets screen that counts the days until Christmas. */
+export type CountdownCorner = "none" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
+/** A piece for a special day. */
+export type Piece = "birthday" | "anniversary" | "valentines" | "new-year";
+export type Showing = Layout | "off" | "setup" | "test" | "special";
+export type Because =
+  | "chosen"
+  | "schedule"
+  | "music"
+  | "no-photos"
+  | "power"
+  | "heat"
+  | "special"
+  | "setup"
+  | "test"
+  // The weather of a coming hour or day, while somebody looks through the forecast
+  | "forecast";
+
+export interface DisplayStatus {
+  showing: Showing;
+  because: Because;
+  /**
+   * When the schedule next changes what is shown, in the display's own zone as time.now is, and what it shows
+   * then. Null when no change is coming.
+   */
+  until: string | null;
+  then: Layout | "off" | null;
+  /** What was chosen by hand is showing although the schedule asks for something else. */
+  by_hand: boolean;
+  /** The chosen layout, whatever is showing instead of it. */
+  layout: Layout;
+  paused: boolean;
+  photo: { id: string; album_id: string; album_name: string } | null;
+  /** The screen that is taking its turn between two photos, or empty. `showing` is "photos" then. */
+  between: "planets" | "weather" | "";
+  /** The piece for a special day that is playing, or empty. */
+  piece: Piece | "";
+  brightness: number;
+  /** From 30 November to 24 December, by the display's own calendar. */
+  christmas_countdown_offered: boolean;
+  /** A test pattern's name, or empty. */
+  scene: string;
+  scenes: string[];
+}
+
+export type SlideshowAction = "pause" | "resume" | "next" | "previous";
+
+/** In the order an install goes through them. */
+export type UpdatePhase =
+  | "idle"
+  | "checking"
+  | "preparing"
+  | "downloading"
+  | "verifying"
+  | "testing"
+  | "switching"
+  | "confirming"
+  // Going back to the version before is a single step
+  | "reverting";
+
+export interface UpdaterStatus {
+  version: string;
+  running: { id: string; slot: string } | null;
+  current: string;
+  previous: string;
+  pending: string;
+  data_usable: boolean;
+  /** False with `data_usable` false for a card that could not be opened at the start: only that can be erased. */
+  data_mounted: boolean;
+  phase: UpdatePhase;
+  available: { id: string; version: string } | null;
+  /** Empty when nothing has been checked since the start. */
+  checked_at: string;
+  last_result: {
+    at: string;
+    result: "installed" | "rolled_back" | "refused" | "interrupted";
+    reason: string;
+    from_version: string;
+    to_version: string;
+  } | null;
+  /** Why the last check failed, or empty. */
+  error: string;
+}
+
+export interface Status {
+  version: string;
+  uptime_seconds: number;
+  ready: boolean;
+  network: {
+    /** On the home Wi-Fi. */
+    online: boolean;
+    /** The internet answers through it too. */
+    internet: boolean;
+    address: string;
+    wifi: { ssid: string; signal_dbm: number } | null;
+  };
+  time: { now: string; zone: string; synced: boolean };
+  storage: {
+    directory: string;
+    /** Nothing can be kept: a change is refused, or gone when the display is next unplugged. */
+    read_only: boolean;
+    total_bytes: number;
+    free_bytes: number;
+    photos_bytes: number;
+    photo_count: number;
+  };
+  display: DisplayStatus;
+  thermal: {
+    stage: "normal" | "dimming" | "off" | "unknown";
+    brightness_cap_percent: number;
+    panel_off: boolean;
+  };
+  device: {
+    temperature_celsius: Reading<number>;
+    uptime_seconds: Reading<number>;
+    memory: Reading<{ total_bytes: number; available_bytes: number }>;
+    load: Reading<{ one: number; five: number; fifteen: number }>;
+    disk: Reading<{ total_bytes: number; free_bytes: number }>;
+    throttle: Reading<Record<string, boolean>>;
+    under_voltage: Reading<boolean>;
+    wifi: Reading<{ interface: string; signal_dbm: number }>;
+  };
+  panel: {
+    connected: boolean;
+    answered_ratio: number;
+    lit: boolean;
+    simulated: boolean;
+    last_disconnect: string;
+    /** What the panel says of itself and of its last seconds, for the acceptance scripts. Null of a simulated one. */
+    hello: Record<string, number> | null;
+    stats: Record<string, number> | null;
+  };
+  updater: { status: UpdaterStatus | null; error: string };
+}
+
+export interface Place {
+  name: string;
+  region: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+}
+
+export interface ScheduleEntry {
+  /** HH:MM in the display's zone. An entry may cross midnight. */
+  from: string;
+  to: string;
+  show: Layout | "off";
+}
+
+export interface Settings {
+  brightness: number;
+  layout: Layout;
+  /** The on/off switch. "off" goes back to "on" at the schedule's next change. */
+  power: "on" | "off";
+  /** The display's own note of when that was, or null. */
+  switched_off_at: string | null;
+  planets: {
+    orbits: boolean;
+    trails: boolean;
+    corners: Corners;
+    /** While it is offered it stands in place of what that corner holds, and otherwise it does nothing. */
+    christmas_countdown: CountdownCorner;
+  };
+  photos: {
+    overlay: "none" | "clock" | "clock-weather";
+    interval_seconds: number;
+    order: "ordered" | "shuffled";
+    transition: "crossfade" | "fade" | "cut";
+    /** After so many photos Planets and Weather are shown too. 0 for never. */
+    info_every: number;
+  };
+  clock: { twenty_four_hour: boolean };
+  weather: { place: Place | null; units: "celsius" | "fahrenheit" };
+  music: { takes_over: boolean };
+  schedule: { enabled: boolean; entries: ScheduleEntry[] };
+  /** The dates are "YYYY-MM-DD", or null while none is set. */
+  special_days: {
+    birthday: string | null;
+    anniversary: string | null;
+    valentines: boolean;
+    new_year: boolean;
+    /** Snow and lights over every screen, all day on 25 December. */
+    christmas_decorations: boolean;
+    /** Confetti and bunting over every screen, all day on the birthday. */
+    birthday_decorations: boolean;
+  };
+  test_pattern: string;
+}
+
+/** Any part of the settings: groups are merged, the schedule's entries and the place are replaced whole. */
+export type SettingsPatch = {
+  [Key in keyof Settings]?: Settings[Key] extends object ? Partial<Settings[Key]> : Settings[Key];
+} & {
+  /** `was` is the list that the new one was made from. If the display holds another by now, it answers 409. */
+  schedule?: { was?: readonly ScheduleEntry[] };
+};
+
+export interface Album {
+  id: string;
+  name: string;
+  in_rotation: boolean;
+  photo_count: number;
+  cover_photo_id: string | null;
+}
+
+export interface Photo {
+  id: string;
+  added_at: string;
+}
+
+export interface AlbumWithPhotos extends Album {
+  photos: Photo[];
+}
+
+/** The names in internal/sky. */
+export type Condition =
+  | "clear"
+  | "partly-cloudy"
+  | "cloudy"
+  | "fog"
+  | "drizzle"
+  | "rain"
+  | "heavy-rain"
+  | "sleet"
+  | "snow"
+  | "thunderstorm";
+
+export interface CurrentWeather {
+  condition: Condition;
+  is_day: boolean;
+  description: string;
+  temperature: number;
+  feels_like: number;
+  humidity: number;
+  wind_speed: number;
+}
+
+export interface HourlyWeather {
+  time: string;
+  condition: Condition;
+  is_day: boolean;
+  temperature: number;
+  precipitation_chance: number;
+}
+
+export interface DailyWeather {
+  date: string;
+  condition: Condition;
+  high: number;
+  low: number;
+  precipitation_chance: number;
+  /** Null while the sun stays up or down all day. */
+  sunrise: string | null;
+  sunset: string | null;
+}
+
+export interface Weather {
+  place: Place | null;
+  units: Settings["weather"]["units"];
+  wind_unit: string;
+  fetched_at: string | null;
+  stale: boolean;
+  /** Why the last refresh failed, or empty. What was last known is still served. */
+  error: string;
+  current: CurrentWeather | null;
+  hourly: HourlyWeather[];
+  daily: DailyWeather[];
+}
+
+/** One entry of the forecast to preview on the panel, by its time or date exactly as Weather has it. */
+export type ForecastEntry = { hour: string } | { day: string };
+
+/** The days that the owner keeps and that cannot be played, with the display's reason for each. */
+export interface SpecialDaysReport {
+  refusals: Partial<Record<Piece, string>>;
+}
+
+export interface Spotify {
+  /** False when the device has no Spotify client id and secret. */
+  configured: boolean;
+  linked: boolean;
+  account: string;
+  error: string;
+  playing: { title: string; artist: string; album: string; is_playing: boolean } | null;
+}
+
+/** The switches of the preview on a computer. The route exists only there. */
+export interface DevSwitches {
+  music: boolean;
+  offline: boolean;
+  temperature_c: number;
+  clock_synced: boolean;
+  storage_full: boolean;
+  setup: "needed" | "done";
+  update: "none" | "available" | "installing" | "failed";
+  /** The time that the display pretends it is, by its own clock: "YYYY-MM-DDTHH:MM", or empty for the real one. */
+  now: string;
+}

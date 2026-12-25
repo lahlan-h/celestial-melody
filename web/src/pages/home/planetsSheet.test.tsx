@@ -1,0 +1,90 @@
+import { act } from "react";
+import { afterEach, beforeEach, expect, test } from "vitest";
+
+import { applyPatch } from "../../api/settings";
+import { StatusProvider } from "../../api/status";
+import type { CountdownCorner, Settings, SettingsPatch } from "../../api/types";
+import { clearResources } from "../../api/useResource";
+import SheetHost from "../../components/SheetHost";
+import { closeSheets, openSheet } from "../../router/sheets";
+import { fakeDisplay, render, settle } from "../../test/setup";
+import PlanetsSheet from "./sheets/planets";
+
+const open = async (isOffered: boolean, countdown: CountdownCorner = "none") => {
+  let settings = {
+    planets: { orbits: true, trails: false, corners: ["date", "none", "weather", "none"], christmas_countdown: countdown },
+    weather: { place: { name: "Hobart" }, units: "celsius" },
+  } as unknown as Settings;
+  const requests = fakeDisplay(({ method, path, body }) => {
+    if (path === "/api/status") {
+      return { body: { time: { now: "2026-12-10T12:00:00+11:00" }, display: { christmas_countdown_offered: isOffered } } };
+    }
+    if (method === "PATCH") settings = applyPatch(settings, body as SettingsPatch);
+    return { body: settings };
+  });
+  await render(
+    <StatusProvider>
+      <SheetHost findSheet={() => PlanetsSheet} />
+    </StatusProvider>,
+  );
+  await act(async () => openSheet("planets"));
+  await settle();
+  return () => requests.filter(({ method }) => method === "PATCH").map(({ body }) => body);
+};
+
+const findCountdown = () => document.querySelector("select");
+const choose = (corner: CountdownCorner) =>
+  act(async () => {
+    findCountdown()!.value = corner;
+    findCountdown()!.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+const readCorners = () =>
+  [...document.querySelectorAll('[aria-label="Which corner"] button')].map((each) => each.getAttribute("aria-label"));
+
+beforeEach(() => clearResources());
+
+afterEach(async () => {
+  closeSheets();
+  // The browser's history takes a moment
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+});
+
+test.each(["none", "top-left"] as const)("outside its days there is no countdown, with %s kept", async (countdown) => {
+  await open(false, countdown);
+  expect(document.body.textContent).toContain("Show orbits");
+  expect(findCountdown()).toBeNull();
+  expect(document.body.textContent).not.toContain("Christmas");
+  expect(readCorners()[0]).toBe("Top left: Date");
+});
+
+test("in its days the countdown is offered, says what it stands in place of, and is off until it is chosen", async () => {
+  await open(true);
+  expect(findCountdown()!.labels![0]!.textContent).toContain("Christmas countdown");
+  expect(document.body.textContent).toContain("In place of what that corner shows, until 24 December");
+  expect(findCountdown()!.value).toBe("none");
+  expect([...findCountdown()!.options].map(({ text }) => text)).toEqual([
+    "Off", "Top left", "Top right", "Bottom left", "Bottom right",
+  ]);
+  expect(readCorners()).toEqual(["Top left: Date", "Top right: Empty", "Bottom left: Weather", "Bottom right: Empty"]);
+});
+
+test("the countdown can stand in each corner and be taken off again, and the corners keep what they hold", async () => {
+  const sent = await open(true);
+  const corners = ["top-left", "top-right", "bottom-left", "bottom-right", "none"] as const;
+  for (const corner of corners) {
+    await choose(corner);
+    await settle();
+    expect(findCountdown()!.value).toBe(corner);
+  }
+  expect(sent()).toEqual(corners.map((corner) => ({ planets: { christmas_countdown: corner } })));
+});
+
+test("a corner that counts says so, and is not marked as empty", async () => {
+  await open(true, "bottom-right");
+  expect(findCountdown()!.value).toBe("bottom-right");
+  expect(readCorners()).toEqual([
+    "Top left: Date", "Top right: Empty", "Bottom left: Weather", "Bottom right: Christmas countdown",
+  ]);
+  const marks = [...document.querySelectorAll('[aria-label="Which corner"] button')].map((each) => each.textContent);
+  expect(marks).toEqual(["", "+", "", ""]);
+});

@@ -1,0 +1,3 @@
+# The built dashboard. .gitkeep is tracked so that the Go package builds without it.
+/dist/*
+!/dist/.gitkeep

@@ -1,0 +1,59 @@
+.grab {
+  position: relative;
+  flex: none;
+  padding: 0 var(--gutter);
+  touch-action: none;
+}
+
+.grab::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 9px auto 0;
+  border-radius: 2px;
+  background: var(--quiet);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 54px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  /* Keeps a title of two lines clear of the handle, and is within the height of one line */
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sheet-title);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.close {
+  min-width: 48px;
+  min-height: 48px;
+  color: var(--link);
+  font-weight: 600;
+  text-align: right;
+}
+
+.back {
+  composes: close;
+  text-align: left;
+}
+
+.body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--gutter) calc(20px + env(safe-area-inset-bottom));
+}
+
+/* It fades at the foot while there is more below */
+.body[data-more="true"] {
+  mask: linear-gradient(#000000 calc(100% - 52px), transparent);
+}

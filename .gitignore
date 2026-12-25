@@ -1,10 +1,12 @@
-# node
-node_modules
-
 # claude
 CLAUDE.md
 .claude
 
-# secrets 
+# secrets
 .env*
 !.env.example
+
+# build output
+/build
+/panel/build
+node_modules

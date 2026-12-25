@@ -1,0 +1,43 @@
+.frame {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+.header,
+.main {
+  width: 100%;
+  max-width: var(--page-width);
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: var(--header-height);
+  padding: 0 var(--gutter);
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.logo {
+  display: block;
+  flex: none;
+}
+
+.saving {
+  visibility: hidden;
+  margin-left: auto;
+  font-weight: 400;
+}
+
+/* Most changes are taken at once, and then there is nothing to say */
+.saving[data-state="saving"] {
+  visibility: visible;
+  transition: visibility 0s var(--motion-patience);
+}
+
+.main {
+  overflow-x: clip;
+  padding: 0 var(--gutter) calc(var(--navigation-height) + env(safe-area-inset-bottom));
+}

@@ -1,0 +1,45 @@
+#!/bin/sh
+# Runs when a unit of the running generation has hit its start limit. celestial-fallback@.service runs
+# this with the failed unit's name.
+#
+# What to do about it is the selector's decision (roll back, mark the release bad, or at the factory copy
+# wait and start the unit again). This wrapper exists so that the last rung never ends in a unit that stays
+# failed: if the selector itself fails, the same is done here after the same 30 seconds.
+#
+# Frozen: installed once by provision.sh and never updated.
+set -u
+
+SELECTOR=/usr/local/lib/celestial/selector
+unit="${1:?usage: unit-kept-failing <unit name>}"
+
+# systemd also starts this when a unit fails while it is being STOPPED (it ignored SIGTERM, or exited with
+# an error), which happens as the old generation makes way for a new one. The selector would then blame the
+# release that is just starting. The two are told apart by what comes next: a unit that is being restarted
+# has a job queued or is already running again; one at its start limit is failed and has neither. (The
+# failed unit's result in MONITOR_SERVICE_RESULT cannot tell them apart: measured with systemd 257, it is
+# "exit-code" in both cases.)
+# Both are asked for at once: between two questions the restart can finish, and "failed" from before it with
+# "no job" from after it would look like a unit at its start limit.
+properties="$(systemctl show --property=ActiveState,Job "$unit")"
+state="$(printf '%s\n' "$properties" | sed -n 's/^ActiveState=//p')"
+job="$(printf '%s\n' "$properties" | sed -n 's/^Job=//p')"
+# No answer at all counts as failed: OnFailure= does not come a second time for a unit that stays failed
+if [ -n "$state" ] && { [ "$state" != failed ] || [ "${job:-0}" != 0 ]; }; then
+  echo "celestial: $unit failed while it was being restarted (now $state); nothing to fall back from" >&2
+  exit 0
+fi
+
+"$SELECTOR" fallback "$unit" && exit 0
+
+sleep 30
+# As the selector does it: at the factory copy only the failed unit is started again, because a new
+# generation would also stop the updater, the only way out from there. Anywhere else a new generation is
+# what gets the device to the factory copy when the selector cannot run.
+if grep -Eq '"slot"[[:space:]]*:[[:space:]]*"factory"' /run/celestial/select.json 2> /dev/null; then
+  echo "celestial: selector fallback $unit failed; starting the unit again regardless" >&2
+  systemctl reset-failed "$unit"
+  exec systemctl start --no-block "$unit"
+fi
+echo "celestial: selector fallback $unit failed; restarting the generation regardless" >&2
+systemctl reset-failed 'celestial-*'
+exec systemctl restart --no-block celestial-select.service

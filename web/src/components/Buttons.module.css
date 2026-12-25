@@ -1,0 +1,46 @@
+.primary {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 22px;
+  border-radius: 26px;
+  background: var(--button-fill);
+  color: var(--button-text);
+  font-weight: 600;
+  text-align: center;
+}
+
+.primary:active:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.text {
+  min-width: 44px;
+  min-height: 48px;
+  color: var(--link);
+  font-weight: 600;
+}
+
+.text:active:not(:disabled) {
+  opacity: 0.6;
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 20px;
+}
+
+@media (max-width: 350px) {
+  .primary {
+    padding: 0 14px;
+  }
+}

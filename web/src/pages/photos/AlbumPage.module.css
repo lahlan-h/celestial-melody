@@ -1,0 +1,18 @@
+.back {
+  display: block;
+  min-height: 44px;
+  margin: -6px 0 2px;
+  color: var(--link);
+  font-weight: 600;
+}
+
+.choice {
+  margin-top: 8px;
+}
+
+.placeholders {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 14px;
+}

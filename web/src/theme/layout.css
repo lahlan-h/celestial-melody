@@ -1,0 +1,47 @@
+/* Sizes every page shares. Use these rather than a number, so that the pages stay one product. */
+:root {
+  --page-width: 480px;
+  --sheet-width: 520px;
+  /* The space on both sides of a page and of a sheet */
+  --gutter: 24px;
+
+  --header-height: 52px;
+  /* The stations of the dial with the space above them that a page keeps clear */
+  --navigation-height: 98px;
+  /* What is left between the two, for a page that must not scroll */
+  --page-height: calc(
+    100svh - var(--header-height) - var(--navigation-height) - env(safe-area-inset-bottom)
+  );
+
+  --text-tiny: 14px;
+  --text-small: 15px;
+  --text-control: 16px;
+  --text-body: 17px;
+  --text-row: 18px;
+  --text-heading: 20px;
+  --text-sheet-title: 22px;
+  --text-sentence: clamp(23px, 7.2vw, 30px);
+
+  --radius-field: 12px;
+  --radius-picture: 14px;
+  --radius-panel: 9px;
+  --radius-sheet: 26px;
+}
+
+@media (max-width: 350px) {
+  :root {
+    --gutter: 18px;
+  }
+}
+
+@media (max-height: 760px) {
+  :root {
+    --header-height: 46px;
+  }
+}
+
+@media (max-height: 620px) {
+  :root {
+    --header-height: 40px;
+  }
+}

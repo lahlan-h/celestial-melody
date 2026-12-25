@@ -1,0 +1,16 @@
+# Erases the data filesystem: leaves the request for it and restarts the Pi. The new filesystem is made
+# at the start of the next boot, before /data is mounted (celestial-data-check.service), when nothing can
+# be using the old one. Started from the recovery page (the updater runs
+# `systemctl start celestial-erase-data`) when /data cannot be used. Everything in /data is lost.
+[Unit]
+Description=celestial: erase the data filesystem and restart
+# Whatever happens the Pi restarts: into a new filesystem, or, if the request could not be written, as it
+# was, with the recovery page offering the same action again
+SuccessAction=reboot
+FailureAction=reboot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/touch /var/lib/celestial/erase-requested
+# On the card before the restart begins, in case the restart ends in the watchdog
+ExecStart=/usr/bin/sync /var/lib/celestial

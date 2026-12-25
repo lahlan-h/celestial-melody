@@ -1,0 +1,66 @@
+/* The sky of one day: the same in both themes, as a day is */
+.band {
+  --night: #0C1424;
+  --dusk: #28305F;
+  --morning: #5FA3BF;
+  --noon: #7CC0DA;
+  --panel-off: #05080D;
+  --panel-off-text: #CFE3EC;
+  --panel-lit: #1F5872;
+  --white: #FFFFFF;
+
+  position: relative;
+  height: 34px;
+  margin: 10px 0 5px;
+  overflow: hidden;
+  border-radius: 17px;
+  background: linear-gradient(
+    90deg,
+    var(--night),
+    var(--dusk) 22%,
+    var(--morning) 34%,
+    var(--noon) 55%,
+    var(--morning) 78%,
+    var(--dusk) 87%,
+    var(--night)
+  );
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.off {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--panel-off);
+  color: var(--panel-off-text);
+  font-size: var(--text-tiny);
+  font-weight: 600;
+}
+
+.lit {
+  composes: off;
+  background: var(--panel-lit);
+  color: var(--white);
+}
+
+/* A notch at the edge, clear of the names on the band */
+.now {
+  position: absolute;
+  top: 0;
+  height: 9px;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--white);
+  box-shadow: 0 0 0 1px var(--panel-off);
+}
+
+.hours {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-tiny);
+}

@@ -1,0 +1,21 @@
+.controls {
+  display: flex;
+  gap: 14px;
+}
+
+.button {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 52px;
+}
+
+.sign {
+  width: 26px;
+  height: 26px;
+  fill: var(--text);
+}
+
+.button:active:not(:disabled) .sign {
+  fill: var(--link);
+}

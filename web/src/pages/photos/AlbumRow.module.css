@@ -1,0 +1,71 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.cover {
+  display: block;
+  flex: none;
+  width: 80px;
+  height: 80px;
+  border-radius: var(--radius-picture);
+  object-fit: cover;
+  background: var(--border);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: var(--text-heading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.open:active .name {
+  color: var(--link);
+}
+
+.count {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: 1.35;
+}
+
+@media (max-width: 350px) {
+  .cover {
+    width: 64px;
+    height: 64px;
+  }
+}
+
+/* A page zoomed to about twice its size: the star goes below the name, which needs the whole line */
+@media (max-width: 290px) {
+  .row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .open {
+    flex-basis: 100%;
+  }
+}

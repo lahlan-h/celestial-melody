@@ -1,0 +1,18 @@
+.sky {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  left: 0;
+  /* Taller than what is in view, so that it does not jump as the browser's bar comes and goes */
+  height: 100lvh;
+  overflow: hidden;
+  background: var(--sky);
+}
+
+.stars {
+  position: absolute;
+  top: 0;
+  left: -10px;
+  will-change: transform;
+}

@@ -1,0 +1,208 @@
+.loading {
+  margin-top: 44px;
+}
+
+/* An old forecast has more to say than its hours have. The sky must not move while the sun is drawn along. */
+.note[data-old="true"] {
+  min-height: calc(3 * 1.4em);
+}
+
+.sky {
+  position: relative;
+  overflow: hidden;
+  height: clamp(196px, 35svh, 300px);
+  margin: 12px calc(-1 * var(--gutter)) 6px;
+  color: #FFFFFF;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+
+.sky:active {
+  cursor: grabbing;
+}
+
+.sky:has(.slider:focus-visible) {
+  outline: 2px solid var(--link);
+  outline-offset: -3px;
+}
+
+/* The top curves as the ground does */
+.painting {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50% 50% 0 0 / 20px 20px 0 0;
+}
+
+/* The sign of nine LEDs by nine, five times its size, with its middle on the path. The moon is in the top left of a
+   wider picture, whose rest is cut off. */
+.marker {
+  position: absolute;
+  top: -22px;
+  left: -22px;
+  overflow: hidden;
+  width: 45px;
+  height: 45px;
+  pointer-events: none;
+}
+
+.marker img {
+  display: block;
+  transform: scale(5);
+  transform-origin: 0 0;
+  image-rendering: pixelated;
+}
+
+/* For the keyboard and the screen reader; a finger moves the sun */
+.slider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mark {
+  position: absolute;
+  bottom: 9px;
+  font-size: var(--text-tiny);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* A whole time is wider than "Now", and stays off the edge */
+.mark:first-child {
+  transform: translateX(max(-50%, -19px));
+}
+
+.degrees {
+  display: block;
+  font-size: var(--text-control);
+  font-weight: 600;
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.day {
+  display: grid;
+  grid-template-columns: 44px 1fr 38px 62px 38px;
+  align-items: center;
+  gap: 0 8px;
+  width: 100%;
+  min-height: 62px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Nine LEDs, four times their size, in a frame */
+.sign {
+  width: 44px;
+  height: 44px;
+  padding: 4px;
+  border-radius: 11px;
+  background: #000000;
+  box-shadow: 0 0 0 1px var(--border);
+  image-rendering: pixelated;
+}
+
+.words {
+  min-width: 0;
+  padding-left: 6px;
+}
+
+.name {
+  display: block;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.condition {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.low,
+.high {
+  text-align: right;
+}
+
+.low {
+  color: var(--text-muted);
+}
+
+.high {
+  font-weight: 600;
+}
+
+.scale {
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+.range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #6FB0CF, #E9A23B);
+}
+
+.more {
+  margin: 0 0 14px 58px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.credit {
+  padding: 14px 0;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.18em;
+}
+
+@media (max-width: 350px) {
+  .note {
+    min-height: calc(2 * 1.4em);
+  }
+
+  .note[data-old="true"] {
+    min-height: calc(4 * 1.4em);
+  }
+
+  .day {
+    grid-template-columns: 44px 1fr 36px 34px 36px;
+    gap: 0 5px;
+  }
+
+  .condition {
+    font-size: var(--text-tiny);
+  }
+
+  /* There is room for every other one */
+  .mark:nth-child(even) {
+    display: none;
+  }
+}
+
+/* Where the page is narrower than the screen the sky has no edges to end at */
+@media (min-width: 481px) {
+  .painting {
+    mask: linear-gradient(90deg, transparent, #000000 8% 92%, transparent);
+  }
+}

@@ -1,0 +1,6 @@
+[Unit]
+Description=celestial: roll back a release that did not confirm in time
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/celestial/selector deadline

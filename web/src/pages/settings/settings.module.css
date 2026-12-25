@@ -1,0 +1,39 @@
+/* Words on a sheet, with room under them for what they are about */
+.words {
+  margin: -4px 0 14px;
+}
+
+/* A plain sentence of the same */
+.statement {
+  margin: 4px 0 14px;
+  overflow-wrap: anywhere;
+}
+
+.statement strong {
+  font-weight: 600;
+}
+
+.failed {
+  color: var(--danger);
+}
+
+.icon {
+  margin: 2px 0 10px;
+}
+
+.icon img {
+  display: block;
+}
+
+/* Two or more things to do that are words, apart from each other */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 24px;
+  margin-top: 8px;
+}
+
+.progress {
+  margin: 12px 0 18px;
+}

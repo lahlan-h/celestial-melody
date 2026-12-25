@@ -1,0 +1,42 @@
+#!/bin/bash
+# Stand-in for the selector in device/test/run.sh. It records every call and does the least that lets the
+# units be exercised; files in /etc/celestial-test switch its failures on.
+set -u
+CONTROL=/etc/celestial-test
+RUN_DIRECTORY=/run/celestial
+FACTORY_DIRECTORY=/usr/local/lib/celestial/factory
+
+restart_generation() {
+  systemctl reset-failed 'celestial-*'
+  systemctl restart --no-block celestial-select.service
+}
+
+if [[ "${1:-}" == "--version" ]]; then
+  echo "stub"
+  exit 0
+fi
+
+echo "$*" >> /var/log/celestial-test-selector-calls
+
+case "${1:-}" in
+  select)
+    [[ -e "$CONTROL/select-fails" ]] && exit 1
+    data_usable=false
+    if mountpoint -q /data && touch /data/state/.probe 2> /dev/null; then
+      rm -f /data/state/.probe
+      data_usable=true
+    fi
+    ln -sfn "$FACTORY_DIRECTORY" "$RUN_DIRECTORY/current"
+    printf '{"id": "factory", "dir": "%s", "slot": "factory", "data_usable": %s, "note": ""}\n' \
+      "$FACTORY_DIRECTORY" "$data_usable" > "$RUN_DIRECTORY/select.json"
+    ;;
+  fallback)
+    [[ -e "$CONTROL/fallback-fails" ]] && exit 1
+    restart_generation
+    ;;
+  deadline) ;;
+  *)
+    echo "stub selector: unknown verb ${1:-}" >&2
+    exit 2
+    ;;
+esac

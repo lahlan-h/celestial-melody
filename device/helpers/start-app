@@ -1,0 +1,30 @@
+#!/bin/sh
+# Starts the release's app with the data directory that can actually be written. celestial-app.service
+# runs this as user celestial, inside the unit's read-only view of the system.
+#
+# /data/app is used only when both hold: the selector found /data usable for this generation
+# (data_usable in select.json), and the app's own directory is writable by this user. Otherwise the app
+# gets the directory in /run, which is lost at every restart of the Pi. An app that cannot write its
+# settings would crash in a loop on every release down to the factory copy, which is worse than a display
+# that forgets its settings; the recovery page on :8081 is where the damaged storage is reported and erased.
+#
+# Frozen: installed once by provision.sh and never updated.
+set -u
+
+SELECTION=/run/celestial/select.json
+PERSISTENT_DATA=/data/app
+VOLATILE_DATA=/run/celestial/volatile
+
+data="$VOLATILE_DATA"
+# The pattern allows both `"data_usable":true` and `"data_usable": true`, the two ways Go writes JSON
+if grep -Eq '"data_usable"[[:space:]]*:[[:space:]]*true' "$SELECTION" 2>/dev/null; then
+  if [ -w "$PERSISTENT_DATA" ]; then
+    data="$PERSISTENT_DATA"
+  else
+    echo "celestial: $PERSISTENT_DATA is not writable although /data is usable; settings will not be kept" >&2
+  fi
+else
+  echo "celestial: /data is not usable; settings will not be kept across a restart of the device" >&2
+fi
+
+exec /run/celestial/current/app --data="$data" "$@"

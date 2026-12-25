@@ -1,0 +1,35 @@
+/* They belong to the birthday above them, not to the date below */
+.decorations {
+  margin: -8px 0 12px;
+}
+
+/* It belongs to the row above it, not to the one below */
+.obstacle {
+  margin: -14px 0 14px;
+}
+
+.pieces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.piece {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44%;
+  min-height: 50px;
+  color: var(--link);
+  font-weight: 600;
+}
+
+.piece:active:not(:disabled) {
+  opacity: 0.6;
+}
+
+.mark {
+  width: 18px;
+  height: 18px;
+  fill: currentcolor;
+}

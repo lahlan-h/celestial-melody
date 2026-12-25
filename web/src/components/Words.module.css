@@ -1,0 +1,21 @@
+.note {
+  margin-top: 8px;
+  color: var(--text-muted);
+}
+
+.small {
+  font-size: var(--text-small);
+}
+
+.warning {
+  color: var(--warning);
+}
+
+.problem {
+  color: var(--danger);
+  font-size: var(--text-small);
+}
+
+.problem:not(:empty) {
+  margin: 4px 0 14px;
+}

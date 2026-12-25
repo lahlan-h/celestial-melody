@@ -1,0 +1,53 @@
+#!/usr/bin/python3
+"""Stand-in for the panel in device/test/run.sh: feeds the watchdog and draws nothing.
+
+As in the real one, a second thread is there while the display is lit and gone while it is off. This one is kept
+busy for about a third of a core, so that the acceptance scripts have something to measure.
+"""
+import os
+import signal
+import socket
+import sys
+import threading
+import time
+
+CONTROL = "/etc/celestial-test"
+# There while the display is switched off, from the app stand-in
+OFF_FILE = "/run/celestial/volatile/is-off"
+
+if sys.argv[1:] == ["--version"]:
+    print("0.0.0-stub")
+    sys.exit(0)
+
+if os.path.exists(CONTROL + "/panel-crashes"):
+    sys.exit(1)
+
+with open("/var/log/celestial-test-panel-starts", "a") as starts:
+    starts.write("started with: " + " ".join(sys.argv[1:]) + "\n")
+
+if os.path.exists(CONTROL + "/panel-stops-badly"):
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(3))
+
+notify = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+notify.connect(os.environ["NOTIFY_SOCKET"])
+
+if os.path.exists(CONTROL + "/panel-is-dead"):
+    # It waits for hardware that does not answer, for ever
+    time.sleep(3600)
+
+
+def refresh():
+    while not os.path.exists(OFF_FILE):
+        end = time.monotonic() + 0.01
+        while time.monotonic() < end:
+            pass
+        time.sleep(0.02)
+
+
+refreshing = None
+while True:
+    notify.send(b"WATCHDOG=1")
+    if not os.path.exists(OFF_FILE) and (refreshing is None or not refreshing.is_alive()):
+        refreshing = threading.Thread(target=refresh, daemon=True)
+        refreshing.start()
+    time.sleep(1)

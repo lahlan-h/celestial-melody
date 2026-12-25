@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Celestial Melody: test console</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.45 system-ui, sans-serif; max-width: 34rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.3rem; }
+  h2 { font-size: 1.05rem; margin: 1.6rem 0 .4rem; }
+  canvas { display: block; width: min(100%, 20rem); aspect-ratio: 1; margin: 0 auto; background: #000;
+           image-rendering: pixelated; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; margin: 0; }
+  dt { opacity: .7; }
+  dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  label { display: block; margin: .6rem 0 .2rem; }
+  select, input[type=range] { font: inherit; width: 100%; }
+  #message { min-height: 1.5em; font-weight: 600; color: #c22; }
+  button { font: inherit; display: block; width: 100%; margin: .6rem 0; padding: .7rem; border-radius: .5rem;
+           border: 1px solid; background: none; color: inherit; }
+  button:disabled { opacity: .4; }
+</style>
+</head>
+<body>
+<h1>Celestial Melody: test console</h1>
+<canvas id="preview" width="64" height="64"></canvas>
+<p id="message" role="status"></p>
+<p id="locked" hidden>This page is locked. <a href="/">Open the dashboard</a> in this browser and enter the PIN there
+  first.</p>
+
+<h2>Display</h2>
+<label for="scene">Test pattern</label>
+<select id="scene"></select>
+<label for="brightness">Brightness <span id="brightness-value"></span></label>
+<input id="brightness" type="range" min="1" max="100">
+
+<h2>Panel</h2>
+<dl>
+  <dt>State</dt><dd id="panel-state">…</dd>
+  <dt>Ticks</dt><dd id="ticks">…</dd>
+  <dt>Frames shown</dt><dd id="frames-shown">…</dd>
+  <dt>Late ticks</dt><dd id="late-ticks">…</dd>
+  <dt>Worst overrun</dt><dd id="worst-overrun">…</dd>
+  <dt>Longest repeat run</dt><dd id="repeat-run">…</dd>
+  <dt>Major faults</dt><dd id="major-faults">…</dd>
+  <dt>Thermal</dt><dd id="thermal">…</dd>
+</dl>
+
+<h2>Device</h2>
+<dl>
+  <dt>Version</dt><dd id="version">…</dd>
+  <dt>Temperature</dt><dd id="temperature">…</dd>
+  <dt>Memory</dt><dd id="memory">…</dd>
+  <dt>Storage</dt><dd id="disk">…</dd>
+  <dt>Load</dt><dd id="load">…</dd>
+  <dt>Power</dt><dd id="power">…</dd>
+  <dt>Wi-Fi</dt><dd id="wifi">…</dd>
+  <dt>Up for</dt><dd id="uptime">…</dd>
+</dl>
+
+<h2>Software</h2>
+<dl>
+  <dt>Running</dt><dd id="update-running">…</dd>
+  <dt>Doing</dt><dd id="update-phase">…</dd>
+  <dt>Available</dt><dd id="update-available">…</dd>
+  <dt>Last result</dt><dd id="update-result">…</dd>
+</dl>
+<button id="check">Check for a new version</button>
+<button id="install">Install</button>
+<button id="revert">Go back to previous version</button>
+
+<script>
+"use strict";
+const element = (id) => document.getElementById(id);
+const show = (id, text) => { element(id).textContent = text; };
+const fail = (text) => show("message", text);
+const megabytes = (bytes) => Math.round(bytes / 1048576) + " MB";
+// A metric is {value: ...} or {unavailable: "reason"}
+const metric = (reading, format) => reading.value === undefined ? "unknown (" + reading.unavailable + ")"
+  : format(reading.value);
+const panelStates = ["lit", "off, as asked", "off, too hot"];
+let loadedVersion = null;
+// A control the user is touching is not overwritten by the next poll
+let adjusting = false;
+
+// The preview: each event is one frame, 64 rows of 64 pixels, R G B, in base64
+const context = element("preview").getContext("2d");
+const picture = context.createImageData(64, 64);
+let frames = null;
+function listen() {
+  frames = new EventSource("/api/preview");
+  frames.addEventListener("frame", (event) => {
+    const bytes = atob(event.data);
+    for (let pixel = 0; pixel < 4096; pixel++) {
+      picture.data[pixel * 4] = bytes.charCodeAt(pixel * 3);
+      picture.data[pixel * 4 + 1] = bytes.charCodeAt(pixel * 3 + 1);
+      picture.data[pixel * 4 + 2] = bytes.charCodeAt(pixel * 3 + 2);
+      picture.data[pixel * 4 + 3] = 255;
+    }
+    context.putImageData(picture, 0, 0);
+  });
+}
+
+function renderDisplay(display) {
+  const scenes = element("scene");
+  if (scenes.options.length !== display.scenes.length + 1) {
+    scenes.replaceChildren(new Option("none", ""), ...display.scenes.map((name) => new Option(name, name)));
+  }
+  if (adjusting) return;
+  scenes.value = display.scene;
+  element("brightness").value = display.brightness;
+  show("brightness-value", display.brightness + "%");
+}
+
+function renderPanel(panel, thermal) {
+  const stats = panel.stats;
+  show("panel-state", panel.simulated ? "none: a ticker stands in for it"
+    : !panel.connected ? "not connected" + (panel.last_disconnect ? " (" + panel.last_disconnect + ")" : "")
+    : stats ? panelStates[stats.state] || "state " + stats.state : "connected");
+  show("ticks", stats ? stats.ticks + " in the last second" : "—");
+  show("frames-shown", stats
+    ? stats.frames_shown + " (" + Math.round(panel.answered_ratio * 100) + "% answered)" : "—");
+  show("late-ticks", stats ? stats.late_ticks : "—");
+  show("worst-overrun", stats ? stats.worst_overrun_us + " µs" : "—");
+  show("repeat-run", stats ? stats.longest_repeat_run : "—");
+  show("major-faults", stats ? stats.major_faults : "—");
+  show("thermal", thermal.stage + (thermal.brightness_cap_percent < 100 ? ", brightness capped at "
+    + thermal.brightness_cap_percent + "%" : "") + (thermal.panel_off ? ", panel switched off" : ""));
+}
+
+function renderDevice(status) {
+  const device = status.device;
+  show("version", status.version);
+  show("temperature", metric(device.temperature_celsius, (celsius) => celsius.toFixed(1) + " °C"));
+  show("memory", metric(device.memory, (memory) =>
+    megabytes(memory.available_bytes) + " free of " + megabytes(memory.total_bytes)));
+  show("disk", metric(device.disk, (disk) =>
+    megabytes(disk.free_bytes) + " free of " + megabytes(disk.total_bytes))
+    + (status.storage.read_only ? "; settings cannot be saved" : ""));
+  show("load", metric(device.load, (load) => load.one + " / " + load.five + " / " + load.fifteen));
+  show("power", "under-voltage: " + metric(device.under_voltage, (low) => low ? "yes" : "no")
+    + "; throttle flags: " + metric(device.throttle, (flags) =>
+      Object.keys(flags).filter((name) => flags[name]).join(", ") || "none"));
+  show("wifi", metric(device.wifi, (wifi) => wifi.signal_dbm + " dBm on " + wifi.interface));
+  show("uptime", metric(device.uptime_seconds, (seconds) => Math.round(seconds / 60) + " min")
+    + " (app " + Math.round(status.uptime_seconds / 60) + " min)");
+}
+
+function renderUpdater(updater) {
+  const known = updater.status;
+  const idle = known && known.phase === "idle";
+  show("update-running", known
+    ? known.version + (known.running ? " (" + known.running.slot + ")" : "") : updater.error);
+  show("update-phase", known ? known.phase : "—");
+  show("update-available", !known ? "—" : known.available ? known.available.version
+    : known.error ? known.error : known.checked_at ? "Nothing newer" : "Not known; check first");
+  const last = known && known.last_result;
+  show("update-result", !last ? "None recorded" : last.result + (last.to_version ? " " + last.to_version : "")
+    + (last.reason ? ": " + last.reason : ""));
+  element("check").disabled = !idle;
+  element("install").disabled = !idle || !known.available || known.pending !== "" || !known.data_usable;
+  element("revert").disabled = !idle || !known.running || known.running.slot === "factory" || known.pending !== "";
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/api/status", { cache: "no-store" });
+    const isLocked = response.status === 401;
+    element("locked").hidden = !isLocked;
+    if (isLocked) return;
+    // A stream that was refused, as it is without the PIN, does not come back by itself
+    if (!frames || frames.readyState === EventSource.CLOSED) listen();
+    if (!response.ok) throw new Error("status " + response.status);
+    const status = await response.json();
+    if (loadedVersion === null) loadedVersion = status.version;
+    // Another version answers: this page belongs to the one that is gone
+    if (status.version !== loadedVersion) { location.reload(); return; }
+    renderDisplay(status.display);
+    renderPanel(status.panel, status.thermal);
+    renderDevice(status);
+    renderUpdater(status.updater);
+  } catch (error) {
+    show("panel-state", "The app is not answering; it may be restarting. This page keeps trying.");
+  }
+}
+
+// Sends a state-changing request and shows the reason when it is refused or fails.
+async function post(path, body) {
+  fail("");
+  try {
+    const response = await fetch(path, {
+      method: "POST", headers: { "X-Celestial": "1", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const text = await response.text();
+    let answer = {};
+    try { answer = JSON.parse(text); } catch (error) { answer = { error: text.trim() }; }
+    // A page that is locked says so, see refresh
+    if (!response.ok && response.status !== 401) fail(answer.error || "That did not work (" + response.status + ").");
+    return response.ok;
+  } catch (error) {
+    fail("The device did not answer; it may be restarting.");
+    return false;
+  } finally {
+    refresh();
+  }
+}
+
+element("scene").onchange = () => post("/api/display", { scene: element("scene").value });
+element("brightness").oninput = () => {
+  adjusting = true;
+  show("brightness-value", element("brightness").value + "%");
+};
+element("brightness").onchange = async () => {
+  await post("/api/display", { brightness: Number(element("brightness").value) });
+  adjusting = false;
+};
+element("check").onclick = () => post("/api/update/check", {});
+element("install").onclick = () =>
+  confirm("Install the new version? The display restarts and is watched for a minute.")
+    && post("/api/update/install", {});
+element("revert").onclick = () =>
+  confirm("Go back to the version before this one? The display restarts.") && post("/api/update/revert", {});
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

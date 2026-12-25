@@ -1,0 +1,28 @@
+#!/usr/bin/python3
+"""Stand-in for the updater in device/test/run.sh: answers every request on port 8081 as after a refused install."""
+import json
+import os
+import socket
+import sys
+
+if sys.argv[1:] == ["--version"]:
+    print("0.0.0-stub")
+    sys.exit(0)
+
+if os.path.exists("/etc/celestial-test/updater-crashes"):
+    sys.exit(1)
+
+STATUS = {
+    "running": {"slot": "factory"}, "phase": "idle",
+    "last_result": {"result": "refused", "reason": "the clock is not set yet; try again in a minute"},
+}
+
+server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+server.bind(("127.0.0.1", 8081))
+server.listen()
+while True:
+    connection, _ = server.accept()
+    with connection:
+        connection.recv(4096)
+        connection.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n" + json.dumps(STATUS).encode())
