@@ -84,6 +84,25 @@ var forestMoments = map[string][]forestMoment{
 		{"a deer stops at the brook", 1750}, {"the basket comes down", 2020}, {"the Bramblewink over the bush", 2270},
 		{"a squirrel crosses", 3095}, {"a bird goes home", 3390},
 	},
+	"bluebell-path": {
+		{"two blue tits cross", 270}, {"the bush shakes", 560}, {"the fox comes out", 640}, {"the fox stops", 830},
+		{"the Umbel strolls among the trees", 1240}, {"the deer in the haze", 1560}, {"the robin lands", 1960},
+		{"the hare sits up", 2470}, {"the owlet looks out", 2900}, {"the Quillow leans out", 2120},
+		{"the jay swoops", 3110}, {"the Dapplebit rises", 3360},
+	},
+	"amber-oak": {
+		{"geese go over", 330}, {"the bush shakes", 720}, {"the badger comes out", 830}, {"the badger sniffs", 960},
+		{"the Shufflet gets up", 1330}, {"the squirrel on the log", 1650}, {"the squirrel climbs", 1850},
+		{"the squirrel in its hollow", 1990}, {"the stag before the sun", 2460}, {"the woodpecker", 2750},
+		{"the Crookle on the bough", 2960}, {"the pigeon crosses", 3230}, {"the Vesperkite passes the sun", 3470},
+	},
+	"kingfisher-brook": {
+		{"the kingfisher waits", 300}, {"it dives", 498}, {"a fish leaps", 662}, {"the bush shakes", 920},
+		{"the roe deer walks", 1120}, {"the roe deer drinks", 1400}, {"two swallows skim over", 1390},
+		{"the Skerrit looks out of the brook", 1745}, {"a second fish leaps", 2412}, {"the ducks swim by", 2920},
+		{"the hedgehog on the near bank", 3800}, {"the Loopling on the bough", 3900}, {"a third fish leaps", 4322},
+		{"the dove crosses", 4710}, {"the Nib behind the stone", 4980},
+	},
 }
 
 // TestForestLooks draws nothing unless it is asked to. For every forest it writes a contact sheet,

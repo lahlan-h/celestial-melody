@@ -39,6 +39,9 @@ var forestBackgrounds = []struct {
 	{"lantern-oak", woodlandLoopSteps, sync.OnceValue(newLanternOak)},
 	{"willow-mooring", woodlandLoopSteps, sync.OnceValue(newWillowMooring)},
 	{"ropewalk-glade", woodlandLoopSteps, sync.OnceValue(newRopewalkGlade)},
+	{"bluebell-path", bluebellPathSteps, sync.OnceValue(newBluebellPath)},
+	{"kingfisher-brook", kingfisherBrookSteps, sync.OnceValue(newKingfisherBrook)},
+	{"amber-oak", amberOakSteps, sync.OnceValue(newAmberOak)},
 }
 
 // ForestBackgrounds returns every forest's name, in the order the dashboard lists them.
