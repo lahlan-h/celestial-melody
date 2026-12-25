@@ -42,7 +42,7 @@ const (
 type Settings struct {
 	// Brightness is the panel brightness in percent, 1 to 100.
 	Brightness int `json:"brightness"`
-	// Layout is what the display shows: "planets", "weather", "photos" or "now-playing".
+	// Layout is what the display shows: "planets", "weather", "forest", "photos" or "now-playing".
 	Layout string `json:"layout"`
 	// Power is "on", or "off" for a panel that was switched off by hand. The app switches it back on at the
 	// schedule's next change.
@@ -52,6 +52,7 @@ type Settings struct {
 	SwitchedOffAt *time.Time `json:"switched_off_at"`
 
 	Planets     Planets     `json:"planets"`
+	Forest      Forest      `json:"forest"`
 	Photos      Photos      `json:"photos"`
 	Clock       Clock       `json:"clock"`
 	Weather     Weather     `json:"weather"`
@@ -76,6 +77,19 @@ type Planets struct {
 // CountdownCorners are the places of the Christmas countdown: nowhere, then the corners in the order of
 // Planets.Corners.
 var CountdownCorners = []string{"none", "top-left", "top-right", "bottom-left", "bottom-right"}
+
+// Forest is how the forest clock looks. Whether its time is in 24 hours is Clock's to say, as everywhere.
+type Forest struct {
+	// Background is one of scene.ForestBackgrounds.
+	Background string `json:"background"`
+	// ClockShown is false for the forest alone.
+	ClockShown    bool                `json:"clock_shown"`
+	ClockPosition scene.ClockPosition `json:"clock_position"`
+	ClockSize     scene.ClockSize     `json:"clock_size"`
+	ClockColor    scene.ClockColor    `json:"clock_color"`
+	ClockSeconds  bool                `json:"clock_seconds"`
+	ClockDate     bool                `json:"clock_date"`
+}
 
 // Photos is how the slideshow runs.
 type Photos struct {
@@ -157,6 +171,8 @@ func Defaults() Settings {
 		Planets: Planets{Orbits: true, ChristmasCountdown: "none", Corners: [4]scene.Widget{
 			scene.WidgetDate, scene.WidgetTemperature, scene.WidgetWeather, scene.WidgetMoon,
 		}},
+		Forest: Forest{Background: scene.ForestBackgrounds()[0], ClockShown: true, ClockPosition: scene.ClockBottom,
+			ClockSize: scene.ClockMedium, ClockColor: scene.ClockCream},
 		Photos:   Photos{Overlay: "none", IntervalSeconds: 30, Order: "ordered", Transition: "crossfade"},
 		Weather:  Weather{Units: "celsius"},
 		Music:    Music{TakesOver: true},

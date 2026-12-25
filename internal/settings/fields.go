@@ -37,7 +37,7 @@ type field struct {
 	value   func(settings *Settings) any
 }
 
-var layouts = []string{"planets", "weather", "photos", "now-playing"}
+var layouts = []string{"planets", "weather", "forest", "photos", "now-playing"}
 
 // renamedLayouts are the names that files of earlier versions hold, and what took their place. A change has to
 // use the new names.
@@ -54,6 +54,14 @@ var fields = []field{
 	whole("planets.corners", func(s *Settings) *[4]scene.Widget { return &s.Planets.Corners }, readCorners),
 	choice("planets.christmas_countdown", CountdownCorners,
 		func(s *Settings) *string { return &s.Planets.ChristmasCountdown }),
+	choice("forest.background", scene.ForestBackgrounds(), func(s *Settings) *string { return &s.Forest.Background }),
+	toggle("forest.clock_shown", func(s *Settings) *bool { return &s.Forest.ClockShown }),
+	named("forest.clock_position", scene.ClockPositions(),
+		func(s *Settings) *scene.ClockPosition { return &s.Forest.ClockPosition }),
+	named("forest.clock_size", scene.ClockSizes(), func(s *Settings) *scene.ClockSize { return &s.Forest.ClockSize }),
+	named("forest.clock_color", scene.ClockColors(), func(s *Settings) *scene.ClockColor { return &s.Forest.ClockColor }),
+	toggle("forest.clock_seconds", func(s *Settings) *bool { return &s.Forest.ClockSeconds }),
+	toggle("forest.clock_date", func(s *Settings) *bool { return &s.Forest.ClockDate }),
 	choice("photos.overlay", []string{"none", "clock", "clock-weather"},
 		func(s *Settings) *string { return &s.Photos.Overlay }),
 	number("photos.interval_seconds", 5, 3600, func(s *Settings) *int { return &s.Photos.IntervalSeconds }),
@@ -131,11 +139,24 @@ func number(path string, minimum, maximum int, at func(*Settings) *int) field {
 	return setting
 }
 
+func errNotAmong(options []string) error { return fmt.Errorf("must be one of %s", quoted(options)) }
+
 func choice(path string, options []string, at func(*Settings) *string) field {
 	return whole(path, at, func(raw json.RawMessage) (string, error) {
 		value, err := parse[string](raw)
 		if err != nil || !slices.Contains(options, value) {
-			return "", fmt.Errorf("must be one of %s", quoted(options))
+			return "", errNotAmong(options)
+		}
+		return value, nil
+	})
+}
+
+// named is a choice whose type reads its own name and refuses any that is not among the options.
+func named[T any](path string, options []string, at func(*Settings) *T) field {
+	return whole(path, at, func(raw json.RawMessage) (T, error) {
+		value, err := parse[T](raw)
+		if err != nil {
+			return value, errNotAmong(options)
 		}
 		return value, nil
 	})
