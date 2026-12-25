@@ -101,7 +101,8 @@ func serveForestArt(response http.ResponseWriter, request *http.Request) {
 		writeError(response, http.StatusNotFound, noSuchPicture)
 		return
 	}
-	writePNG(response, "no-store", &canvas, frame.Width, frame.Height, darkLED)
+	// The same picture every time it is asked for, until an update brings another under the same name
+	writePNG(response, "private, max-age=3600", &canvas, frame.Width, frame.Height, darkLED)
 }
 
 // writePNG answers with the top left part of a frame.
