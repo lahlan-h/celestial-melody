@@ -37,8 +37,9 @@ const (
 	// latestVisitSeconds leaves the slowest visitor the time to cross before the next may come.
 	latestVisitSeconds = 19 * 60
 	// visitMargin is the rows and columns along the panel's edges that no visitor lights. The trimmings of a
-	// special day hang there, and one that made way for a visitor would blink.
-	visitMargin = 2
+	// special day hang in the outer two and make way for any light right beside them, so with a visitor in the
+	// third they would blink.
+	visitMargin = 3
 )
 
 // The pages that are visited.

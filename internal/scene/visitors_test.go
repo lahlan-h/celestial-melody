@@ -6,6 +6,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 	"github.com/lahlan-h/celestial-melody/internal/frametest"
+	"github.com/lahlan-h/celestial-melody/internal/occasion"
 	"github.com/lahlan-h/celestial-melody/internal/sky"
 )
 
@@ -115,6 +116,29 @@ func TestAVisitorCoversNothingThatAPageShows(t *testing.T) {
 					t.Error("it is never seen")
 				}
 			})
+		}
+	}
+}
+
+// The bar of light goes everywhere that a visitor can, so what does not blink with it blinks with none.
+func TestTheTrimmingsOfASpecialDayDoNotBlinkAsAVisitorPasses(t *testing.T) {
+	const garlandDepth = 2
+	isAtEdge := func(at, size int) bool { return at < garlandDepth || at >= size-garlandDepth }
+	for _, page := range visitedPages {
+		for _, day := range []occasion.Occasion{occasion.Christmas, occasion.Birthday} {
+			for since := range uint64(passingLight.lasts) {
+				visited, plain := drawVisit(t, page.scene, page.moment, &passingLight, since, 0)
+				occasion.Draw(visited, day, since, testTicksPerSecond)
+				occasion.Draw(plain, day, since, testTicksPerSecond)
+				for y := range frame.Height {
+					for x := range frame.Width {
+						if (isAtEdge(x, frame.Width) || isAtEdge(y, frame.Height)) && visited.At(x, y) != plain.At(x, y) {
+							t.Fatalf("%s, occasion %d, step %d: the trimming at (%d,%d) makes way for the visitor",
+								page.scene, day, since, x, y)
+						}
+					}
+				}
+			}
 		}
 	}
 }
