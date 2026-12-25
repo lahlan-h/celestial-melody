@@ -12,13 +12,26 @@ export interface Session {
   pin_set: boolean;
 }
 
-export type Layout = "planets" | "weather" | "photos" | "now-playing";
+export type Layout = "planets" | "weather" | "forest" | "photos" | "now-playing";
 /** What a corner of the Planets screen can hold. */
 export type Widget = "none" | "date" | "temperature" | "weather" | "high-low" | "sunrise" | "sunset" | "moon";
 /** The four corners: top left, top right, bottom left, bottom right. */
 export type Corners = readonly [Widget, Widget, Widget, Widget];
 /** The corner of the Planets screen that counts the days until Christmas. */
 export type CountdownCorner = "none" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
+/** Where on the panel the clock of the Forest screen stands. */
+export type ClockPosition =
+  | "top-left"
+  | "top"
+  | "top-right"
+  | "left"
+  | "middle"
+  | "right"
+  | "bottom-left"
+  | "bottom"
+  | "bottom-right";
+export type ClockSize = "small" | "medium" | "large";
+export type ClockColor = "cream" | "white" | "gold" | "ember" | "leaf" | "aqua" | "rose" | "lilac";
 /** A piece for a special day. */
 export type Piece = "birthday" | "anniversary" | "valentines" | "new-year";
 export type Showing = Layout | "off" | "setup" | "test" | "special";
@@ -196,6 +209,17 @@ export interface Settings {
     /** While it is offered it stands in place of what that corner holds, and otherwise it does nothing. */
     christmas_countdown: CountdownCorner;
   };
+  forest: {
+    /** One of Forests.backgrounds. */
+    background: string;
+    /** False for the forest alone. */
+    clock_shown: boolean;
+    clock_position: ClockPosition;
+    clock_size: ClockSize;
+    clock_color: ClockColor;
+    clock_seconds: boolean;
+    clock_date: boolean;
+  };
   photos: {
     overlay: "none" | "clock" | "clock-weather";
     interval_seconds: number;
@@ -229,6 +253,11 @@ export type SettingsPatch = {
   /** `was` is the list that the new one was made from. If the display holds another by now, it answers 409. */
   schedule?: { was?: readonly ScheduleEntry[] };
 };
+
+/** The forests there are, by their names in kebab case, in the order they are offered. */
+export interface Forests {
+  backgrounds: string[];
+}
 
 export interface Album {
   id: string;

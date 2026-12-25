@@ -1,7 +1,7 @@
 // What each row of the Settings page says it is set to now.
 import type { Settings, Spotify, Status } from "../../api/types";
 import { formatCount, formatInterval } from "../../display/format";
-import { WIDGET_NAMES } from "../../display/options";
+import { nameForest, WIDGET_NAMES } from "../../display/options";
 import { describeSpan } from "./schedule";
 import { readUpdateNews, readUpdateState } from "./updateState";
 
@@ -11,6 +11,9 @@ export const describeCorners = (corners: Settings["planets"]["corners"]): string
   const used = corners.filter((widget) => widget !== "none").map((widget) => WIDGET_NAMES[widget].toLowerCase());
   return used.length === 0 ? "All four corners are empty" : `Round the planets: ${nameAll(used)}`;
 };
+
+export const describeForest = ({ background, clock_shown: isClockShown }: Settings["forest"]): string =>
+  `${nameForest(background)}, ${isClockShown ? "with" : "without"} a clock`;
 
 export const describePhotos = ({ interval_seconds: seconds }: Settings["photos"]): string =>
   `A new one every ${formatInterval(seconds)}`;

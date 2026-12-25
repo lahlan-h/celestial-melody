@@ -21,6 +21,7 @@ import { useTheme, type ThemeChoice } from "../../theme/useTheme";
 import { describeHealth } from "./describeHealth";
 import {
   describeCorners,
+  describeForest,
   describePhotos,
   describePlaceAndUnits,
   describeSchedule,
@@ -85,6 +86,12 @@ const Rows = ({ settings, status }: { settings: AllSettings; status: Status }) =
           note={describeCorners(settings.planets.corners)}
           picture={<RowSymbol name="planets" />}
           action={() => openSheet("planets")}
+        />
+        <OpenRow
+          name="Forest and clock"
+          note={describeForest(settings.forest)}
+          picture={<RowSymbol name="forest" />}
+          action={() => openSheet("forest")}
         />
         <OpenRow
           name="Photos"

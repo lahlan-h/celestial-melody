@@ -1,10 +1,12 @@
-import type { CountdownCorner, Layout, Piece, ScheduleEntry, Widget } from "../api/types";
+import type { ClockColor, ClockPosition, ClockSize, CountdownCorner, Layout, Piece, ScheduleEntry, Widget } from "../api/types";
 import type { Choice } from "../components/SelectRow";
+import { capitalise } from "./format";
 
 /** The layouts as the dashboard names them, everywhere it names one. */
 export const LAYOUT_NAMES: Record<Layout, string> = {
   planets: "Planets",
   weather: "Weather",
+  forest: "Forest",
   photos: "Photos",
   "now-playing": "Music",
 };
@@ -13,6 +15,7 @@ export const LAYOUT_NAMES: Record<Layout, string> = {
 export const LAYOUT_PHRASES: Record<Layout, string> = {
   planets: "the planets",
   weather: "the weather",
+  forest: "the forest",
   photos: "photos",
   "now-playing": "music",
 };
@@ -54,6 +57,42 @@ export const COUNTDOWN_CHOICES: readonly Choice<CountdownCorner>[] = [
   { value: "bottom-left", name: "Bottom left" },
   { value: "bottom-right", name: "Bottom right" },
 ];
+
+/** Where the forest's clock can stand, row by row from the top. */
+export const CLOCK_POSITION_NAMES: Record<ClockPosition, string> = {
+  "top-left": "Top left",
+  top: "Top",
+  "top-right": "Top right",
+  left: "Left",
+  middle: "Middle",
+  right: "Right",
+  "bottom-left": "Bottom left",
+  bottom: "Bottom",
+  "bottom-right": "Bottom right",
+};
+
+export const CLOCK_POSITIONS = Object.keys(CLOCK_POSITION_NAMES) as ClockPosition[];
+
+export const CLOCK_SIZES: readonly Choice<ClockSize>[] = [
+  { value: "small", name: "Small" },
+  { value: "medium", name: "Medium" },
+  { value: "large", name: "Large" },
+];
+
+/** The colours of the forest's clock, each with about what the panel's lamps look like in it. */
+export const CLOCK_COLORS: Record<ClockColor, { name: string; css: string }> = {
+  cream: { name: "Cream", css: "#FFE9C4" },
+  white: { name: "White", css: "#FFFFFF" },
+  gold: { name: "Gold", css: "#FFC83D" },
+  ember: { name: "Ember", css: "#FF7A3C" },
+  leaf: { name: "Leaf", css: "#8EDB6A" },
+  aqua: { name: "Aqua", css: "#5FD8DC" },
+  rose: { name: "Rose", css: "#FF8FB0" },
+  lilac: { name: "Lilac", css: "#C3A2FF" },
+};
+
+/** Makes a forest's title from its name: "Moonlit hollow" from "moonlit-hollow". */
+export const nameForest = (background: string): string => capitalise(background.replaceAll("-", " "));
 
 /** The pieces for special days, by the day. */
 export const PIECE_NAMES: Record<Piece, string> = {

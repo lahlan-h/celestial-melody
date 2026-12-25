@@ -82,6 +82,8 @@ test.each<[Changes, string]>([
     { display: { showing: "weather" }, weather: { current: null, fetched_at: null } as Weather },
     "There is no weather for [Hobart](place) right now.",
   ],
+  [{ display: { showing: "forest" } }, "Showing the [forest](forest)."],
+  [{ display: { showing: "forest", ...PHOTOS_AT_SEVEN } }, "Showing the [forest](forest) until [7 am](schedule)."],
   [{ display: PHOTOS }, "Showing [photos](photo-settings) from [Summer](albums)."],
   [
     { display: { ...PHOTOS, ...OFF_AT_NIGHT }, albumNames: ["Summer", "Garden"] },
