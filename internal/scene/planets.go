@@ -79,7 +79,7 @@ func isWrittenOnPlanets(x, y int) bool {
 }
 
 func newPlanets() Scene {
-	s := &planets{visits: newVisits(planetsPage, planetsSky, isWrittenOnPlanets)}
+	s := &planets{visits: newVisits(planetsPage, planetsSky, bareOrbits, isWrittenOnPlanets)}
 	s.standing.draw(&s.resting)
 	return s
 }

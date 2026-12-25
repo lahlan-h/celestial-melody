@@ -54,6 +54,10 @@ type visits struct {
 	sky  skyBand
 	// isOpen is where a visitor may show if nothing else does: not where the page writes, nor right beside it.
 	isOpen [frame.Height][frame.Width]bool
+	// backdrop is what the page draws only to set its scene, which a visitor may pass in front of: the bare
+	// rings of the orbits, and nothing for a page whose sky is black. An LED that shows anything else is the
+	// page's own and stays as it is.
+	backdrop *frame.Frame
 
 	// lastSecond is the clock as the last frame had it, if isWatching: a visitor comes only when its moment is
 	// seen to pass, not when the clock is set or the page has just opened.
@@ -68,10 +72,13 @@ type visits struct {
 	picture frame.Frame
 }
 
+// blackSky is the backdrop of a page that draws nothing behind what it shows.
+var blackSky frame.Frame
+
 // newVisits prepares the visits to a page. isWritten reports where the page writes, or so near that a light
 // there would be read as part of it.
-func newVisits(page uint32, sky skyBand, isWritten func(x, y int) bool) *visits {
-	made := &visits{page: page, sky: sky}
+func newVisits(page uint32, sky skyBand, backdrop *frame.Frame, isWritten func(x, y int) bool) *visits {
+	made := &visits{page: page, sky: sky, backdrop: backdrop}
 	for y := visitMargin; y < frame.Height-visitMargin; y++ {
 		for x := visitMargin; x < frame.Width-visitMargin; x++ {
 			made.isOpen[y][x] = !isWritten(x, y)
@@ -80,7 +87,8 @@ func newVisits(page uint32, sky skyBand, isWritten func(x, y int) bool) *visits 
 	return made
 }
 
-// draw puts the visitor of the moment, if there is one, wherever the finished page is dark and open.
+// draw puts the visitor of the moment, if there is one, wherever the finished page is open and shows nothing
+// but its backdrop.
 func (v *visits) draw(f *frame.Frame, in *Inputs) {
 	v.follow(in)
 	if v.visitor == nil {
@@ -94,8 +102,12 @@ func (v *visits) draw(f *frame.Frame, in *Inputs) {
 	v.visitor.draw(&v.picture, int(stepsIn(in.Tick-v.cameAt, in)), v.way, v.sky)
 	for y := visitMargin; y < frame.Height-visitMargin; y++ {
 		for x := visitMargin; x < frame.Width-visitMargin; x++ {
-			if v.isOpen[y][x] && f.At(x, y) == (frame.Color{}) {
-				f.Set(x, y, v.picture.At(x, y))
+			if !v.isOpen[y][x] {
+				continue
+			}
+			lit := v.picture.At(x, y)
+			if shown := f.At(x, y); lit != (frame.Color{}) && (shown == (frame.Color{}) || shown == v.backdrop.At(x, y)) {
+				f.Set(x, y, lit)
 			}
 		}
 	}

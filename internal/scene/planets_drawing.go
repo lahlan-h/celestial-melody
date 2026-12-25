@@ -129,6 +129,18 @@ func laySun() []sunPixel {
 	return pixels
 }
 
+// bareOrbits is the rings alone, as they are where no planet, trail or light lies over them. A visitor to the
+// page passes in front of them, and behind everything else.
+var bareOrbits = func() *frame.Frame {
+	rings := &frame.Frame{}
+	for index := range systemPixels {
+		if pixel := &systemPixels[index]; pixel.orbit >= 0 {
+			glow(rings, pixel.x, pixel.y, orbitColor, pixel.cover)
+		}
+	}
+	return rings
+}()
+
 // orbitReach is half the width of a planet's orbit.
 func orbitReach(planet int) float32 { return innermostReach + orbitSpacing*float32(planet) }
 

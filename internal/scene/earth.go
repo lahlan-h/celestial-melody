@@ -33,7 +33,7 @@ var paintedEarth = sync.OnceValue(func() *earthStill {
 var earthSky = skyBand{top: TextHeight + 2, bottom: lowestStarRow}
 
 func newEarth() Scene {
-	return &earth{earthStill: paintedEarth(), visits: newVisits(earthPage, earthSky, isWritten)}
+	return &earth{earthStill: paintedEarth(), visits: newVisits(earthPage, earthSky, &blackSky, isWritten)}
 }
 
 func (s *earth) Draw(f *frame.Frame, in *Inputs) {

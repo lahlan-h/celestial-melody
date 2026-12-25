@@ -90,7 +90,7 @@ func TestAVisitorCoversNothingThatAPageShows(t *testing.T) {
 	for _, page := range visitedPages {
 		for _, visitor := range everyVisitor() {
 			t.Run(page.scene+"-"+visitor.name, func(t *testing.T) {
-				shown := 0
+				shown, visits := 0, visitsOf(t, mustMake(t, page.scene))
 				for _, way := range []uint32{0, 1, 77, 4242} {
 					for since := 0; since < visitor.lasts; since++ {
 						visited, plain := drawVisit(t, page.scene, page.moment, visitor, uint64(since), way)
@@ -101,10 +101,10 @@ func TestAVisitorCoversNothingThatAPageShows(t *testing.T) {
 									continue
 								}
 								shown++
-								if without != (frame.Color{}) {
+								if without != (frame.Color{}) && without != visits.backdrop.At(x, y) {
 									t.Fatalf("step %d: it changes (%d,%d), where the page shows something", since, x, y)
 								}
-								if !visitsOf(t, mustMake(t, page.scene)).isOpen[y][x] {
+								if !visits.isOpen[y][x] {
 									t.Fatalf("step %d: it lights (%d,%d), beside what the page writes or at its edge", since, x, y)
 								}
 							}
