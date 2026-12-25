@@ -48,7 +48,7 @@ func (p *willowPool) paintWood() {
 	for nth := range 8 {
 		x := 17 + float32(nth)*6 + 3*random.spread()
 		width := 1 + 1.6*random.roll()
-		p.paintTrunk(trunk{x: x, lean: 1.5 * random.spread(), topWidth: width, girth: width + 0.6, foot: 31,
+		p.paintTrunk(riverTrunk{x: x, lean: 1.5 * random.spread(), topWidth: width, girth: width + 0.6, foot: 31,
 			lit: frame.Color{R: 150, G: 130, B: 30}, bark: frame.Color{R: 48, G: 58, B: 18},
 			shade:   frame.Color{R: 26, G: 46, B: 18},
 			sunFrom: 1, near: amongTheFarTrunks}, dice(300+nth))
@@ -132,7 +132,7 @@ func (p *willowPool) cutBank() {
 }
 
 func (p *willowPool) growWillow() {
-	p.paintTrunk(trunk{x: 7, lean: -2, topWidth: 5, girth: 6, foot: 32, flare: 4,
+	p.paintTrunk(riverTrunk{x: 7, lean: -2, topWidth: 5, girth: 6, foot: 32, flare: 4,
 		lit:  frame.Color{R: 170, G: 124, B: 36},
 		bark: frame.Color{R: 66, G: 46, B: 18}, shade: frame.Color{R: 18, G: 20, B: 14}, sunFrom: 1,
 		near: onTheNearBank}, 88)
@@ -144,19 +144,19 @@ func (p *willowPool) growWillow() {
 	}{
 		{12, 34, 0.5, 0.8, 4, 11}, {14, 34, 0.7, 0.6, -1, 9}, {3, 34, -0.1, 1, 2, 7}, {13, 50, 0.7, 0.6, -2, 7},
 	} {
-		for _, led := range frond(one.x, one.y, one.dx, one.dy, one.bend, one.length, 0, root, scaled(root, 150)) {
+		for _, led := range riverFrond(one.x, one.y, one.dx, one.dy, one.bend, one.length, 0, root, scaled(root, 150)) {
 			p.paint(led.x, led.y, led.c, onTheNearBank)
 		}
 	}
-	var strands []leaf
+	var strands []riverLeaf
 	random := dice(404)
 	for x := 1; x < 40; x += 2 {
 		length := 9 + int(15*random.roll()*clampUnit(1.3-float32(x)/44))
-		strands = append(strands, frond(float32(x), 0, 0.06, 1, 1, length, 2.4, frame.Color{R: 24, G: 74, B: 10},
+		strands = append(strands, riverFrond(float32(x), 0, 0.06, 1, 1, length, 2.4, frame.Color{R: 24, G: 74, B: 10},
 			frame.Color{R: 150, G: 176, B: 20})...)
 	}
-	p.foliage = append(p.foliage, foliage{leaves: strands, period: 300, near: onTheNearBank},
-		foliage{leaves: p.growTuft(tuft{x: 16, y: -2, reachX: 25, reachY: 6,
+	p.foliage = append(p.foliage, riverFoliage{leaves: strands, period: 300, near: onTheNearBank},
+		riverFoliage{leaves: p.growTuft(riverTuft{x: 16, y: -2, reachX: 25, reachY: 6,
 			light: frame.Color{R: 110, G: 150, B: 16},
 			dark:  frame.Color{R: 8, G: 44, B: 10}, sunFrom: 1, loose: 0.35, freedom: 0.9, near: inFront}, 21),
 			period: 360, near: inFront})
@@ -175,25 +175,25 @@ func (p *willowPool) plant() {
 
 	lit, dark := frame.Color{R: 130, G: 170, B: 14}, frame.Color{R: 6, G: 46, B: 12}
 	p.foliage = append(p.foliage,
-		foliage{leaves: p.growTuft(tuft{x: 26, y: 29, reachX: 6, reachY: 5, light: lit, dark: dark, sunFrom: 1,
+		riverFoliage{leaves: p.growTuft(riverTuft{x: 26, y: 29, reachX: 6, reachY: 5, light: lit, dark: dark, sunFrom: 1,
 			loose: 0.5, freedom: 0.5, near: onTheNearBank}, 501), period: 200, near: onTheNearBank,
 			rustles: []rustle{{480, 100}, {2140, 90}}},
-		foliage{leaves: p.growTuft(tuft{x: 56, y: 28, reachX: 7, reachY: 5.5, light: lit, dark: dark, sunFrom: -1,
+		riverFoliage{leaves: p.growTuft(riverTuft{x: 56, y: 28, reachX: 7, reachY: 5.5, light: lit, dark: dark, sunFrom: -1,
 			loose: 0.5, freedom: 0.5, near: onTheNearBank}, 502), period: 225, offset: 50, near: onTheNearBank,
 			rustles: []rustle{{850, 80}, {1820, 110}}})
 
-	p.foliage = append(p.foliage, foliage{leaves: p.growTuft(tuft{x: 0, y: 28, reachX: 4, reachY: 5, light: lit,
+	p.foliage = append(p.foliage, riverFoliage{leaves: p.growTuft(riverTuft{x: 0, y: 28, reachX: 4, reachY: 5, light: lit,
 		dark:    dark,
 		sunFrom: 1, loose: 0.5, freedom: 0.6, near: onTheNearBank}, 503), period: 240, near: onTheNearBank})
 
-	var weeds, iris []leaf
+	var weeds, iris []riverLeaf
 	for nth, x := range [...]float32{19, 21, 24, 33, 35, 45, 48, 50, 53} {
-		weeds = append(weeds, frond(x, poolBed+2, 0, -1, float32(nth%3)-1, 8+nth*5%8, 2.6,
+		weeds = append(weeds, riverFrond(x, poolBed+2, 0, -1, float32(nth%3)-1, 8+nth*5%8, 2.6,
 			frame.Color{R: 4, G: 60, B: 30},
 			frame.Color{R: 60, G: 170, B: 40})...)
 	}
 	for nth := range 5 {
-		blade := frond(float32(47+nth*2), poolSurface+3, 0, -1, float32(nth-2)*1.3, 9+nth*3%5, 1.2,
+		blade := riverFrond(float32(47+nth*2), poolSurface+3, 0, -1, float32(nth-2)*1.3, 9+nth*3%5, 1.2,
 			frame.Color{R: 10, G: 80, B: 30},
 			frame.Color{R: 110, G: 170, B: 20})
 		if nth%2 == 0 {
@@ -203,8 +203,8 @@ func (p *willowPool) plant() {
 		}
 		iris = append(iris, blade...)
 	}
-	p.foliage = append(p.foliage, foliage{leaves: weeds, period: 240, near: onTheWater},
-		foliage{leaves: iris, period: 180, offset: 20, near: onTheNearBank})
+	p.foliage = append(p.foliage, riverFoliage{leaves: weeds, period: 240, near: onTheWater},
+		riverFoliage{leaves: iris, period: 180, offset: 20, near: onTheNearBank})
 }
 
 func (p *willowPool) lightUp() {
@@ -241,7 +241,7 @@ func (p *willowPool) settle() {
 		{meander{x: 24, y: 22, reachX: 9, reachY: 5, period: 600, turnsX: 2, turnsY: 3}, butterflyFlaps, 6, inFront},
 	}
 	spray := frame.Color{R: 210, G: 245, B: 230}
-	for _, one := range [...]leap{
+	for _, one := range [...]riverLeap{
 		{begins: 300, lasts: 34, fromX: 30, toX: 44, y: poolSurface, toY: poolSurface, height: 15},
 		{begins: 1640, lasts: 32, fromX: 43, toX: 30, y: poolSurface, toY: poolSurface, height: 13},
 		{begins: 3200, lasts: 36, fromX: 25, toX: 41, y: poolSurface, toY: poolSurface, height: 17},
@@ -288,17 +288,17 @@ func (p *willowPool) settle() {
 	for nth := range 9 {
 		// A willow leaf comes down, lies on the water and goes with it
 		begins, x := 60+nth*370, 10+30*random.roll()
-		p.drifters = append(p.drifters, drifter{frame.Color{R: 220, G: 190, B: 20}, onTheNearBank, route{
+		p.drifters = append(p.drifters, riverDrifter{frame.Color{R: 220, G: 190, B: 20}, onTheNearBank, route{
 			{step: begins, x: x, y: 8}, {step: begins + 220, x: x + 8, y: poolSurface - 1},
 			{step: begins + 560, x: x + 20, y: poolSurface - 1}}})
 	}
 	for nth := range 14 {
 		begins, x := 20+nth*250, 22+26*random.roll()
-		p.drifters = append(p.drifters, drifter{frame.Color{R: 90, G: 190, B: 170}, onTheWater, route{
+		p.drifters = append(p.drifters, riverDrifter{frame.Color{R: 90, G: 190, B: 170}, onTheWater, route{
 			{step: begins, x: x, y: poolBed}, {step: begins + 100, x: x + 1, y: poolSurface}}})
 	}
 	for nth := range 4 {
-		p.fireflies = append(p.fireflies, firefly{meander{x: 4 + 14*random.roll(), y: 20 + 9*random.roll(),
+		p.fireflies = append(p.fireflies, riverFirefly{meander{x: 4 + 14*random.roll(), y: 20 + 9*random.roll(),
 			reachX: 3,
 			reachY: 2, period: 360, offset: nth * 97, turnsX: 1, turnsY: 2}, frame.Color{R: 230, G: 255, B: 70},
 			150, inFront})

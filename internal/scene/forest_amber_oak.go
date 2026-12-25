@@ -14,20 +14,20 @@ const amberOakSteps = 3600
 type amberOak struct {
 	*glade
 	canopy      canopy
-	bushes      [2]bush
+	bushes      [2]sunlitBush
 	blades      []blade
-	mushrooms   []mushroom
-	stag        crossing
-	badger      crossing
-	squirrel    crossing
+	mushrooms   []gladeMushroom
+	stag        gladeCrossing
+	badger      gladeCrossing
+	squirrel    gladeCrossing
 	climb       climb
 	atHome      peep
 	birds       []flight
 	woodpecker  perching
-	shufflet    crossing
-	crookle     crossing
+	shufflet    gladeCrossing
+	crookle     gladeCrossing
 	vesperkite  flight
-	leaves      []drifter
+	leaves      []gladeDrifter
 	butterflies []butterfly
 	motes       []mote
 	spider      spider
@@ -44,14 +44,14 @@ func newAmberOak() forestBackground {
 		frame.Color{R: 50, G: 44, B: 66}, frame.Color{R: 160, G: 128, B: 74})
 	paintAmberSky(painting)
 	paintAmberGround(painting)
-	for _, tree := range []trunk{
+	for _, tree := range []gladeTrunk{
 		{x: 3, width: 3, foot: 41, lean: -1, spread: 0.8, color: frame.Color{R: 120, G: 70, B: 56}},
 		{x: 27, width: 2.4, foot: 39, lean: 1.5, spread: 0.6, color: frame.Color{R: 116, G: 70, B: 60}},
 	} {
 		painting.paintTrunk(&tree, -1)
 	}
 	bark := frame.Color{R: 150, G: 98, B: 64}
-	painting.paintTrunk(&trunk{x: 50, width: 12, foot: 53, lean: 1, spread: 4, color: bark}, -1)
+	painting.paintTrunk(&gladeTrunk{x: 50, width: 12, foot: 53, lean: 1, spread: 4, color: bark}, -1)
 	paintBough(painting, spot{46, 20}, spot{12, 9}, 4, bark)
 	paintBough(painting, spot{30, 14}, spot{22, 5}, 2, bark)
 	paintBough(painting, spot{54, 17}, spot{66, 8}, 4, bark)
@@ -69,7 +69,7 @@ func newAmberOak() forestBackground {
 	periods := [...]int{600, 720, 900, 450}
 	for index := range 11 {
 		period := periods[index%len(periods)]
-		made.leaves = append(made.leaves, drifter{x: 8 + 5.4*float32(index), top: 9 + index%3*2, ground: 41 + index*7%20,
+		made.leaves = append(made.leaves, gladeDrifter{x: 8 + 5.4*float32(index), top: 9 + index%3*2, ground: 41 + index*7%20,
 			period: period, begins: int(random.roll() * float32(period)), color: colors[index%len(colors)]})
 	}
 	return made
@@ -185,7 +185,7 @@ func (o *amberOak) growFoliage(random *dice) {
 		}
 		o.canopy.tufts = append(o.canopy.tufts, newTuft(random, int(at.x), int(at.y), 3.5, -0.6, inks))
 	}
-	o.bushes = [2]bush{
+	o.bushes = [2]sunlitBush{
 		newBush(83, 60, 58, 11, 8, -0.6, red, 670),
 		newBush(89, 0, 45, 8, 7, -0.6, gold, 1010, 1460),
 	}
@@ -226,7 +226,7 @@ func (o *amberOak) settleAnimals() {
 	// Dark against the glow, and with its head up while it waits
 	stag := farDeerGait(frame.Color{R: 74, G: 20, B: 34})
 	stag.rest = stag.walk[0]
-	o.stag = crossing{gait: stag, stride: 1.4, stands: 36,
+	o.stag = gladeCrossing{gait: stag, stride: 1.4, stands: 36,
 		way: []stop{{2160, 66, 0}, {2400, 15, 0}, {2520, 15, 0}, {2640, -12, 0}}}
 
 	inks := map[byte]frame.Color{'g': {R: 150, G: 150, B: 160}, 'l': {R: 200, G: 200, B: 206}, 'k': {R: 34, G: 26, B: 36},
@@ -234,7 +234,7 @@ func (o *amberOak) settleAnimals() {
 	badger := func(legs string) looks {
 		return newLooks(inks, "...lllll.....", ".lggggggg.k..", "wgggggggwwww.", ".ggggggkkkkkw", ".kkkkkkkwwww.", legs)
 	}
-	o.badger = crossing{stride: 1.6, stands: 58, way: []stop{{740, 62, 0}, {930, 32, 0}, {1020, 32, 0}, {1280, -15, 0}},
+	o.badger = gladeCrossing{stride: 1.6, stands: 58, way: []stop{{740, 62, 0}, {930, 32, 0}, {1020, 32, 0}, {1280, -15, 0}},
 		gait: gait{walk: []looks{badger("..kk...kk...."), badger("...kk.kk....."), badger("..kk...kk...."), badger(".kk.....kk...")},
 			rest: newLooks(inks, "...lllll.....", ".lggggggg....", "wggggggggk...", ".gggggggwww..", ".kkkkkkkkkkw.", "..kk...kkwwww")}}
 
@@ -243,7 +243,7 @@ func (o *amberOak) settleAnimals() {
 	bounding := newLooks(fur, "......r.", "drr..rkr", "ddrrrrrr", "..rrrrw.", ".r....r.")
 	gathered := newLooks(fur, ".rr...r.", "drrr.rkr", "dd.rrrrr", "...rrrw.", "...r.r..")
 	// It runs along the back of the log and leaps down from its end
-	o.squirrel = crossing{gait: gait{walk: []looks{bounding, gathered},
+	o.squirrel = gladeCrossing{gait: gait{walk: []looks{bounding, gathered},
 		rest: newLooks(fur, ".rr..r..", "rrdr.rkr", "rd.rrrr.", "dd.rrnn.", ".drrrw..", "..rrrr..")},
 		stride: 2.4, stands: 54, way: []stop{{1530, -9, 5}, {1590, 4, 5}, {1690, 4, 5}, {1740, 15, 6}, {1758, 21, 0}, {1810, 38, 0}}}
 	o.climb = climb{begins: 1810, long: 120, x: 44, from: 45, to: 25,
@@ -282,14 +282,14 @@ func (o *amberOak) settleAnimals() {
 	o.butterflies = []butterfly{{x: 34, y: 47, reachX: 9, reachY: 4, periodX: 900, periodY: 720, color: frame.Color{R: 255, G: 90, B: 40}}}
 
 	teal, rose := frame.Color{R: 40, G: 255, B: 190}, frame.Color{R: 255, G: 90, B: 200}
-	o.mushrooms = []mushroom{
+	o.mushrooms = []gladeMushroom{
 		{looks: smallMushroom(teal), x: 1, stands: 48, light: teal, period: 240},
 		{looks: tallMushroom(teal), x: 10, stands: 49, light: teal, period: 300, begins: 80},
 	}
 	ringed := newStamp(capInks(rose), ".c.", "ccc", ".s.")
 	// The ring, seen from the side as an ellipse, brightens all the way round
 	for index, at := range [...][2]int{{25, 53}, {31, 52}, {37, 53}, {39, 56}, {34, 59}, {27, 59}, {22, 56}} {
-		o.mushrooms = append(o.mushrooms, mushroom{looks: ringed, x: at[0], stands: at[1], light: scaled(rose, 170),
+		o.mushrooms = append(o.mushrooms, gladeMushroom{looks: ringed, x: at[0], stands: at[1], light: scaled(rose, 170),
 			period: 360, begins: 360 - index*360/7})
 	}
 }
@@ -299,14 +299,14 @@ func (o *amberOak) hideCreatures() {
 	// The Shufflet lies under fallen leaves until it gets up and goes a few steps, leaves and all.
 	inks := map[byte]frame.Color{'o': {R: 236, G: 110, B: 24}, 'y': {R: 250, G: 170, B: 40}, 'd': {R: 170, G: 56, B: 26},
 		'e': {R: 210, G: 255, B: 240}, 'f': {R: 90, G: 170, B: 190}}
-	o.shufflet = crossing{stride: 1, stands: 62, way: []stop{{1290, 9, 0}, {1360, 16, 0}, {1430, 16, 0}, {1520, 7, 0}},
+	o.shufflet = gladeCrossing{stride: 1, stands: 62, way: []stop{{1290, 9, 0}, {1360, 16, 0}, {1430, 16, 0}, {1520, 7, 0}},
 		gait: gait{
 			walk: []looks{newLooks(inks, "..yo..", ".oydo.", "oydeoe", "f...f."), newLooks(inks, "..yo..", ".oydo.", "oydeoe", ".f.f..")},
 			rest: newLooks(inks, "......", "..yo..", ".oydo.", "oydoyo"),
 		}}
 	// The Crookle is blue, carries one curled horn before it and creeps along the bough.
 	horned := map[byte]frame.Color{'b': {R: 70, G: 110, B: 220}, 'l': {R: 140, G: 190, B: 255}, 'h': {R: 255, G: 226, B: 190}}
-	o.crookle = crossing{stride: 1.5, stands: 53, way: []stop{{2860, 37, 38}, {2940, 30, 41}, {3010, 30, 41}, {3090, 37, 38}},
+	o.crookle = gladeCrossing{stride: 1.5, stands: 53, way: []stop{{2860, 37, 38}, {2940, 30, 41}, {3010, 30, 41}, {3090, 37, 38}},
 		gait: gait{
 			walk: []looks{newLooks(horned, "....hh", ".ll..h", "bbbbh."), newLooks(horned, "....hh", "..ll.h", ".bbbh.")},
 			rest: newLooks(horned, "....hh", ".ll..h", "bbbbh."),

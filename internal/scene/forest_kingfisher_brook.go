@@ -16,24 +16,24 @@ type kingfisherBrook struct {
 	// isWater tells where the brook shows, which is where fish swim.
 	isWater     [frame.Width * frame.Height]bool
 	canopy      canopy
-	fronds      []frond
-	bushes      [3]bush
+	fronds      []gladeFrond
+	bushes      [3]sunlitBush
 	blades      []blade
-	mushrooms   []mushroom
+	mushrooms   []gladeMushroom
 	glints      []glint
 	fish        []swimmer
-	leaps       []leap
-	deer        crossing
-	ducks       []crossing
-	hedgehog    crossing
+	leaps       []gladeLeap
+	deer        gladeCrossing
+	ducks       []gladeCrossing
+	hedgehog    gladeCrossing
 	birds       []flight
 	kingfisher  []perching
 	dives       []splash
-	loopling    crossing
+	loopling    gladeCrossing
 	skerrit     peep
 	nib         peep
 	butterflies []butterfly
-	petals      []drifter
+	petals      []gladeDrifter
 	motes       []mote
 	spider      spider
 }
@@ -54,7 +54,7 @@ func newKingfisherBrook() forestBackground {
 	paintBrookMeadow(painting)
 	paintBrookBanks(painting)
 	birch := frame.Color{R: 214, G: 206, B: 186}
-	for _, tree := range []trunk{
+	for _, tree := range []gladeTrunk{
 		{x: 5.5, width: 3, foot: 34, lean: -1.5, spread: 0.6, color: birch},
 		{x: 13, width: 2, foot: 32, lean: 1.8, spread: 0.4, color: birch},
 	} {
@@ -66,7 +66,7 @@ func newKingfisherBrook() forestBackground {
 	}
 	paintBrook(painting)
 	bark := frame.Color{R: 128, G: 104, B: 74}
-	painting.paintTrunk(&trunk{x: 57, width: 9, foot: 54, lean: -3, spread: 3, color: bark}, -1)
+	painting.paintTrunk(&gladeTrunk{x: 57, width: 9, foot: 54, lean: -3, spread: 3, color: bark}, -1)
 	for along := range 40 {
 		// The bough, thinner and lower towards its end
 		y := 11 + int(2.4*math.Sin(float64(along)*0.09))
@@ -100,7 +100,7 @@ func newKingfisherBrook() forestBackground {
 	made.hideCreatures()
 	made.motes = scatterMotes(&random, 10, 10, 14, 50, 50)
 	for index, period := range [...]int{900, 1080, 1350, 1800} {
-		made.petals = append(made.petals, drifter{x: 20 + 12*float32(index), top: 14, ground: 40 + 5*index,
+		made.petals = append(made.petals, gladeDrifter{x: 20 + 12*float32(index), top: 14, ground: 40 + 5*index,
 			period: period, begins: index * 310, color: frame.Color{R: 180, G: 230, B: 70}})
 	}
 	return made
@@ -214,13 +214,13 @@ func (b *kingfisherBrook) plantBanks(random *dice) {
 	}
 }
 
-// frond is a hanging branch of the willow. It swings from where it hangs.
-type frond struct {
+// gladeFrond is a hanging branch of the willow. It swings from where it hangs.
+type gladeFrond struct {
 	x, top, lag int
 	leaves      []frame.Color
 }
 
-func (d *frond) draw(f *frame.Frame, g *glade, air *gladeAir) {
+func (d *gladeFrond) draw(f *frame.Frame, g *glade, air *gladeAir) {
 	swing := 2.4 * sway(air.step, d.lag)
 	light := 150 + g.lightAt(air, d.x*330, d.top*330)*106>>8
 	for down, leaf := range d.leaves {
@@ -237,7 +237,7 @@ func (b *kingfisherBrook) growWillow(random *dice) {
 		b.canopy.tufts = append(b.canopy.tufts, newTuft(random, int(at.x), int(at.y), 3.4, -0.5, inks))
 	}
 	for index, x := range [...]int{17, 20, 24, 28, 33, 38, 42, 47} {
-		hanging := frond{x: x, top: 13 - index/3, lag: x * 31}
+		hanging := gladeFrond{x: x, top: 13 - index/3, lag: x * 31}
 		for down := range 6 + int(random.roll()*7) {
 			// Leaves alternate along it, and it is lightest at its tip
 			hanging.leaves = append(hanging.leaves, mixed(inks[2-down%2], inks[0], float32(down)/14))
@@ -245,7 +245,7 @@ func (b *kingfisherBrook) growWillow(random *dice) {
 		b.fronds = append(b.fronds, hanging)
 	}
 	bushInks := []frame.Color{{R: 170, G: 220, B: 60}, {R: 70, G: 168, B: 46}, {R: 28, G: 104, B: 38}, {R: 12, G: 58, B: 28}}
-	b.bushes = [3]bush{
+	b.bushes = [3]sunlitBush{
 		newBush(23, 0, 35, 9, 7, -0.5, bushInks, 890),
 		newBush(29, 1, 61, 10, 8, -0.5, bushInks, 3480),
 		newBush(31, 62, 60, 7, 7, -0.5, bushInks, 4110),
@@ -325,8 +325,8 @@ func (b *kingfisherBrook) drawSplash(f *frame.Frame, each *splash, air *gladeAir
 	}
 }
 
-// leap is a fish that jumps clear of the water, with a splash as it leaves and another as it falls back.
-type leap struct {
+// gladeLeap is a fish that jumps clear of the water, with a splash as it leaves and another as it falls back.
+type gladeLeap struct {
 	out, in splash
 	height  float32
 	rising  *stamp
@@ -336,10 +336,10 @@ type leap struct {
 
 const leaping = 44
 
-func newLeap(begins, from, to, row int, height float32) leap {
+func newLeap(begins, from, to, row int, height float32) gladeLeap {
 	inks := map[byte]frame.Color{'o': {R: 255, G: 130, B: 30}, 'w': {R: 255, G: 240, B: 200}, 'r': {R: 255, G: 70, B: 30},
 		'k': {R: 40, G: 10, B: 10}}
-	return leap{
+	return gladeLeap{
 		out: splash{begins: begins, x: from, row: row}, in: splash{begins: begins + leaping, x: to, row: row}, height: height,
 		rising:  newStamp(inks, "...oo", "..ook", ".oow.", "row..", "rr..."),
 		level:   newStamp(inks, "r.ooo.", ".roooo", "r.www."),
@@ -347,7 +347,7 @@ func newLeap(begins, from, to, row int, height float32) leap {
 	}
 }
 
-func (b *kingfisherBrook) drawLeap(f *frame.Frame, each *leap, air *gladeAir) {
+func (b *kingfisherBrook) drawLeap(f *frame.Frame, each *gladeLeap, air *gladeAir) {
 	b.drawSplash(f, &each.out, air)
 	b.drawSplash(f, &each.in, air)
 	since := air.step - each.out.begins
@@ -382,29 +382,29 @@ func (b *kingfisherBrook) settleWater(random *dice) {
 		{middle: 24, reach: 21, row: 39, period: 1350, begins: 500, looks: golden},
 		{middle: 21, reach: 19, row: 48, period: 1800, begins: 900, looks: golden},
 	}
-	b.leaps = []leap{newLeap(640, 34, 46, 45, 12), newLeap(2390, 18, 6, 44, 10), newLeap(4300, 36, 48, 47, 13)}
+	b.leaps = []gladeLeap{newLeap(640, 34, 46, 45, 12), newLeap(2390, 18, 6, 44, 10), newLeap(4300, 36, 48, 47, 13)}
 	b.leaps[1].rising, b.leaps[1].falling = mirrored(b.leaps[1].rising), mirrored(b.leaps[1].falling)
 	b.leaps[1].level = mirrored(b.leaps[1].level)
 }
 
 func (b *kingfisherBrook) settleAnimals() {
-	b.deer = crossing{gait: roeGait(), stride: 2, stands: 34, way: []stop{{960, -13, 0}, {1180, 15, 0}, {1520, 15, 0}, {1860, 66, 0}}}
+	b.deer = gladeCrossing{gait: roeGait(), stride: 2, stands: 34, way: []stop{{960, -13, 0}, {1180, 15, 0}, {1520, 15, 0}, {1860, 66, 0}}}
 
 	inks := map[byte]frame.Color{'g': {R: 20, G: 170, B: 100}, 'b': {R: 170, G: 124, B: 84}, 'y': {R: 255, G: 190, B: 20},
 		'w': {R: 255, G: 250, B: 240}, 's': {R: 110, G: 76, B: 56}, 'd': {R: 255, G: 220, B: 80}, 'k': {R: 70, G: 46, B: 20}}
 	drake := newLooks(inks, ".....gg.", ".....ggy", "s...ww..", "sbbbbbb.", ".bbbbb..")
 	duckling := newLooks(inks, "..d.", ".kdy", "ddd.")
-	b.ducks = []crossing{{gait: gait{walk: []looks{drake}}, stride: 1, stands: 45, way: []stop{{2610, 66, 0}, {3250, -10, 0}}}}
+	b.ducks = []gladeCrossing{{gait: gait{walk: []looks{drake}}, stride: 1, stands: 45, way: []stop{{2610, 66, 0}, {3250, -10, 0}}}}
 	for index := range 3 {
 		behind := 70 + 48*index
-		b.ducks = append(b.ducks, crossing{gait: gait{walk: []looks{duckling}}, stride: 1, stands: 45 + index%2,
+		b.ducks = append(b.ducks, gladeCrossing{gait: gait{walk: []looks{duckling}}, stride: 1, stands: 45 + index%2,
 			way: []stop{{2610 + behind, 66, 0}, {3250 + behind, -10, 0}}})
 	}
 
 	spines := map[byte]frame.Color{'s': {R: 150, G: 104, B: 66}, 'l': {R: 220, G: 176, B: 120}, 'f': {R: 240, G: 200, B: 150},
 		'k': {R: 30, G: 14, B: 10}}
 	body := func(legs string) looks { return newLooks(spines, "..lsl...", ".slsls..", "slslsff.", "slslskfk", legs) }
-	b.hedgehog = crossing{stride: 1.2, stands: 61, way: []stop{{3550, -8, 0}, {3750, 20, 0}, {3850, 20, 0}, {4180, 66, 0}},
+	b.hedgehog = gladeCrossing{stride: 1.2, stands: 61, way: []stop{{3550, -8, 0}, {3750, 20, 0}, {3850, 20, 0}, {4180, 66, 0}},
 		gait: gait{walk: []looks{body(".f..f..."), body("..f..f..")}, rest: body(".f..f...")}}
 
 	blue, chest := frame.Color{R: 0, G: 150, B: 255}, frame.Color{R: 255, G: 120, B: 20}
@@ -434,7 +434,7 @@ func (b *kingfisherBrook) settleAnimals() {
 		{x: 38, y: 55, reachX: 11, reachY: 4, periodX: 1350, periodY: 900, color: frame.Color{R: 90, G: 150, B: 255}},
 	}
 	violet, lime := frame.Color{R: 220, G: 90, B: 255}, frame.Color{R: 150, G: 255, B: 70}
-	b.mushrooms = []mushroom{
+	b.mushrooms = []gladeMushroom{
 		{looks: tallMushroom(violet), x: 11, stands: 60, light: violet, period: 270},
 		{looks: smallMushroom(violet), x: 17, stands: 62, light: violet, period: 200, begins: 50},
 		{looks: smallMushroom(lime), x: 48, stands: 56, light: lime, period: 225, begins: 30},
@@ -478,7 +478,7 @@ func (b *kingfisherBrook) hideCreatures() {
 	inks := map[byte]frame.Color{'b': {R: 110, G: 120, B: 255}, 'e': {R: 255, G: 240, B: 120}}
 	rolling := []looks{newLooks(inks, ".be.", "b..b", "b..b", ".bb."), newLooks(inks, ".bb.", "b..e", "b..b", ".bb."),
 		newLooks(inks, ".bb.", "b..b", "b..b", ".be."), newLooks(inks, ".bb.", "b..b", "e..b", ".bb.")}
-	b.loopling = crossing{gait: gait{walk: rolling, rest: rolling[0]}, stride: 1.6, stands: 10,
+	b.loopling = gladeCrossing{gait: gait{walk: rolling, rest: rolling[0]}, stride: 1.6, stands: 10,
 		way: []stop{{3700, 52, 0}, {3860, 25, 0}, {3950, 25, 0}, {4090, 52, 0}}}
 	// The Skerrit lifts a striped snout and two flat horns out of the brook.
 	b.skerrit = peep{begins: 1660, long: 170, hidden: spot{6, 47}, out: spot{6, 42}, stands: 46,

@@ -54,8 +54,8 @@ func (l *lamplitFalls) paintSky() {
 		width := 1 + 1.8*random.roll()
 		haze := clampUnit(1 - absolute(x-34)/30)
 		bark := mixed(frame.Color{R: 14, G: 14, B: 32}, frame.Color{R: 96, G: 18, B: 40}, haze)
-		l.paintTrunk(trunk{x: x, lean: 2 * random.spread(), topWidth: width, girth: width + 0.5, foot: fallsLip + 3,
-			lit: frame.Color{R: 230, G: 90, B: 30}, bark: bark, shade: scaled(bark, 170), sunFrom: sideOf(34 - x),
+		l.paintTrunk(riverTrunk{x: x, lean: 2 * random.spread(), topWidth: width, girth: width + 0.5, foot: fallsLip + 3,
+			lit: frame.Color{R: 230, G: 90, B: 30}, bark: bark, shade: scaled(bark, 170), sunFrom: riverSideOf(34 - x),
 			near: amongTheFarTrunks}, dice(130+nth))
 	}
 }
@@ -178,25 +178,25 @@ func (l *lamplitFalls) plant() {
 
 	lit, dark := frame.Color{R: 90, G: 140, B: 30}, frame.Color{R: 8, G: 36, B: 34}
 	l.foliage = append(l.foliage,
-		foliage{leaves: l.growTuft(tuft{x: 5, y: 12, reachX: 7, reachY: 6, light: lit, dark: dark, sunFrom: 1,
+		riverFoliage{leaves: l.growTuft(riverTuft{x: 5, y: 12, reachX: 7, reachY: 6, light: lit, dark: dark, sunFrom: 1,
 			loose: 0.5, freedom: 0.5, near: onTheNearBank}, 601), period: 200, near: onTheNearBank,
 			rustles: []rustle{{360, 100}, {2220, 90}, {2700, 60}}},
-		foliage{leaves: l.growTuft(tuft{x: 59, y: 11, reachX: 7, reachY: 7, light: lit, dark: dark, sunFrom: -1,
+		riverFoliage{leaves: l.growTuft(riverTuft{x: 59, y: 11, reachX: 7, reachY: 7, light: lit, dark: dark, sunFrom: -1,
 			loose: 0.5, freedom: 0.5, near: onTheNearBank}, 602), period: 225, offset: 50, near: onTheNearBank,
 			rustles: []rustle{{660, 70}, {1720, 110}}},
-		foliage{leaves: l.growTuft(tuft{x: 32, y: -3, reachX: 36, reachY: 6, light: scaled(lit, 170), dark: dark,
+		riverFoliage{leaves: l.growTuft(riverTuft{x: 32, y: -3, reachX: 36, reachY: 6, light: scaled(lit, 170), dark: dark,
 			sunFrom: 1,
 			loose:   0.35, freedom: 1, near: inFront}, 603), period: 360, near: inFront})
 
-	var ferns []leaf
+	var ferns []riverLeaf
 	for nth, root := range [...][2]float32{{19, 20}, {29, 21}, {10, 20}, {55, 19}, {47, 19}} {
 		for side := float32(-1); side <= 1; side++ {
-			ferns = append(ferns, frond(root[0], root[1], 0.6*side, -0.7, 0.5*side, 4+nth%3, 1,
+			ferns = append(ferns, riverFrond(root[0], root[1], 0.6*side, -0.7, 0.5*side, 4+nth%3, 1,
 				frame.Color{R: 10, G: 70, B: 40},
 				frame.Color{R: 90, G: 170, B: 50})...)
 		}
 	}
-	l.foliage = append(l.foliage, foliage{leaves: ferns, period: 150, near: inFront})
+	l.foliage = append(l.foliage, riverFoliage{leaves: ferns, period: 150, near: inFront})
 
 	// The falls throw up spray where they land
 	random := dice(5)
@@ -233,7 +233,7 @@ func (l *lamplitFalls) settle() {
 			carpBody[:4], 220},
 	}
 	spray := frame.Color{R: 200, G: 225, B: 240}
-	for _, one := range [...]leap{
+	for _, one := range [...]riverLeap{
 		{begins: 960, lasts: 34, fromX: 24, toX: 38, y: 58, toY: 58, height: 14},
 		// This one is on its way upstream
 		{begins: 2060, lasts: 34, fromX: 36, toX: 41, y: 50, toY: fallsStep + 1, height: 11},
@@ -276,7 +276,7 @@ func (l *lamplitFalls) settle() {
 	}
 	random := dice(31)
 	for nth := range 10 {
-		l.fireflies = append(l.fireflies, firefly{meander{x: 5 + 54*random.roll(), y: 24 + 30*random.roll(),
+		l.fireflies = append(l.fireflies, riverFirefly{meander{x: 5 + 54*random.roll(), y: 24 + 30*random.roll(),
 			reachX: 4,
 			reachY: 2.5, period: 450, offset: nth * 131, turnsX: 1, turnsY: 2}, frame.Color{R: 240, G: 230, B: 50},
 			[...]int{120, 150, 180, 200}[nth%4], inFront})

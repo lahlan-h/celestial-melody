@@ -14,19 +14,19 @@ const bluebellPathSteps = 3600
 type bluebellPath struct {
 	*glade
 	canopy      canopy
-	bushes      [2]bush
+	bushes      [2]sunlitBush
 	blades      []blade
-	mushrooms   []mushroom
-	deer        crossing
-	fox, hare   crossing
+	mushrooms   []gladeMushroom
+	deer        gladeCrossing
+	fox, hare   gladeCrossing
 	birds       []flight
 	robin       perching
 	owlet       owlet
-	umbel       crossing
+	umbel       gladeCrossing
 	quillow     peep
 	dapplebit   peep
 	butterflies []butterfly
-	petals      []drifter
+	petals      []gladeDrifter
 	motes       []mote
 	spider      spider
 }
@@ -46,7 +46,7 @@ func newBluebellPath() forestBackground {
 	paintBluebellGround(painting)
 
 	bark := frame.Color{R: 142, G: 104, B: 70}
-	for _, tree := range []trunk{
+	for _, tree := range []gladeTrunk{
 		{x: 25, width: 2, foot: 35, lean: 0.6, spread: 0.4, color: frame.Color{R: 104, G: 104, B: 70}},
 		{x: 45, width: 2, foot: 36, lean: -0.5, spread: 0.5, color: frame.Color{R: 104, G: 104, B: 70}},
 		{x: 18, width: 3, foot: 39, lean: -1, spread: 0.8, color: frame.Color{R: 112, G: 96, B: 66}},
@@ -76,7 +76,7 @@ func newBluebellPath() forestBackground {
 	made.hideCreatures()
 	made.motes = scatterMotes(&random, 14, 14, 12, 58, 48)
 	for index, period := range [...]int{900, 720, 1200, 900, 600} {
-		made.petals = append(made.petals, drifter{x: 16 + 11*float32(index), top: 8, ground: 44 + index*4%17,
+		made.petals = append(made.petals, gladeDrifter{x: 16 + 11*float32(index), top: 8, ground: 44 + index*4%17,
 			period: period, begins: index * 230, color: frame.Color{R: 255, G: 196, B: 214}})
 	}
 	return made
@@ -185,17 +185,17 @@ func (b *bluebellPath) growCanopy(random *dice) {
 		b.canopy.tufts = append(b.canopy.tufts, newTuft(random, int(at.x), int(at.y), 3.6, 0.6, inks))
 	}
 	bushInks := []frame.Color{{R: 190, G: 236, B: 70}, {R: 84, G: 184, B: 50}, {R: 26, G: 112, B: 40}, {R: 10, G: 56, B: 28}}
-	b.bushes = [2]bush{
+	b.bushes = [2]sunlitBush{
 		newBush(61, 59, 52, 13, 8, 0.6, bushInks, 510, 2660),
 		newBush(67, 2, 56, 11, 7, 0.6, bushInks, 950, 2240),
 	}
 }
 
 func (b *bluebellPath) settleAnimals() {
-	b.fox = crossing{gait: foxGait, stride: 2, stands: 50, way: []stop{{580, 60, 0}, {780, 30, 0}, {880, 30, 0}, {1080, -18, 0}}}
-	b.hare = crossing{gait: hareGait, stride: 2.6, hop: 2.4, stands: 57,
+	b.fox = gladeCrossing{gait: foxGait, stride: 2, stands: 50, way: []stop{{580, 60, 0}, {780, 30, 0}, {880, 30, 0}, {1080, -18, 0}}}
+	b.hare = gladeCrossing{gait: hareGait, stride: 2.6, hop: 2.4, stands: 57,
 		way: []stop{{2310, -8, 0}, {2420, 21, 0}, {2540, 21, 0}, {2730, 68, 0}}}
-	b.deer = crossing{gait: farDeerGait(frame.Color{R: 140, G: 66, B: 20}), stride: 1.4, stands: 36,
+	b.deer = gladeCrossing{gait: farDeerGait(frame.Color{R: 140, G: 66, B: 20}), stride: 1.4, stands: 36,
 		way: []stop{{1330, 66, 0}, {1520, 37, 0}, {1660, 37, 0}, {1900, -12, 0}}}
 
 	blue, yellow := frame.Color{R: 40, G: 130, B: 255}, frame.Color{R: 255, G: 224, B: 60}
@@ -223,7 +223,7 @@ func (b *bluebellPath) settleAnimals() {
 		{x: 48, y: 47, reachX: 7, reachY: 5, periodX: 720, periodY: 900, color: frame.Color{R: 255, G: 130, B: 40}},
 	}
 	ember, frost := frame.Color{R: 255, G: 62, B: 70}, frame.Color{R: 60, G: 240, B: 255}
-	b.mushrooms = []mushroom{
+	b.mushrooms = []gladeMushroom{
 		{looks: tallMushroom(ember), x: 13, stands: 53, light: ember, period: 240},
 		{looks: smallMushroom(ember), x: 19, stands: 55, light: ember, period: 180, begins: 60},
 		{looks: smallMushroom(frost), x: 46, stands: 59, light: frost, period: 200, begins: 40},
@@ -235,7 +235,7 @@ func (b *bluebellPath) settleAnimals() {
 func (b *bluebellPath) hideCreatures() {
 	// The Umbel walks on two thin legs under a flat flower head that is its own.
 	umbelInks := map[byte]frame.Color{'f': {R: 255, G: 226, B: 236}, 'p': {R: 224, G: 90, B: 170}, 'l': {R: 120, G: 50, B: 100}}
-	b.umbel = crossing{stride: 1.2, stands: 37, way: []stop{{1010, 19, 0}, {1100, 24, 0}, {1150, 24, 0}, {1250, 18, 0}},
+	b.umbel = gladeCrossing{stride: 1.2, stands: 37, way: []stop{{1010, 19, 0}, {1100, 24, 0}, {1150, 24, 0}, {1250, 18, 0}},
 		gait: gait{
 			walk: []looks{newLooks(umbelInks, "ffff", ".pp.", ".pp.", "l..l"), newLooks(umbelInks, "ffff", ".pp.", ".pp.", ".ll.")},
 			rest: newLooks(umbelInks, "ffff", ".pp.", ".pp.", ".l.l"),

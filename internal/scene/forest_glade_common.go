@@ -103,9 +103,9 @@ func lightPairs(light *frame.Frame, lampOf func(led int) int) []lightPair {
 	return pairs
 }
 
-// shine adds the light of every pair at the level of its lamp, out of 256. The painting has made sure that no
+// gladeShine adds the light of every pair at the level of its lamp, out of 256. The painting has made sure that no
 // colour can go past its brightest, so nothing is carried from one into the next.
-func shine(f *frame.Frame, pairs []lightPair, lamps []uint16) {
+func gladeShine(f *frame.Frame, pairs []lightPair, lamps []uint16) {
 	const evenBytes, oddBytes = 0x00ff00ff00ff, 0xff00ff00ff00
 	for index := range pairs {
 		pair := &pairs[index]
@@ -186,14 +186,14 @@ func (g *glade) drawStill(f *frame.Frame, air *gladeAir) {
 	for index, place := range g.overhead {
 		lamps[index] = uint16(g.lightAt(air, int(place.u), int(place.v)))
 	}
-	shine(f, g.sunlit, lamps[:])
+	gladeShine(f, g.sunlit, lamps[:])
 
 	var lanes [shaftLanes]uint16
 	for lane := range lanes {
 		thick := g.leaves.at(lane*150+air.upperU, 5000+air.upperV/2) + g.leaves.at(lane*90+air.lowerU, 11000)
 		lanes[lane] = uint16(min(max(0, thick-g.gap+20)*3, 256) * air.sun >> 8)
 	}
-	shine(f, g.shafts, lanes[:])
+	gladeShine(f, g.shafts, lanes[:])
 }
 
 // show prints a stamp at a level of light, except where something nearer than the row it stands at hides it.
@@ -263,8 +263,8 @@ func (p *gladePainting) paint(x, y, stands, u, v int, c frame.Color) {
 	p.overhead[at] = canopyPlace{int32(u), int32(v)}
 }
 
-// trunk is a tree as far as it is seen: where it stands, how wide it is there, and how far it leans on its way up.
-type trunk struct {
+// gladeTrunk is a tree as far as it is seen: where it stands, how wide it is there, and how far it leans on its way up.
+type gladeTrunk struct {
 	x, width float64
 	foot     int
 	// top is the first row it is seen in, and lean how many LEDs further right it is there.
@@ -276,13 +276,13 @@ type trunk struct {
 }
 
 // middle is where the trunk is in a row.
-func (t *trunk) middle(y int) float64 {
+func (t *gladeTrunk) middle(y int) float64 {
 	up := float64(t.foot-y) / float64(t.foot-t.top)
 	return t.x + t.lean*up + 0.35*math.Sin(float64(y)*0.23+t.x)
 }
 
 // paintTrunk paints a tree with ridges in its bark, lighter on the side of the sun: 1 for the right, -1 for the left.
-func (p *gladePainting) paintTrunk(t *trunk, sunSide float64) {
+func (p *gladePainting) paintTrunk(t *gladeTrunk, sunSide float64) {
 	random := dice(uint32(t.x*977) + 31)
 	var ridges [16]float64
 	for index := range ridges {
@@ -364,23 +364,23 @@ func layBetween(f *frame.Frame, x float32, y int, c frame.Color, cover int) {
 	}
 }
 
-// tuft is a handful of leaves that moves as one. Canopies and bushes are made of them.
-type tuft struct {
+// gladeTuft is a handful of leaves that moves as one. Canopies and bushes are made of them.
+type gladeTuft struct {
 	x, y   int
 	lag    int
-	leaves []leaf
+	leaves []gladeLeaf
 }
 
-// leaf is one LED of a tuft and the one to its left, which it shows a share of when the tuft is between two LEDs.
-type leaf struct {
+// gladeLeaf is one LED of a tuft and the one to its left, which it shows a share of when the tuft is between two LEDs.
+type gladeLeaf struct {
 	x, y          int8
 	first, last   bool
 	color, before frame.Color
 }
 
 // newTuft makes a round tuft of leaves, from the lightest colour on the side of the sun to the darkest.
-func newTuft(random *dice, x, y int, radius, sunX float32, inks []frame.Color) tuft {
-	made := tuft{x: x, y: y, lag: x*37 + y*23}
+func newTuft(random *dice, x, y int, radius, sunX float32, inks []frame.Color) gladeTuft {
+	made := gladeTuft{x: x, y: y, lag: x*37 + y*23}
 	reach := int(radius + 1)
 	for down := -reach; down <= reach; down++ {
 		// Every row is whole, with ragged ends
@@ -399,7 +399,7 @@ func newTuft(random *dice, x, y int, radius, sunX float32, inks []frame.Color) t
 			}
 			shade := 0.5 + (float32(down)*0.8-float32(across)*sunX*0.6)/(2*radius) + 0.22*random.spread()
 			ink := inks[int(clampUnit(shade)*float32(len(inks)-1)+0.5)]
-			made.leaves = append(made.leaves, leaf{x: int8(across), y: int8(down), first: across == from,
+			made.leaves = append(made.leaves, gladeLeaf{x: int8(across), y: int8(down), first: across == from,
 				last: across == to, color: ink, before: before})
 			before = ink
 		}
@@ -407,7 +407,7 @@ func newTuft(random *dice, x, y int, radius, sunX float32, inks []frame.Color) t
 	return made
 }
 
-func (t *tuft) draw(f *frame.Frame, aside float32, down, level int) {
+func (t *gladeTuft) draw(f *frame.Frame, aside float32, down, level int) {
 	whole := int(aside+8) - 8
 	share := int((aside - float32(whole)) * 256)
 	own, before := (256-share)*level>>8, share*level>>8
@@ -429,7 +429,7 @@ func (t *tuft) draw(f *frame.Frame, aside float32, down, level int) {
 
 // canopy is the leaves of the trees near by, which hang into the picture and sway.
 type canopy struct {
-	tufts []tuft
+	tufts []gladeTuft
 	reach float32
 }
 
@@ -447,16 +447,16 @@ const (
 	rustleLead = 70
 )
 
-// bush is a bush that animals hide in. It shakes from each of the steps in rustles on.
-type bush struct {
-	tufts   []tuft
+// sunlitBush is a bush that animals hide in. It shakes from each of the steps in rustles on.
+type sunlitBush struct {
+	tufts   []gladeTuft
 	stands  int
 	rustles []int
 }
 
 // newBush makes a bush of tufts heaped over the row it stands at, the nearer ones over the ones behind.
-func newBush(seed dice, x, stands, width, height int, sunX float32, inks []frame.Color, rustles ...int) bush {
-	made := bush{stands: stands, rustles: rustles}
+func newBush(seed dice, x, stands, width, height int, sunX float32, inks []frame.Color, rustles ...int) sunlitBush {
+	made := sunlitBush{stands: stands, rustles: rustles}
 	const layers = 3
 	for layer := range layers {
 		up := height * (layers - 1 - layer) / layers
@@ -470,7 +470,7 @@ func newBush(seed dice, x, stands, width, height int, sunX float32, inks []frame
 	return made
 }
 
-func (b *bush) draw(f *frame.Frame, g *glade, air *gladeAir) {
+func (b *sunlitBush) draw(f *frame.Frame, g *glade, air *gladeAir) {
 	shake := float32(0)
 	for _, begins := range b.rustles {
 		if since := air.step - begins; since >= 0 && since < rustling {
@@ -526,8 +526,8 @@ func (g *glade) drawBlades(f *frame.Frame, blades []blade, air *gladeAir, from, 
 	}
 }
 
-// mushroom shines by itself, more and less in a period of its own.
-type mushroom struct {
+// gladeMushroom shines by itself, more and less in a period of its own.
+type gladeMushroom struct {
 	looks          *stamp
 	x, stands      int
 	light          frame.Color
@@ -555,7 +555,7 @@ var mushroomHaloLEDs = func() (halo []haloLED) {
 	return halo
 }()
 
-func (m *mushroom) draw(f *frame.Frame, g *glade, air *gladeAir) {
+func (m *gladeMushroom) draw(f *frame.Frame, g *glade, air *gladeAir) {
 	shine := breath(uint64(air.step+m.begins), m.period)
 	middleX, middleY := m.x+m.looks.width/2, m.stands-m.looks.height+2
 	for _, led := range mushroomHaloLEDs {
@@ -594,8 +594,8 @@ type stop struct {
 	x, up float32
 }
 
-// crossing is an animal's way through the picture, from its first stop to its last.
-type crossing struct {
+// gladeCrossing is an animal's way through the picture, from its first stop to its last.
+type gladeCrossing struct {
 	gait
 	// stride is how far it goes in each picture of its walk, and hop how high it leaps in a whole round of them.
 	stride, hop float32
@@ -603,7 +603,7 @@ type crossing struct {
 	way         []stop
 }
 
-func (c *crossing) draw(f *frame.Frame, g *glade, air *gladeAir) {
+func (c *gladeCrossing) draw(f *frame.Frame, g *glade, air *gladeAir) {
 	next := 0
 	for next < len(c.way) && c.way[next].step <= air.step {
 		next++
@@ -627,7 +627,7 @@ func (c *crossing) draw(f *frame.Frame, g *glade, air *gladeAir) {
 }
 
 // heading reports whether the animal faces left on its way to a stop. While it waits it faces as it came.
-func (c *crossing) heading(next int) bool {
+func (c *gladeCrossing) heading(next int) bool {
 	for ; next > 1 && c.way[next].x == c.way[next-1].x; next-- {
 	}
 	return c.way[next].x < c.way[next-1].x
@@ -711,15 +711,15 @@ func (b *butterfly) draw(f *frame.Frame, air *gladeAir) {
 	f.Set(column, y, frame.Color{R: 60, G: 34, B: 30})
 }
 
-// drifter is a leaf or a petal that comes down through the air, lies for a while and is gone.
-type drifter struct {
+// gladeDrifter is a leaf or a petal that comes down through the air, lies for a while and is gone.
+type gladeDrifter struct {
 	x              float32
 	top, ground    int
 	period, begins int
 	color          frame.Color
 }
 
-func (d *drifter) draw(f *frame.Frame, air *gladeAir) {
+func (d *gladeDrifter) draw(f *frame.Frame, air *gladeAir) {
 	const falling = 0.8
 	along := float32((air.step+d.begins)%d.period) / float32(d.period)
 	fall := min(along/falling, 1)

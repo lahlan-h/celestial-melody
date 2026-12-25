@@ -38,15 +38,15 @@ type riverbank struct {
 	shafts []sunlitPixel
 
 	glimmers  []glimmer
-	mushrooms []mushroom
-	foliage   []foliage
+	mushrooms []riverMushroom
+	foliage   []riverFoliage
 	fish      []fish
-	leaps     []leap
+	leaps     []riverLeap
 	rings     []ring
-	drifters  []drifter
+	drifters  []riverDrifter
 	walkers   []walker
 	flyers    []flyer
-	fireflies []firefly
+	fireflies []riverFirefly
 }
 
 // draw draws whatever moves over the still picture, from the back to the front. Like the forests themselves it only
@@ -304,12 +304,12 @@ func (r *riverbank) addShaft(x, y int, light frame.Color, slant float32) {
 // drawSunlight lets the sun through the canopy, onto what stands under it and into the haze between the trunks.
 func (r *riverbank) drawSunlight(f *frame.Frame, step int) {
 	near, far := r.breeze(step)
-	shine(f, r.sunlit, near, far)
+	riverShine(f, r.sunlit, near, far)
 	// The shafts are longer than the patches, and seem to move less
-	shine(f, r.shafts, shift{near.v, 0}, shift{-far.v, 0})
+	riverShine(f, r.shafts, shift{near.v, 0}, shift{-far.v, 0})
 }
 
-func shine(f *frame.Frame, pixels []sunlitPixel, near, far shift) {
+func riverShine(f *frame.Frame, pixels []sunlitPixel, near, far shift) {
 	nearLeaves, farLeaves, leds := canopies()[0][:], canopies()[1][:], f.Pix[:]
 	for index := range pixels {
 		pixel := &pixels[index]
@@ -354,15 +354,15 @@ func (g *glimmer) draw(f *frame.Frame, step int) {
 	glow(f, g.x, g.y, g.c, int(256*level*level))
 }
 
-// mushroom is the light of a mushroom, whose cap is in the still picture: it pulses, and its surroundings with it.
-type mushroom struct {
+// riverMushroom is the light of a mushroom, whose cap is in the still picture: it pulses, and its surroundings with it.
+type riverMushroom struct {
 	x, y           int
 	c              frame.Color
 	reach          int
 	period, offset int
 }
 
-func (m *mushroom) draw(f *frame.Frame, step int) {
+func (m *riverMushroom) draw(f *frame.Frame, step int) {
 	level := 0.3 + 0.7*breath(uint64(step+m.offset), m.period)
 	for down := -m.reach; down <= m.reach; down++ {
 		for across := -m.reach; across <= m.reach; across++ {
@@ -388,20 +388,20 @@ func (r *riverbank) growMushroom(x, y, size int, c frame.Color, near nearness, p
 	for across := -size + 2; across < size-1; across++ {
 		r.paint(x+across, top-1, scaled(mixed(c, frame.Color{R: 255, G: 255, B: 255}, 0.3), 220), near)
 	}
-	r.mushrooms = append(r.mushrooms, mushroom{x, top, c, 1 + size, period, offset})
+	r.mushrooms = append(r.mushrooms, riverMushroom{x, top, c, 1 + size, period, offset})
 }
 
-// leaf is one LED of leaves that the wind moves, and freedom how far it goes with it.
-type leaf struct {
+// riverLeaf is one LED of leaves that the wind moves, and freedom how far it goes with it.
+type riverLeaf struct {
 	x, y int
 	// freedom is in 1/256ths of an LED, and offset an angle that its shaking begins at.
 	freedom, offset int
 	c               frame.Color
 }
 
-// foliage is leaves that move together: a branch, a bush, reeds.
-type foliage struct {
-	leaves         []leaf
+// riverFoliage is leaves that move together: a branch, a bush, reeds.
+type riverFoliage struct {
+	leaves         []riverLeaf
 	period, offset int
 	near           nearness
 	// rustles are when something moves about in it.
@@ -410,7 +410,7 @@ type foliage struct {
 
 type rustle struct{ begins, lasts int }
 
-func (b *foliage) draw(f *frame.Frame, r *riverbank, step int) {
+func (b *riverFoliage) draw(f *frame.Frame, r *riverbank, step int) {
 	wind := int(256 * (swing(step, b.period, b.offset) + 0.4*swing(step, b.period*2/5, b.offset)))
 	shaken := float32(0)
 	for _, one := range b.rustles {
@@ -435,8 +435,8 @@ func (b *foliage) draw(f *frame.Frame, r *riverbank, step int) {
 	}
 }
 
-// waypoint is where something is at a step.
-type waypoint struct {
+// riverWaypoint is where something is at a step.
+type riverWaypoint struct {
 	step int
 	x, y float32
 	// arc is how high it rises on its way here above the straight line from the waypoint before.
@@ -444,7 +444,7 @@ type waypoint struct {
 }
 
 // route is a way through the picture, taken once in a loop.
-type route []waypoint
+type route []riverWaypoint
 
 // at returns where something on the route is, and the waypoint it is making for, or 0 when it is not on its way.
 func (way route) at(step int) (x, y float32, next int) {
@@ -531,15 +531,15 @@ func (b *flyer) draw(f *frame.Frame, r *riverbank, step int) {
 	r.print(f, b.wings[step/b.beat%len(b.wings)], int(x+frame.Width)-frame.Width, int(y), x < before, b.near)
 }
 
-// firefly drifts and glows once in every period of its glow.
-type firefly struct {
+// riverFirefly drifts and glows once in every period of its glow.
+type riverFirefly struct {
 	meander
 	c    frame.Color
 	glow int
 	near nearness
 }
 
-func (b *firefly) draw(f *frame.Frame, r *riverbank, step int) {
+func (b *riverFirefly) draw(f *frame.Frame, r *riverbank, step int) {
 	x, y := b.at(step)
 	if level := breath(uint64(step+b.offset), b.glow); level > 0.2 && r.shows(int(x+0.5), int(y+0.5), b.near) {
 		glowAt(f, x, y, b.c, 270*level*level)
@@ -597,8 +597,8 @@ func (o *ring) draw(f *frame.Frame, r *riverbank, step int) {
 	}
 }
 
-// leap is a fish that jumps out of the water and falls back into it.
-type leap struct {
+// riverLeap is a fish that jumps out of the water and falls back into it.
+type riverLeap struct {
 	begins, lasts          int
 	fromX, toX, y, toY     float32
 	height                 float32
@@ -606,7 +606,7 @@ type leap struct {
 	spray                  frame.Color
 }
 
-func (l *leap) draw(f *frame.Frame, r *riverbank, step int) {
+func (l *riverLeap) draw(f *frame.Frame, r *riverbank, step int) {
 	since := step - l.begins
 	if since >= 0 && since < l.lasts {
 		share := float32(since) / float32(l.lasts)
@@ -625,7 +625,7 @@ func (l *leap) draw(f *frame.Frame, r *riverbank, step int) {
 }
 
 // splash throws drops up where the fish breaks the water, higher the harder it does.
-func (l *leap) splash(f *frame.Frame, since int, x, y, force float32) {
+func (l *riverLeap) splash(f *frame.Frame, since int, x, y, force float32) {
 	const splashSteps = 22
 	if since < 0 || since >= splashSteps {
 		return
@@ -639,21 +639,21 @@ func (l *leap) splash(f *frame.Frame, since int, x, y, force float32) {
 }
 
 // addLeap has a fish leap, with the rings it leaves. flat is how high a ring looks for its width.
-func (r *riverbank) addLeap(l leap, flat float32) {
+func (r *riverbank) addLeap(l riverLeap, flat float32) {
 	r.leaps = append(r.leaps, l)
 	ringColor := scaled(l.spray, 130)
 	r.rings = append(r.rings, ring{l.fromX, l.y, 6, flat, l.begins, 60, ringColor},
 		ring{l.toX, l.toY, 10, flat, l.begins + l.lasts, 90, ringColor})
 }
 
-// drifter is a leaf that the water or the air carries down a route.
-type drifter struct {
+// riverDrifter is a leaf that the water or the air carries down a route.
+type riverDrifter struct {
 	c    frame.Color
 	near nearness
 	way  route
 }
 
-func (d *drifter) draw(f *frame.Frame, r *riverbank, step int) {
+func (d *riverDrifter) draw(f *frame.Frame, r *riverbank, step int) {
 	x, y, next := d.way.at(step)
 	if next == 0 {
 		return
@@ -663,8 +663,8 @@ func (d *drifter) draw(f *frame.Frame, r *riverbank, step int) {
 	r.tint(f, x+1, y, scaled(d.c, 150), 200, d.near)
 }
 
-// trunk is a tree as a riverbank forest paints it, from top to foot.
-type trunk struct {
+// riverTrunk is a tree as a riverbank forest paints it, from top to foot.
+type riverTrunk struct {
 	// x is the middle of its foot, and lean how far to the side of that its top is.
 	x, lean         float32
 	topWidth, girth float32
@@ -678,7 +678,7 @@ type trunk struct {
 	near    nearness
 }
 
-func (r *riverbank) paintTrunk(t trunk, seed dice) {
+func (r *riverbank) paintTrunk(t riverTrunk, seed dice) {
 	grain := newPatchwork(seed, 64, 24)
 	for y := t.top; y <= t.foot; y++ {
 		down := float32(y-t.top) / float32(max(1, t.foot-t.top))
@@ -729,9 +729,9 @@ func (r *riverbank) paintBoulder(b boulder, seed dice) {
 	}
 }
 
-// tuft scatters loose leaves in an ellipse, lighter towards the top and the sun, over others that hang deeper in and
+// riverTuft scatters loose leaves in an ellipse, lighter towards the top and the sun, over others that hang deeper in and
 // keep still, so that a bush is dense even as it shakes.
-type tuft struct {
+type riverTuft struct {
 	x, y, reachX, reachY float32
 	light, dark          frame.Color
 	sunFrom              float32
@@ -740,9 +740,9 @@ type tuft struct {
 	near           nearness
 }
 
-func (r *riverbank) growTuft(t tuft, seed dice) []leaf {
+func (r *riverbank) growTuft(t riverTuft, seed dice) []riverLeaf {
 	clumps := newPatchwork(seed, 24, 24)
-	var leaves []leaf
+	var leaves []riverLeaf
 	for y := int(t.y - t.reachY); y <= int(t.y+t.reachY); y++ {
 		for x := int(t.x - t.reachX); x <= int(t.x+t.reachX); x++ {
 			across, down := (float32(x)-t.x)/t.reachX, (float32(y)-t.y)/t.reachY
@@ -753,7 +753,7 @@ func (r *riverbank) growTuft(t tuft, seed dice) []leaf {
 			c := mixed(t.dark, t.light, clampUnit(0.36-0.55*down+0.3*across*t.sunFrom+1.3*clump+0.3*seed.spread()))
 			r.paint(x, y, mixed(t.dark, c, 0.4), t.near)
 			if seed.roll() < t.loose {
-				leaves = append(leaves, leaf{x, y, int(256 * t.freedom * (0.6 - 0.4*down)),
+				leaves = append(leaves, riverLeaf{x, y, int(256 * t.freedom * (0.6 - 0.4*down)),
 					int(seed.roll() * wholeTurn), c})
 			}
 		}
@@ -761,13 +761,13 @@ func (r *riverbank) growTuft(t tuft, seed dice) []leaf {
 	return leaves
 }
 
-// frond is a line of leaves that hangs or stands from a root and moves more the farther from it: a willow's
+// riverFrond is a line of leaves that hangs or stands from a root and moves more the farther from it: a willow's
 // strand, a reed, a fern. It grows by (dx, dy) an LED and bends by bend more at its end.
-func frond(x, y, dx, dy, bend float32, length int, freedom float32, root, tip frame.Color) []leaf {
-	leaves := make([]leaf, length)
+func riverFrond(x, y, dx, dy, bend float32, length int, freedom float32, root, tip frame.Color) []riverLeaf {
+	leaves := make([]riverLeaf, length)
 	for along := range leaves {
 		share := float32(along) / float32(max(1, length-1))
-		leaves[along] = leaf{int(x + dx*float32(along) + bend*share*share + 0.5), int(y + dy*float32(along) + 0.5),
+		leaves[along] = riverLeaf{int(x + dx*float32(along) + bend*share*share + 0.5), int(y + dy*float32(along) + 0.5),
 			int(256 * freedom * share * share), along * 60, mixed(root, tip, share)}
 	}
 	return leaves
@@ -775,8 +775,8 @@ func frond(x, y, dx, dy, bend float32, length int, freedom float32, root, tip fr
 
 func absolute(value float32) float32 { return max(value, -value) }
 
-// sideOf is -1 for what is to the left and 1 for what is to the right.
-func sideOf(value float32) float32 {
+// riverSideOf is -1 for what is to the left and 1 for what is to the right.
+func riverSideOf(value float32) float32 {
 	if value < 0 {
 		return -1
 	}
