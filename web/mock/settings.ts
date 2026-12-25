@@ -48,8 +48,8 @@ export interface SettingsWorld {
   };
 }
 
-/** Made-up forests: the display has its own. */
-export const FORESTS = ["moonlit-hollow", "ferny-brook", "mossy-glade"];
+/** The display's forests, in its order. */
+export const FORESTS = ["fern-hollow", "golden-bend", "moon-ring", "giants-at-dawn", "hollow-log", "fallen-giant"];
 
 const DEFAULTS: Settings = {
   brightness: 60,

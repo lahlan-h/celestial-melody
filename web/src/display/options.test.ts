@@ -11,9 +11,12 @@ test("only what the display knows by itself can be in a corner without a place",
 });
 
 test.each([
-  ["moonlit-hollow", "Moonlit hollow"],
-  ["the-old-stone-bridge", "The old stone bridge"],
-  ["placeholder", "Placeholder"],
+  ["fern-hollow", "Fern hollow"],
+  ["golden-bend", "Golden bend"],
+  ["moon-ring", "Moon ring"],
+  ["giants-at-dawn", "Giants at dawn"],
+  ["hollow-log", "Hollow log"],
+  ["fallen-giant", "Fallen giant"],
 ])("the forest %s is called %s", (background, title) => {
   expect(nameForest(background)).toBe(title);
 });

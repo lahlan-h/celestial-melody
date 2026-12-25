@@ -2,12 +2,11 @@ package scene
 
 import (
 	"slices"
-	"sync"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 )
 
-// riverbankLoopSteps is two minutes, the loop of every forest on a river. It has many divisors, and whatever
+// riverbankLoopSteps is two minutes, the loop of a forest on a river. It has many divisors, and whatever
 // moves without end in them has one of those as its period.
 const riverbankLoopSteps = 3600
 
@@ -30,8 +29,10 @@ type riverbank struct {
 	near  [frame.Width * frame.Height]nearness
 
 	water   []waterPixel
+	ripples *rippleMap
 	current current
 
+	leaves *canopies
 	// sway is how far the trees move the holes in the canopy, in quarters of an LED.
 	sway   float32
 	sunlit []sunlitPixel
@@ -43,7 +44,6 @@ type riverbank struct {
 	fish      []fish
 	leaps     []riverLeap
 	rings     []ring
-	drifters  []riverDrifter
 	walkers   []walker
 	flyers    []flyer
 	fireflies []riverFirefly
@@ -63,9 +63,6 @@ func (r *riverbank) draw(f *frame.Frame, step int) {
 	}
 	for index := range r.rings {
 		r.rings[index].draw(f, r, step)
-	}
-	for index := range r.drifters {
-		r.drifters[index].draw(f, r, step)
 	}
 	for index := range r.leaps {
 		r.leaps[index].draw(f, r, step)
@@ -167,9 +164,11 @@ const (
 	rippleLanes = 64
 )
 
-// rippleMap makes the ripples the first time a river is wanted, for all of them.
-var rippleMap = sync.OnceValue(func() *[rippleLanes][rippleTurn]uint8 {
-	made := &[rippleLanes][rippleTurn]uint8{}
+// rippleMap is how high the ripples stand at every place on their map.
+type rippleMap [rippleLanes][rippleTurn]uint8
+
+func newRippleMap() *rippleMap {
+	made := &rippleMap{}
 	long, short := newPatchwork(311, 14, rippleLanes), newPatchwork(87, 32, rippleLanes)
 	for lane := range made {
 		for along := range made[lane] {
@@ -179,7 +178,7 @@ var rippleMap = sync.OnceValue(func() *[rippleLanes][rippleTurn]uint8 {
 		}
 	}
 	return made
-})
+}
 
 // waterPixel is one LED of water: where it is, where on the map of ripples, and its colour when it is calm.
 type waterPixel struct {
@@ -211,7 +210,7 @@ func (r *riverbank) addWater(x, y int, calm frame.Color, along, lane, lively int
 }
 
 func (r *riverbank) drawCurrent(f *frame.Frame, step int) {
-	ripples, leaves := rippleMap(), canopies()
+	ripples, leaves := r.ripples, r.leaves
 	first := step * r.current.turns[0] * rippleTurn / riverbankLoopSteps
 	second := step*r.current.turns[1]*rippleTurn/riverbankLoopSteps + rippleTurn/3
 	near, far := r.breeze(step)
@@ -237,8 +236,10 @@ const canopySide = 256
 
 // canopies are two layers of leaves with holes in them, lighter where more sun comes through. They sway each in
 // its own time, and where a hole is over a hole there is a patch of sunlight, which so changes its shape.
-var canopies = sync.OnceValue(func() *[2][canopySide * canopySide]uint8 {
-	made := &[2][canopySide * canopySide]uint8{}
+type canopies [2][canopySide * canopySide]uint8
+
+func newCanopies() *canopies {
+	made := &canopies{}
 	for layer := range made {
 		broad, fine := newPatchwork(dice(41+layer), 9, 9), newPatchwork(dice(97+layer), 22, 22)
 		for index := range made[layer] {
@@ -248,7 +249,7 @@ var canopies = sync.OnceValue(func() *[2][canopySide * canopySide]uint8 {
 		}
 	}
 	return made
-})
+}
 
 // shift is how far the wind has moved a layer of the canopy.
 type shift struct{ u, v uint8 }
@@ -304,13 +305,13 @@ func (r *riverbank) addShaft(x, y int, light frame.Color, slant float32) {
 // drawSunlight lets the sun through the canopy, onto what stands under it and into the haze between the trunks.
 func (r *riverbank) drawSunlight(f *frame.Frame, step int) {
 	near, far := r.breeze(step)
-	riverShine(f, r.sunlit, near, far)
+	riverShine(f, r.leaves, r.sunlit, near, far)
 	// The shafts are longer than the patches, and seem to move less
-	riverShine(f, r.shafts, shift{near.v, 0}, shift{-far.v, 0})
+	riverShine(f, r.leaves, r.shafts, shift{near.v, 0}, shift{-far.v, 0})
 }
 
-func riverShine(f *frame.Frame, pixels []sunlitPixel, near, far shift) {
-	nearLeaves, farLeaves, leds := canopies()[0][:], canopies()[1][:], f.Pix[:]
+func riverShine(f *frame.Frame, leaves *canopies, pixels []sunlitPixel, near, far shift) {
+	nearLeaves, farLeaves, leds := leaves[0][:], leaves[1][:], f.Pix[:]
 	for index := range pixels {
 		pixel := &pixels[index]
 		level := uint64(nearLeaves[near.over(pixel.u, pixel.v)]) * uint64(farLeaves[far.over(pixel.u, pixel.v)]) >> 8
@@ -342,7 +343,7 @@ func (r *riverbank) finish() {
 	})
 }
 
-// glimmer is one LED that swells and sinks: foam against a stone, dew, a spark in the haze.
+// glimmer is one LED that swells and sinks: foam against a stone.
 type glimmer struct {
 	x, y           int
 	c              frame.Color
@@ -470,15 +471,13 @@ func (way route) facesLeft(next int) bool {
 	return false
 }
 
-// walker is an animal that crosses the picture on a route, by foot, wing or paddle.
+// walker is an animal that crosses the picture on a route, by foot or by wing.
 type walker struct {
 	// gait is the poses of a pace, and stride how many LEDs it covers in each.
 	gait   []*stamp
 	stride float32
 	// beat is set for what moves its limbs whether it gets ahead or not: how many steps it keeps each pose.
 	beat int
-	// hop is how high it leaves the ground in every pace.
-	hop float32
 	// rest is the pose it stands still in.
 	rest *stamp
 	near nearness
@@ -497,7 +496,6 @@ func (w *walker) draw(f *frame.Frame, r *riverbank, step int) {
 			pace = float32(step / w.beat)
 		}
 		pose = w.gait[int(pace)%len(w.gait)]
-		y -= w.hop * max(0, sinTurn(int(pace*wholeTurn/float32(len(w.gait)))))
 	}
 	// The route is that of the feet, half way along the animal
 	r.print(f, pose, int(x+frame.Width)-frame.Width-pose.width/2, int(y+0.5)-pose.height+1, w.way.facesLeft(next),
@@ -517,7 +515,7 @@ func (m *meander) at(step int) (x, y float32) {
 	return m.x + m.reachX*sinTurn(turn*m.turnsX/4), m.y + m.reachY*cosTurn(turn*m.turnsY/4)
 }
 
-// flyer is what flies about without end: a bird that circles, a butterfly, a dragonfly.
+// flyer is what flies about without end: a bird that circles, a dragonfly.
 type flyer struct {
 	meander
 	wings []*stamp
@@ -646,29 +644,12 @@ func (r *riverbank) addLeap(l riverLeap, flat float32) {
 		ring{l.toX, l.toY, 10, flat, l.begins + l.lasts, 90, ringColor})
 }
 
-// riverDrifter is a leaf that the water or the air carries down a route.
-type riverDrifter struct {
-	c    frame.Color
-	near nearness
-	way  route
-}
-
-func (d *riverDrifter) draw(f *frame.Frame, r *riverbank, step int) {
-	x, y, next := d.way.at(step)
-	if next == 0 {
-		return
-	}
-	x += 0.7 * swing(step, 90, d.way[0].step)
-	r.tint(f, x, y, d.c, 256, d.near)
-	r.tint(f, x+1, y, scaled(d.c, 150), 200, d.near)
-}
-
-// riverTrunk is a tree as a riverbank forest paints it, from top to foot.
+// riverTrunk is a tree as a riverbank forest paints it, from the top of the panel to its foot.
 type riverTrunk struct {
 	// x is the middle of its foot, and lean how far to the side of that its top is.
 	x, lean         float32
 	topWidth, girth float32
-	top, foot       int
+	foot            int
 	// flare is how much wider its roots spread at the foot, on each side.
 	flare float32
 	// lit is its colour where the sun reaches it, bark where it does not, and shade on the far side of that.
@@ -680,8 +661,8 @@ type riverTrunk struct {
 
 func (r *riverbank) paintTrunk(t riverTrunk, seed dice) {
 	grain := newPatchwork(seed, 64, 24)
-	for y := t.top; y <= t.foot; y++ {
-		down := float32(y-t.top) / float32(max(1, t.foot-t.top))
+	for y := range t.foot + 1 {
+		down := float32(y) / float32(t.foot)
 		middle := t.x + t.lean*(1-down) + 0.5*sinTurn(int(down*900)+int(seed)*97)
 		half := (t.topWidth+(t.girth-t.topWidth)*down)/2 + t.flare*surgeAtFoot(down)
 		for x := int(middle - half + 0.5); x < int(middle+half+0.5); x++ {
@@ -761,8 +742,8 @@ func (r *riverbank) growTuft(t riverTuft, seed dice) []riverLeaf {
 	return leaves
 }
 
-// riverFrond is a line of leaves that hangs or stands from a root and moves more the farther from it: a willow's
-// strand, a reed, a fern. It grows by (dx, dy) an LED and bends by bend more at its end.
+// riverFrond is a line of leaves that hangs or stands from a root and moves more the farther from it: a reed.
+// It grows by (dx, dy) an LED and bends by bend more at its end.
 func riverFrond(x, y, dx, dy, bend float32, length int, freedom float32, root, tip frame.Color) []riverLeaf {
 	leaves := make([]riverLeaf, length)
 	for along := range leaves {

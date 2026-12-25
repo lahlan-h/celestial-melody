@@ -142,8 +142,8 @@ func TestEveryForestIsListedAndDrawnWithoutTheClock(t *testing.T) {
 		}
 		wantPicture(t, background, r.art("forests/"+background, 64, 64), &want, color.NRGBA{A: 255})
 	}
-	r.hasNoArt("forests/coral-reef", "forests/", "forests/Moon-Pond", "forests/moon-pond.png", "forests/moon-pond%20",
-		"forests/moon-pond%00", "forests/moon-pond/", "forests/%2e%2e", "forests/..%2Fscreens%2Fforest", "forests/%E2%9C%A8",
+	r.hasNoArt("forests/coral-reef", "forests/", "forests/Moon-Ring", "forests/moon-ring.png", "forests/moon-ring%20",
+		"forests/moon-ring%00", "forests/moon-ring/", "forests/%2e%2e", "forests/..%2Fscreens%2Fforest", "forests/%E2%9C%A8",
 		"forests/"+strings.Repeat("a", 5000))
 }
 
