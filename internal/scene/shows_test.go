@@ -15,7 +15,7 @@ var goldenMoments = []struct {
 	ticks    []uint64
 }{
 	{"earth", earthMoments(), []uint64{4, 100}},
-	{"forest", []fixture{forestWithClock, forestAlone}, []uint64{0, 100}},
+	{"forest", append(forestClockMoments(), forestAlone), []uint64{0, 100}},
 	{"photo", []fixture{photoPlain, photoClock, photoWeather, photoWhite, photoWidest, photoNoWeather, photoMissing}, []uint64{0}},
 	{"now-playing", []fixture{playing, paused, noCover, nothingOn}, []uint64{0, 1, 23, 45}},
 	{"rest", []fixture{nothingOn}, []uint64{0, 60, 582}},
@@ -118,12 +118,14 @@ func TestTheOverlayShadesOnlyTheFootOfThePhoto(t *testing.T) {
 	}
 }
 
-// Contrast is a matter of light, and a level of 128 gives off a fifth of the light of 255.
+// lightOf is how much light a colour gives off, out of 1. Contrast is a matter of light and not of levels: a
+// level of 128 gives off a fifth of the light of 255.
+func lightOf(color frame.Color) float64 {
+	return 0.2126*lightOfLevel(float64(color.R)) + 0.7152*lightOfLevel(float64(color.G)) + 0.0722*lightOfLevel(float64(color.B))
+}
+
 func TestTheOverlayStandsOutFromAWhitePhoto(t *testing.T) {
 	picture := drawMoment(t, "photo", photoWhite, 0)
-	lightOf := func(color frame.Color) float64 {
-		return 0.2126*lightOfLevel(float64(color.R)) + 0.7152*lightOfLevel(float64(color.G)) + 0.0722*lightOfLevel(float64(color.B))
-	}
 
 	const wantTimes = 10
 	written := map[frame.Color]int{}
