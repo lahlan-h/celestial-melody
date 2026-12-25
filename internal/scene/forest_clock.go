@@ -48,10 +48,6 @@ type clockPart struct {
 }
 
 func (p *clockPart) draw(f *frame.Frame) {
-	if p.scale == 1 {
-		p.face.draw(f, p.left, p.top, p.text.text(), p.color)
-		return
-	}
 	x, before := p.left, rune(0)
 	for _, character := range p.text.text() {
 		shape := p.face.glyph(character, before)
@@ -80,16 +76,6 @@ func (l *clockLayout) add(text phrase, written *face, scale int, c frame.Color) 
 	*part = clockPart{text: text, face: written, scale: scale, color: c,
 		width: written.width(text.text()) * scale, height: written.height * scale}
 	return part
-}
-
-// drawForestClock writes the time over the forest, where and how the owner wants it.
-func drawForestClock(f *frame.Frame, in *Inputs) {
-	layout := layOutForestClock(in)
-	parts := layout.parts[:layout.count]
-	shadeBehind(f, parts)
-	for index := range parts {
-		parts[index].draw(f)
-	}
 }
 
 // layOutForestClock decides what is written and where. Beside the largest figures there is no room for seconds

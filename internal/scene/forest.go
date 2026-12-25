@@ -158,6 +158,7 @@ type forest struct {
 	chosen     string
 	background forestBackground
 	loopSteps  int
+	clock      standingClock
 }
 
 func newForest() Scene { return &forest{} }
@@ -168,7 +169,7 @@ func (s *forest) Draw(f *frame.Frame, in *Inputs) {
 	}
 	s.background.draw(f, int(stepsIn(in.Tick, in)%uint64(s.loopSteps)))
 	if in.Forest.Clock.Shown {
-		drawForestClock(f, in)
+		s.clock.draw(f, in)
 	}
 }
 
