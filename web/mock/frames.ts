@@ -102,9 +102,12 @@ const drawWeather = (world: World): Pixels => {
 };
 
 const FOREST_LIGHTS: readonly (readonly [sky: Color, glow: Color])[] = [
-  [[14, 26, 58], [70, 220, 210]],
   [[40, 92, 84], [250, 190, 90]],
-  [[96, 132, 60], [240, 110, 150]],
+  [[168, 104, 30], [214, 60, 255]],
+  [[14, 26, 58], [70, 220, 210]],
+  [[132, 124, 70], [240, 110, 150]],
+  [[34, 30, 66], [255, 128, 16]],
+  [[120, 62, 74], [255, 120, 220]],
 ];
 
 /** Stands in for a forest: trunks before its sky, and glowing mushrooms on the ground. */
