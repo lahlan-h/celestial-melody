@@ -56,6 +56,7 @@ func TestTheForecastTakesThePlaceOfAnyLayoutAndGivesItBack(t *testing.T) {
 	}{
 		{"the planets", Planets, nil, false, nil, Planets, BecauseChosen, planetsScene},
 		{"the live weather", Weather, nil, false, nil, Weather, BecauseChosen, earthScene},
+		{"the forest", Forest, nil, false, nil, Forest, BecauseChosen, forestScene},
 		{"the photos", Photos, nil, false, []string{"a", "b"}, Photos, BecauseChosen, photoScene},
 		{"the planets for want of photos", Photos, nil, false, nil, Planets, BecauseNoPhotos, planetsScene},
 		{"the record by choice", NowPlaying, nil, true, nil, NowPlaying, BecauseChosen, nowPlayingScene},

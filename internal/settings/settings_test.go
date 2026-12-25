@@ -78,14 +78,19 @@ func expect(t testing.TB, got, want Settings) {
 var melbourne = Place{Name: "Melbourne", Region: "Victoria", Country: "Australia",
 	Latitude: -37.81, Longitude: 144.96, Timezone: "Australia/Melbourne"}
 
+// lastForest is another forest than the default, once there are several.
+var lastForest = scene.ForestBackgrounds()[len(scene.ForestBackgrounds())-1]
+
 // everything is a change of every setting there is.
-const everything = `{
+var everything = `{
 	"brightness": 35,
 	"layout": "weather",
 	"power": "off",
 	"switched_off_at": "2026-06-01T21:00:00Z",
 	"planets": {"orbits": false, "trails": true, "corners": ["high-low", "none", "sunrise", "sunrise"],
 		"christmas_countdown": "bottom-right"},
+	"forest": {"background": "` + lastForest + `", "clock_shown": false, "clock_position": "top-left",
+		"clock_size": "large", "clock_color": "aqua", "clock_seconds": true, "clock_date": true},
 	"photos": {"overlay": "clock", "interval_seconds": 5, "order": "shuffled", "transition": "fade", "info_every": 2},
 	"clock": {"twenty_four_hour": true},
 	"weather": {"place": {"name": "Melbourne", "region": "Victoria", "country": "Australia", "latitude": -37.81,
@@ -107,6 +112,8 @@ func everythingChanged() Settings {
 		Brightness: 35, Layout: "weather", Power: "off", SwitchedOffAt: &switchedOffAt,
 		Planets: Planets{Trails: true, ChristmasCountdown: "bottom-right", Corners: [4]scene.Widget{
 			scene.WidgetHighLow, scene.WidgetNone, scene.WidgetSunrise, scene.WidgetSunrise}},
+		Forest: Forest{Background: lastForest, ClockPosition: scene.ClockTopLeft, ClockSize: scene.ClockLarge,
+			ClockColor: scene.ClockAqua, ClockSeconds: true, ClockDate: true},
 		Photos: Photos{Overlay: "clock", IntervalSeconds: 5, Order: "shuffled", Transition: "fade", InfoEvery: 2},
 		Clock:  Clock{TwentyFourHour: true}, Weather: Weather{Place: &melbourne, Units: "fahrenheit"},
 		Schedule:    Schedule{true, []ScheduleEntry{{From: "22:30", To: "07:00", Show: "off", Brightness: 20}}},
@@ -124,6 +131,8 @@ func TestAMissingFileGivesTheDefaultsAndWritesNothing(t *testing.T) {
 	want := `{"brightness":60,"layout":"planets","power":"on","switched_off_at":null,` +
 		`"planets":{"orbits":true,"trails":false,"corners":["date","temperature","weather","moon"],` +
 		`"christmas_countdown":"none"},` +
+		`"forest":{"background":"` + scene.ForestBackgrounds()[0] + `","clock_shown":true,"clock_position":"bottom",` +
+		`"clock_size":"medium","clock_color":"cream","clock_seconds":false,"clock_date":false},` +
 		`"photos":{"overlay":"none","interval_seconds":30,"order":"ordered","transition":"crossfade","info_every":0},` +
 		`"clock":{"twenty_four_hour":false},"weather":{"place":null,"units":"celsius"},` +
 		`"music":{"takes_over":true},"schedule":{"enabled":false,"entries":[]},` +
@@ -299,6 +308,11 @@ func TestAnInvalidFieldFallsBackToItsOwnDefaultAndValidFieldsAreKept(t *testing.
 			func(s *Settings) { s.SpecialDays.Birthday = day(2999, 1, 31) }, 0},
 		{"a widget of a newer version", `{"planets": {"trails": true, "corners": ["date", "tides", "none", "none"]}}`,
 			func(s *Settings) { s.Planets.Trails = true }, 1},
+		{"a forest of a newer version", `{"layout": "forest", "forest": {"background": "coral reef", "clock_date": true}}`,
+			func(s *Settings) { s.Layout, s.Forest.ClockDate = "forest", true }, 1},
+		{"a forest clock with a place, a size and a colour of a newer version", `{"forest": {"clock_shown": false,
+			"clock_position": "outside", "clock_size": "huge", "clock_color": 3, "clock_seconds": true}}`,
+			func(s *Settings) { s.Forest.ClockShown, s.Forest.ClockSeconds = false, true }, 3},
 		{"no photos before the other screens", `{"photos": {"info_every": -3}}`, func(*Settings) {}, 0},
 		{"a power of a newer version", `{"power": "dimmed"}`, func(*Settings) {}, 1},
 		{"a switch as text", `{"music": {"takes_over": "no"}}`, func(*Settings) {}, 1},
@@ -373,6 +387,21 @@ func TestFieldsWrittenByANewerVersionSurviveASaveByThisOne(t *testing.T) {
 	photos := got["photos"].(map[string]any)
 	if photos["overlay"] != "none" || !reflect.DeepEqual(photos["zoom"], map[string]any{"slow": true}) {
 		t.Errorf("photos are %v, want the new overlay beside the newer version's zoom", photos)
+	}
+}
+
+func TestTheForestCanBeChosenAndScheduled(t *testing.T) {
+	directory := t.TempDir()
+	patch(t, Load(directory), `{"layout": "forest", "schedule": {"enabled": true, "entries": [
+		{"from": "20:00", "to": "22:00", "show": "forest", "brightness": 30}]}}`)
+
+	store := Load(directory)
+	expect(t, store.Current(), with(func(settings *Settings) {
+		settings.Layout = "forest"
+		settings.Schedule = Schedule{true, []ScheduleEntry{{"20:00", "22:00", "forest", 30}}}
+	}))
+	if len(store.Warnings()) != 0 {
+		t.Errorf("reading it back gave warnings: %v", store.Warnings())
 	}
 }
 
@@ -566,6 +595,14 @@ func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
 		{"an unknown widget", `{"planets": {"corners": ["date", "tides", "none", "none"]}}`, `"high-low"`},
 		{"orbits as text", `{"planets": {"orbits": "yes"}}`, "planets.orbits"},
 		{"a switch of null", `{"clock": {"twenty_four_hour": null}}`, "clock.twenty_four_hour"},
+		{"an unknown forest", `{"forest": {"background": "coral reef"}}`, "forest.background"},
+		{"a forest clock outside the panel", `{"forest": {"clock_position": "outside"}}`, `"bottom-right"`},
+		{"a forest clock at a place by number", `{"forest": {"clock_position": 1}}`, "forest.clock_position"},
+		{"a forest clock of no size", `{"forest": {"clock_size": null}}`, "forest.clock_size"},
+		{"a forest clock of an unknown colour", `{"forest": {"clock_color": "Cream"}}`, "forest.clock_color"},
+		{"a forest clock shown as text", `{"forest": {"clock_shown": "yes"}}`, "forest.clock_shown"},
+		{"seconds as a number", `{"forest": {"clock_seconds": 1}}`, "forest.clock_seconds"},
+		{"a date of null", `{"forest": {"clock_date": null}}`, "forest.clock_date"},
 		{"the quote of the day", `{"clock": {"quote": true}}`, `"clock.quote"`},
 		{"half power", `{"power": "half"}`, "power"},
 		{"power of null", `{"power": null}`, "power"},

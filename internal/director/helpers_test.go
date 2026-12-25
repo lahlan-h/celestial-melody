@@ -23,7 +23,7 @@ const (
 )
 
 var knownScenes = []string{startupScene, photoScene, planetsScene, earthScene, nowPlayingScene, restScene,
-	noticeScene, "grey", "bars", specialScene}
+	noticeScene, "grey", "bars", specialScene, forestScene}
 
 // rig is a director with fake scenes and photos, and a clock the test moves. It has to be made inside a
 // synctest bubble, where waiting for the loader to have done all it can do is exact.

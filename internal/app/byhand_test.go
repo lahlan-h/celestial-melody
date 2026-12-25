@@ -94,7 +94,7 @@ func sequences(buttons []string, longest int) [][]string {
 // can be pressed in up to three goes, and the plug pulled afterwards or not. Each is followed for more than a day,
 // and what the status foretells is compared with what then happens.
 func TestWhatIsChosenByHandHoldsUntilTheSchedulesNextChange(t *testing.T) {
-	for _, chosen := range []string{"planets", "weather", "photos", "now-playing"} {
+	for _, chosen := range []string{"planets", "weather", "forest", "photos", "now-playing"} {
 		for kind, schedule := range schedules {
 			t.Run(chosen+" with the schedule "+kind, func(t *testing.T) {
 				t.Parallel()

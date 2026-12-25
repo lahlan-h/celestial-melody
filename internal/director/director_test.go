@@ -38,6 +38,12 @@ func TestWhatIsShowingFollowsTheOrderOfPrecedence(t *testing.T) {
 			nowPlayingScene},
 		{"a scheduled layout over the chosen", "", false, false, always(Planets), false, false, Photos,
 			Planets, BecauseSchedule, planetsScene},
+		{"music over the forest", "", false, false, nil, false, true, Forest, NowPlaying, BecauseMusic,
+			nowPlayingScene},
+		{"a special day over the forest", "", false, false, nil, true, false, Forest, Special, Special, specialScene},
+		{"a scheduled forest over the chosen", "", false, false, always(Forest), false, false, Photos, Forest,
+			BecauseSchedule, forestScene},
+		{"the forest switched off", "", false, true, nil, false, false, Forest, Off, BecausePower, ""},
 		{"the chosen layout", "", false, false, nil, false, false, Photos, Photos, BecauseChosen, photoScene},
 		{"now-playing by choice, with music", "", false, false, nil, false, true, NowPlaying, NowPlaying,
 			BecauseChosen, nowPlayingScene},
@@ -320,9 +326,20 @@ func TestTheLogoRestsUntilTheCoverHasArrivedAndGivesWayInACrossfade(t *testing.T
 	})
 }
 
+func TestTheSceneIsGivenTheForestLook(t *testing.T) {
+	plan := basicPlan()
+	plan.Layout = Forest
+	plan.Forest = scene.ForestLook{Background: "glade", Clock: scene.ForestClock{Shown: true, Date: true}}
+	inBubble(t, plan, nil, func(t *testing.T, r *rig) {
+		if r.given.Forest != plan.Forest {
+			t.Errorf("given %+v, want %+v", r.given.Forest, plan.Forest)
+		}
+	})
+}
+
 func TestEachLayoutHasItsScene(t *testing.T) {
 	for layout, want := range map[string]string{
-		Planets: planetsScene, Weather: earthScene, Photos: photoScene, NowPlaying: restScene,
+		Planets: planetsScene, Weather: earthScene, Forest: forestScene, Photos: photoScene, NowPlaying: restScene,
 	} {
 		plan := basicPlan()
 		plan.Layout = layout
@@ -648,6 +665,7 @@ func TestRenderDoesNotAllocateInAnySteadyState(t *testing.T) {
 		}, planetsScene},
 		{"the planets", Planets, quiet, planetsScene},
 		{"the weather", Weather, quiet, earthScene},
+		{"the forest", Forest, quiet, forestScene},
 		{"the planets for want of photos", Photos, func(r *rig) { r.SetPlaylist(nil) }, planetsScene},
 		{"music", Photos, func(r *rig) { r.SetTrack(track(true)) }, nowPlayingScene},
 		{"music that has stopped", Photos, func(r *rig) {
@@ -710,8 +728,8 @@ func TestAPictureOfAnyLayoutIsDrawnApartFromTheDisplay(t *testing.T) {
 			layout, drawn string
 			track         *scene.Track
 		}{
-			{Planets, planetsScene, nil}, {Weather, earthScene, nil}, {Photos, photoScene, nil},
-			{NowPlaying, restScene, nil}, {NowPlaying, nowPlayingScene, track(false)},
+			{Planets, planetsScene, nil}, {Weather, earthScene, nil}, {Forest, forestScene, nil},
+			{Photos, photoScene, nil}, {NowPlaying, restScene, nil}, {NowPlaying, nowPlayingScene, track(false)},
 		} {
 			r.SetTrack(test.track)
 			picture, err := r.Picture(test.layout, photoOf("b"), r.now, false)

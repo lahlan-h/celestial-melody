@@ -89,6 +89,21 @@ func (a *App) serveWidgetArt(response http.ResponseWriter, request *http.Request
 	writePNG(response, "no-store", &canvas, scene.WidgetWidth, scene.WidgetHeight, noLED)
 }
 
+// serveForests lists the forests that the forest clock can stand in.
+func serveForests(response http.ResponseWriter, _ *http.Request) {
+	writeJSON(response, http.StatusOK, map[string][]string{"backgrounds": scene.ForestBackgrounds()})
+}
+
+// serveForestArt draws one forest without the clock, for the owner to choose from.
+func serveForestArt(response http.ResponseWriter, request *http.Request) {
+	var canvas frame.Frame
+	if err := scene.DrawForestBackground(&canvas, request.PathValue("background")); err != nil {
+		writeError(response, http.StatusNotFound, noSuchPicture)
+		return
+	}
+	writePNG(response, "no-store", &canvas, frame.Width, frame.Height, darkLED)
+}
+
 // writePNG answers with the top left part of a frame.
 func writePNG(response http.ResponseWriter, caching string, drawn *frame.Frame, width, height int, unlit color.NRGBA) {
 	picture := image.NewNRGBA(image.Rect(0, 0, width, height))

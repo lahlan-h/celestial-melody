@@ -183,3 +183,15 @@ func (s *forest) choose(name string) {
 	}
 	s.chosen, s.background, s.loopSteps = name, entry.painted(), entry.loopSteps
 }
+
+// DrawForestBackground draws the forest of that name without a clock, for a picture to choose it by: a third of the
+// way into its loop, where more is going on than at its start.
+func DrawForestBackground(f *frame.Frame, name string) error {
+	for _, entry := range forestBackgrounds {
+		if entry.name == name {
+			entry.painted().draw(f, entry.loopSteps/3)
+			return nil
+		}
+	}
+	return fmt.Errorf("there is no forest named %q", name)
+}
