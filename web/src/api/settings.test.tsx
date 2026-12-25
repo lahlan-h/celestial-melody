@@ -13,7 +13,7 @@ const SETTINGS = {
   layout: "photos",
   photos: { overlay: "none", interval_seconds: 30 },
   weather: { place: { name: "Melbourne", region: "Victoria" }, units: "celsius" },
-  schedule: { enabled: true, entries: [{ from: "22:30", to: "07:00", show: "off" }] },
+  schedule: { enabled: true, entries: [{ from: "22:30", to: "07:00", show: "off", brightness: 60 }] },
 } as unknown as Settings;
 
 let settings: ReturnType<typeof useSettings>;

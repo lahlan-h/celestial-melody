@@ -146,13 +146,13 @@ test.each<[Changes, string]>([
     "The display is off until [4:35 pm tomorrow](schedule).",
   ],
   [
-    { display: { by_hand: true }, entries: [{ from: "22:30", to: "07:00", show: "off" }] },
+    { display: { by_hand: true }, entries: [{ from: "22:30", to: "07:00", show: "off", brightness: 60 }] },
     "Showing the [planets](planets), though it's meant to be off until [7 am](schedule).",
   ],
   [
     {
       display: { by_hand: true, until: "2026-12-23T00:30:00+11:00", then: "weather" },
-      entries: [{ from: "20:00", to: "00:30", show: "photos" }],
+      entries: [{ from: "20:00", to: "00:30", show: "photos", brightness: 60 }],
     },
     "Showing the [planets](planets) until [12:30 am](schedule).",
   ],

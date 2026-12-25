@@ -38,8 +38,8 @@ test("what is chosen by hand gives way when the same entry has its turn again th
 });
 
 test("a schedule made from a list that is not the display's any more is refused, and what it was made from is not kept", () => {
-  const night = { from: "22:30", to: "07:00", show: "off" } as const;
-  const noon = { from: "12:00", to: "13:00", show: "photos" } as const;
+  const night = { from: "22:30", to: "07:00", show: "off", brightness: 60 } as const;
+  const noon = { from: "12:00", to: "13:00", show: "photos", brightness: 20 } as const;
   const settings = ask<Settings>("PATCH", "/api/settings", { schedule: { was: [night], entries: [night, noon] } });
   expect(settings.schedule).toEqual({ enabled: false, entries: [night, noon] });
   expect(() => ask("PATCH", "/api/settings", { schedule: { was: [night], entries: [] } })).toThrow("changed on another phone");
@@ -53,6 +53,28 @@ test("a display without its memory card takes a change, and says that it keeps n
 
 test("a brightness that no display has is refused, wherever it is asked for", () => {
   expect(() => ask("POST", "/api/display", { brightness: 0 })).toThrow("brightness must be a whole number");
+});
+
+test("an entry of the schedule has its own brightness, or is given the display's, and one that no display has is refused", () => {
+  const morning = { from: "07:00", to: "10:00", show: "weather" } as const;
+  const change = (entry: object) => ask<Settings>("PATCH", "/api/settings", { schedule: { enabled: true, entries: [entry] } });
+  expect(change(morning).schedule.entries).toEqual([{ ...morning, brightness: 60 }]);
+  for (const wrong of [0, 101, 20.5, "50", null]) {
+    expect(() => change({ ...morning, brightness: wrong })).toThrow("a brightness from 1 to 100");
+  }
+  change({ ...morning, brightness: 20 });
+  expect(readStatus().display.brightness).toBe(20);
+  change({ ...morning, show: "off", brightness: 20 });
+  expect(readStatus().display.brightness).toBe(60);
+});
+
+test("a brightness set by hand holds until the entry's turn is over or there is a new schedule", () => {
+  const schedule = { enabled: true, entries: [{ from: "07:00", to: "10:00", show: "weather", brightness: 20 }] };
+  ask("PATCH", "/api/settings", { schedule });
+  expect(ask<DisplayStatus>("POST", "/api/display", { brightness: 45 }).brightness).toBe(45);
+  ask("PATCH", "/api/settings", { schedule });
+  expect(readStatus().display.brightness).toBe(20);
+  expect(ask<DisplayStatus>("POST", "/api/display", { layout: "planets" }).brightness).toBe(45);
 });
 
 test("there is no picture of photos that are not there", () => {

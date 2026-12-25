@@ -10,10 +10,10 @@
   --white: #FFFFFF;
 
   position: relative;
-  height: 34px;
+  height: 46px;
   margin: 10px 0 5px;
   overflow: hidden;
-  border-radius: 17px;
+  border-radius: 23px;
   background: linear-gradient(
     90deg,
     var(--night),
@@ -32,18 +32,24 @@
   top: 0;
   bottom: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
   overflow: hidden;
   background: var(--panel-off);
   color: var(--panel-off-text);
   font-size: var(--text-tiny);
   font-weight: 600;
+  line-height: 16px;
 }
 
 .lit {
   composes: off;
   background: var(--panel-lit);
   color: var(--white);
+}
+
+.brightness {
+  font-weight: 400;
 }
 
 /* A notch at the edge, clear of the names on the band */

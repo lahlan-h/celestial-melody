@@ -30,7 +30,7 @@
 - **Weather.** The weather over Australia, seen from space.
 - **Photos.** Albums added from a phone, shown as a slideshow.
 - **Music.** What is playing on Spotify, as a turning record.
-- **A schedule.** A different screen, or none, at set times of day.
+- **A schedule.** A different screen, or none, at set times of day, each at its own brightness.
 - **Special days.** Short pieces for a birthday, an anniversary, 14 February and the end of the year, with snow on
   Christmas Day and confetti on the birthday.
 

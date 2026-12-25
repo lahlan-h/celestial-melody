@@ -19,6 +19,8 @@ const (
 
 	scheduleEntriesPath = "schedule.entries"
 
+	minimumBrightness, maximumBrightness = 1, 100
+
 	maximumPlaceText = 200
 
 	earliestYear = 1900
@@ -42,7 +44,8 @@ var layouts = []string{"planets", "weather", "photos", "now-playing"}
 var renamedLayouts = map[string]string{"clock-weather": "planets", "photos-info": "photos"}
 
 var fields = []field{
-	number("brightness", 1, 100, func(s *Settings) *int { return &s.Brightness }),
+	// Before the schedule, whose stored entries take it where they have none of their own
+	number("brightness", minimumBrightness, maximumBrightness, func(s *Settings) *int { return &s.Brightness }),
 	layout(),
 	choice("power", []string{"on", "off"}, func(s *Settings) *string { return &s.Power }),
 	whole("switched_off_at", func(s *Settings) **time.Time { return &s.SwitchedOffAt }, readMoment),
@@ -102,19 +105,24 @@ func whole[T any](path string, at func(*Settings) *T, read func(raw json.RawMess
 	return field{path: path, set: set, recover: set, value: func(settings *Settings) any { return *at(settings) }}
 }
 
+func errNotWithin(minimum, maximum int) error {
+	return fmt.Errorf("must be a whole number from %d to %d", minimum, maximum)
+}
+
+func readNumber(raw json.RawMessage, minimum, maximum int) (int, error) {
+	value, err := parse[int](raw)
+	if err != nil || value < minimum || value > maximum {
+		return 0, errNotWithin(minimum, maximum)
+	}
+	return value, nil
+}
+
 func number(path string, minimum, maximum int, at func(*Settings) *int) field {
-	problem := fmt.Errorf("must be a whole number from %d to %d", minimum, maximum)
-	setting := whole(path, at, func(raw json.RawMessage) (int, error) {
-		value, err := parse[int](raw)
-		if err != nil || value < minimum || value > maximum {
-			return 0, problem
-		}
-		return value, nil
-	})
+	setting := whole(path, at, func(raw json.RawMessage) (int, error) { return readNumber(raw, minimum, maximum) })
 	setting.recover = func(settings *Settings, raw json.RawMessage) error {
 		value, err := parse[int](raw)
 		if err != nil {
-			return problem
+			return errNotWithin(minimum, maximum)
 		}
 		// A number outside the range still says which way the owner leant, so it is clamped
 		*at(settings) = min(max(value, minimum), maximum)
@@ -295,24 +303,25 @@ func scheduleEntries() field {
 		}
 		return all, nil
 	}
-	setting := whole(scheduleEntriesPath, at, func(raw json.RawMessage) ([]ScheduleEntry, error) {
+	set := func(settings *Settings, raw json.RawMessage) error {
 		all, err := readAll(raw)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if len(all) > MaximumScheduleEntries {
-			return nil, tooMany
+			return tooMany
 		}
 		entries := make([]ScheduleEntry, len(all))
 		for index, raw := range all {
-			if entries[index], err = readEntry(raw, nil); err != nil {
-				return nil, fmt.Errorf("has a mistake in number %d: %w", index+1, err)
+			if entries[index], err = readEntry(raw, nil, settings.Brightness); err != nil {
+				return fmt.Errorf("has a mistake in number %d: %w", index+1, err)
 			}
 		}
-		return entries, nil
-	})
+		*at(settings) = entries
+		return nil
+	}
 	// One entry that cannot be used is no reason to lose the others
-	setting.recover = func(settings *Settings, raw json.RawMessage) error {
+	recoverUsable := func(settings *Settings, raw json.RawMessage) error {
 		all, err := readAll(raw)
 		if err != nil {
 			return err
@@ -320,7 +329,7 @@ func scheduleEntries() field {
 		entries := []ScheduleEntry{}
 		var problem error
 		for index, raw := range all {
-			entry, err := readEntry(raw, renamedLayouts)
+			entry, err := readEntry(raw, renamedLayouts, settings.Brightness)
 			switch {
 			case err != nil:
 				problem = errors.Join(problem, fmt.Errorf("has a mistake in number %d: %w", index+1, err))
@@ -333,14 +342,21 @@ func scheduleEntries() field {
 		*at(settings) = entries
 		return problem
 	}
-	return setting
+	return field{path: scheduleEntriesPath, set: set, recover: recoverUsable,
+		value: func(settings *Settings) any { return *at(settings) }}
 }
 
 var timeOfDay = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
-// readEntry reads an entry, in which a layout may have one of the renamed names.
-func readEntry(raw json.RawMessage, renamed map[string]string) (ScheduleEntry, error) {
-	entry, err := parse[ScheduleEntry](raw)
+// readEntry reads an entry, in which a layout may have one of the renamed names. An entry without a brightness is
+// from a version whose entries had none, or from a page of its dashboard that is still open. It gets the display's
+// own, at which it was shown there.
+func readEntry(raw json.RawMessage, renamed map[string]string, displayBrightness int) (ScheduleEntry, error) {
+	given, err := parse[struct {
+		ScheduleEntry
+		Brightness json.RawMessage `json:"brightness"`
+	}](raw)
+	entry := given.ScheduleEntry
 	if name, isRenamed := renamed[entry.Show]; isRenamed {
 		entry.Show = name
 	}
@@ -356,6 +372,13 @@ func readEntry(raw json.RawMessage, renamed map[string]string) (ScheduleEntry, e
 		return entry, errors.New("from and to must be different times")
 	case entry.Show != "off" && !slices.Contains(layouts, entry.Show):
 		return entry, fmt.Errorf("show must be one of %s", quoted(append([]string{"off"}, layouts...)))
+	}
+	if given.Brightness == nil {
+		entry.Brightness = displayBrightness
+		return entry, nil
+	}
+	if entry.Brightness, err = readNumber(given.Brightness, minimumBrightness, maximumBrightness); err != nil {
+		return entry, fmt.Errorf("brightness %w", err)
 	}
 	return entry, nil
 }

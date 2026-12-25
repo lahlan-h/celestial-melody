@@ -11,8 +11,8 @@ test("the corners are named without the empty ones", () => {
 });
 
 test("the schedule says when the display is off, or how many times there are", () => {
-  const night: ScheduleEntry = { from: "22:30", to: "07:00", show: "off" };
-  const morning: ScheduleEntry = { from: "07:00", to: "09:00", show: "weather" };
+  const night: ScheduleEntry = { from: "22:30", to: "07:00", show: "off", brightness: 60 };
+  const morning: ScheduleEntry = { from: "07:00", to: "09:00", show: "weather", brightness: 60 };
   expect(describeSchedule({ enabled: true, entries: [morning, night] }, false)).toBe("Off from 10:30\u00a0pm to 7\u00a0am");
   expect(describeSchedule({ enabled: true, entries: [morning] }, true)).toBe("1 time set");
   expect(describeSchedule({ enabled: true, entries: [] }, true)).toBe("The display stays on all day");

@@ -2,7 +2,7 @@ import type { ScheduleEntry } from "../../api/types";
 import styles from "./DayBand.module.css";
 import { layOutDay, MINUTES_A_DAY, nameShow, toMinute } from "./schedule";
 
-// Any narrower and the name of what is shown would not fit on it
+// Any narrower and the name of what is shown and its brightness would not fit on it
 const SHORTEST_NAMED_MINUTES = 200;
 
 const HOURS = ["12\u00a0am", "6", "noon", "6", "12\u00a0am"];
@@ -21,13 +21,18 @@ interface DayBandProps {
 const DayBand = ({ entries, now, isTwentyFourHour }: DayBandProps) => (
   <div aria-hidden="true">
     <div className={styles.band}>
-      {layOutDay(entries).map(({ from, to, show }, index) => (
+      {layOutDay(entries).map(({ from, to, show, brightness }, index) => (
         <span
           key={index}
           className={show === "off" ? styles.off : styles.lit}
           style={{ left: toShare(from), width: toShare(to - from) }}
         >
-          {to - from > SHORTEST_NAMED_MINUTES && nameShow(show)}
+          {to - from > SHORTEST_NAMED_MINUTES && (
+            <>
+              {nameShow(show)}
+              {show !== "off" && <span className={styles.brightness}>{brightness}%</span>}
+            </>
+          )}
         </span>
       ))}
       {now && <span className={styles.now} style={{ left: toShare(toMinute(now)) }} />}

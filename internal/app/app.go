@@ -121,7 +121,7 @@ type App struct {
 	hasRefusedSave atomic.Bool
 
 	// planning keeps two changes of the settings from being handed to the display in the wrong order. It
-	// guards onTrial, litByHand, layoutByHand and heldSince.
+	// guards onTrial, litByHand, layoutByHand, brightnessByHand and heldSince.
 	planning sync.Mutex
 	// onTrial is true while the updater has yet to decide whether this release works. See planOf.
 	onTrial bool
@@ -131,6 +131,9 @@ type App struct {
 	// layoutByHand is true once somebody has asked for a layout to be shown now, which beats every entry of the
 	// schedule. It ends as litByHand does, except that it outlasts switching the display off and on.
 	layoutByHand bool
+	// brightnessByHand is true once somebody has set the display's own brightness, which beats that of every entry
+	// of the schedule. It ends as layoutByHand does.
+	brightnessByHand bool
 	// heldSince is the moment after which a change of the schedule ends what was chosen by hand. It is zero
 	// until housekeeping has seen the choice and knows the time.
 	heldSince time.Time

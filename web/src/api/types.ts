@@ -54,6 +54,7 @@ export interface DisplayStatus {
   between: "planets" | "weather" | "";
   /** The piece for a special day that is playing, or empty. */
   piece: Piece | "";
+  /** The one in force, from the schedule or the settings, before the heat limits it. */
   brightness: number;
   /** From 30 November to 24 December, by the display's own calendar. */
   christmas_countdown_offered: boolean;
@@ -177,6 +178,8 @@ export interface ScheduleEntry {
   from: string;
   to: string;
   show: Layout | "off";
+  /** From 1 to 100, while the entry is in force. One that shows "off" has no use for it. */
+  brightness: number;
 }
 
 export interface Settings {

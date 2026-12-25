@@ -211,6 +211,11 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 			return entry.Show == director.Off
 		})
 	}
+	if a.brightnessByHand {
+		for index := range plan.Schedule {
+			plan.Schedule[index].Brightness = 0
+		}
+	}
 	return plan
 }
 
@@ -231,7 +236,11 @@ func scheduleOf(chosen settings.Schedule) []director.ScheduleEntry {
 	entries := make([]director.ScheduleEntry, len(chosen.Entries))
 	for index, entry := range chosen.Entries {
 		entries[index] = director.ScheduleEntry{
-			From: minuteOfDay(entry.From), To: minuteOfDay(entry.To), Show: entry.Show,
+			From: minuteOfDay(entry.From), To: minuteOfDay(entry.To), Show: entry.Show, Brightness: entry.Brightness,
+		}
+		if entry.Show == director.Off {
+			// What lights the panel all the same, such as a code for the setup, is none of the entry's business
+			entries[index].Brightness = 0
 		}
 	}
 	return entries

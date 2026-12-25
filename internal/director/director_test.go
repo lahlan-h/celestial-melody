@@ -82,8 +82,8 @@ func TestWhatIsShowingFollowsTheOrderOfPrecedence(t *testing.T) {
 }
 
 func TestTheScheduleAppliesFromItsStartUntilJustBeforeItsEnd(t *testing.T) {
-	night := ScheduleEntry{minutes(22, 30), minutes(7, 0), Off}
-	morning := ScheduleEntry{minutes(6, 0), minutes(9, 0), NowPlaying}
+	night := ScheduleEntry{minutes(22, 30), minutes(7, 0), Off, 0}
+	morning := ScheduleEntry{minutes(6, 0), minutes(9, 0), NowPlaying, 0}
 
 	for _, test := range []struct {
 		name     string
@@ -104,9 +104,9 @@ func TestTheScheduleAppliesFromItsStartUntilJustBeforeItsEnd(t *testing.T) {
 		{"where two overlap, the first listed", []ScheduleEntry{night, morning}, "06:30:00", Off},
 		{"where two overlap, listed the other way", []ScheduleEntry{morning, night}, "06:30:00", NowPlaying},
 		{"after the first of two has ended", []ScheduleEntry{night, morning}, "07:00:00", NowPlaying},
-		{"an entry that ends at midnight", []ScheduleEntry{{minutes(20, 0), 0, Off}}, "23:59:59", Off},
-		{"and after it", []ScheduleEntry{{minutes(20, 0), 0, Off}}, "00:00:00", Planets},
-		{"an entry that ends when it starts lasts all day", []ScheduleEntry{{600, 600, Off}}, "09:59:59", Off},
+		{"an entry that ends at midnight", []ScheduleEntry{{minutes(20, 0), 0, Off, 0}}, "23:59:59", Off},
+		{"and after it", []ScheduleEntry{{minutes(20, 0), 0, Off, 0}}, "00:00:00", Planets},
+		{"an entry that ends when it starts lasts all day", []ScheduleEntry{{600, 600, Off, 0}}, "09:59:59", Off},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			plan := basicPlan()
@@ -140,7 +140,7 @@ func TestTheScheduleIsNotJudgedUntilTheClockIsSet(t *testing.T) {
 
 func TestComingBackFromOffFadesInFromBlack(t *testing.T) {
 	plan := basicPlan()
-	plan.Schedule = []ScheduleEntry{{minutes(22, 0), minutes(7, 0), Off}}
+	plan.Schedule = []ScheduleEntry{{minutes(22, 0), minutes(7, 0), Off, 0}}
 	inBubble(t, plan, nil, func(t *testing.T, r *rig) {
 		r.at("23:00:00")
 		if !r.off {
@@ -277,7 +277,7 @@ func TestMusicDoesNotTakeOver(t *testing.T) {
 	})
 	t.Run("until the scheduled off has ended", func(t *testing.T) {
 		plan := basicPlan()
-		plan.Schedule = []ScheduleEntry{{minutes(22, 0), minutes(7, 0), Off}}
+		plan.Schedule = []ScheduleEntry{{minutes(22, 0), minutes(7, 0), Off, 0}}
 		inBubble(t, plan, nil, func(t *testing.T, r *rig) {
 			r.SetTrack(track(true))
 			r.at("23:00:00")
@@ -290,7 +290,7 @@ func TestMusicDoesNotTakeOver(t *testing.T) {
 
 func TestThePausedMusicRunsOutWhileTheDisplayIsOff(t *testing.T) {
 	plan := basicPlan()
-	plan.Schedule = []ScheduleEntry{{minutes(22, 0), minutes(23, 0), Off}}
+	plan.Schedule = []ScheduleEntry{{minutes(22, 0), minutes(23, 0), Off, 0}}
 	inBubble(t, plan, nil, func(t *testing.T, r *rig) {
 		r.SetTrack(track(true))
 		r.at("22:00:00")

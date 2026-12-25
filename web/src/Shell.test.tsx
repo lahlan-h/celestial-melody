@@ -17,7 +17,7 @@ const SETTINGS = {
 };
 const STATUS = {
   version: "0.4.0",
-  display: { showing: "off", because: "power", until: null, layout: "planets", between: "", photo: null, piece: "" },
+  display: { showing: "off", because: "power", until: null, layout: "planets", between: "", photo: null, piece: "", brightness: 60 },
   time: { now: "2024-03-09T20:15:00+11:00", synced: true },
   storage: { read_only: false },
   thermal: { stage: "normal" },

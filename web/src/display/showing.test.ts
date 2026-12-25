@@ -2,10 +2,10 @@ import { expect, test } from "vitest";
 
 import { findScheduleEntry, isDisplayOn } from "./showing";
 
-const OFF_AT_NIGHT = { from: "22:30", to: "07:00", show: "off" } as const;
+const OFF_AT_NIGHT = { from: "22:30", to: "07:00", show: "off", brightness: 60 } as const;
 
 test("the first entry that covers the time is in force, across midnight too", () => {
-  const evening = { from: "18:00", to: "23:00", show: "photos" } as const;
+  const evening = { from: "18:00", to: "23:00", show: "photos", brightness: 60 } as const;
   const entries = [OFF_AT_NIGHT, evening];
   expect(findScheduleEntry(entries, "22:45")).toBe(OFF_AT_NIGHT);
   expect(findScheduleEntry(entries, "06:59")).toBe(OFF_AT_NIGHT);

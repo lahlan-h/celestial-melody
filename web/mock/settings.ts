@@ -32,6 +32,8 @@ export interface SettingsWorld {
    * or none's.
    */
   overriddenEntry: ScheduleEntry | null;
+  /** The entry that a brightness set by hand stands over, for as long. */
+  dimmedOverEntry: ScheduleEntry | null;
   /** The piece for a special day that is playing, until it is over. */
   special: { piece: Piece; until: number } | null;
   update: {
@@ -90,7 +92,9 @@ export const createSettings = (scenario: Scenario): SettingsWorld => ({
         weather: { place: MELBOURNE, units: "celsius" },
         schedule: {
           enabled: scenario.clock !== undefined,
-          entries: scenario.isEmpty ? [] : [{ from: "22:30", to: "07:00", show: "off" }],
+          entries: scenario.isEmpty
+            ? []
+            : [{ from: "22:30", to: "07:00", show: "off", brightness: DEFAULTS.brightness }],
         },
         test_pattern: scenario.isTestPatternOn ? "gradient" : "",
       },
@@ -105,6 +109,7 @@ export const createSettings = (scenario: Scenario): SettingsWorld => ({
   },
   clockAheadMs: 0,
   overriddenEntry: null,
+  dimmedOverEntry: null,
   special: null,
   spotify: { linked: !scenario.isFresh && !scenario.isSpotifyMissing },
   update: {
@@ -238,10 +243,19 @@ const findWrongField = (settings: Settings): string | null => {
     if (Date.parse(date) > Date.now()) return `special_days.${name} must not be in the future`;
   }
   const wrong = schedule.entries.findIndex(
-    ({ from, to, show }) => !TIME.test(from) || !TIME.test(to) || ![...LAYOUTS, "off"].includes(show),
+    ({ from, to, show, brightness: entryBrightness }) =>
+      !TIME.test(from) || !TIME.test(to) || ![...LAYOUTS, "off"].includes(show) || !isWhole(entryBrightness, 1, 100),
   );
-  return wrong === -1 ? null : `schedule.entries[${wrong}] is not a from, a to and something to show`;
+  return wrong === -1
+    ? null
+    : `schedule.entries[${wrong}] is not a from, a to, something to show and a brightness from 1 to 100`;
 };
+
+type GivenEntry = Omit<ScheduleEntry, "brightness"> & Partial<ScheduleEntry>;
+
+/** Gives the entries without a brightness the display's own. */
+const fillBrightness = (entries: GivenEntry[], brightness: number): ScheduleEntry[] =>
+  entries.map((entry) => ({ brightness, ...entry }));
 
 // The forecast of a new place takes the display a moment to fetch
 const isPlaceChosen = ({ weather }: Record<string, unknown>) =>
@@ -255,11 +269,14 @@ export const patchSettings = (world: World, patch: Record<string, unknown>): Set
   for (const [name, value] of Object.entries(patch)) {
     if (!(name in patched)) throw new Refusal(400, `There is no setting named ${name}.`);
     if (name === "schedule") {
-      const { was, ...schedule } = value as { was?: ScheduleEntry[] };
-      if (was && JSON.stringify(was) !== JSON.stringify(world.settings.settings.schedule.entries)) {
+      const { was, ...schedule } = value as { was?: GivenEntry[]; entries?: GivenEntry[] };
+      const { brightness, schedule: current } = world.settings.settings;
+      const write = (entries: GivenEntry[]) => JSON.stringify(fillBrightness(entries, brightness));
+      if (was && write(was) !== write(current.entries)) {
         throw new Refusal(409, "The schedule was just changed on another phone. Here it is as it is now.");
       }
-      patched.schedule = { ...world.settings.settings.schedule, ...schedule };
+      const own = (patch.brightness as number | undefined) ?? brightness;
+      patched.schedule = { ...current, ...schedule, entries: fillBrightness(schedule.entries ?? current.entries, own) };
       continue;
     }
     const isGroup = typeof value === "object" && value !== null && !Array.isArray(value);
@@ -280,6 +297,8 @@ export const patchSettings = (world: World, patch: Record<string, unknown>): Set
     const entry = findEntry(world);
     world.settings.overriddenEntry = patch.power === "on" && entry?.show === "off" ? entry : null;
   }
+  if (patch.schedule !== undefined) world.settings.dimmedOverEntry = null;
+  else if (patch.brightness !== undefined) world.settings.dimmedOverEntry = findEntry(world);
   if (isPlaceChosen(patch)) world.weather.awaitedUntil = Date.now() + 4_000;
   return world.settings.settings;
 };

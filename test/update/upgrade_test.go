@@ -500,7 +500,7 @@ func TestUpgradingThePreviousVersionKeepsEverythingAndSoDoesGoingBackByHand(t *t
 	owner.install(d, release.ID)
 	d.awaitKept(release.ID)
 
-	settings := maps.Clone(had.settings)
+	settings := withEntriesAt(had.settings, 35.0)
 	maps.Copy(settings, newSettings)
 	checkSettings(t, "after the upgrade", owner.settings(), settings)
 	d.checkBelongings("after the upgrade", owner, had)
@@ -527,17 +527,35 @@ func TestUpgradingThePreviousVersionKeepsEverythingAndSoDoesGoingBackByHand(t *t
 }
 
 func withoutNewSettings(settings map[string]any) map[string]any {
-	known := maps.Clone(settings)
+	known := withEntriesAt(settings, nil)
 	for path := range newSettings {
 		delete(known, path)
 	}
 	return known
 }
 
+// withEntriesAt returns the settings with that brightness in every entry of the schedule, or with nil as the previous
+// version has them: without one.
+func withEntriesAt(settings map[string]any, brightness any) map[string]any {
+	changed := maps.Clone(settings)
+	entries := []any{}
+	for _, entry := range settings["schedule.entries"].([]any) {
+		entry := maps.Clone(entry.(map[string]any))
+		delete(entry, "brightness")
+		if brightness != nil {
+			entry["brightness"] = brightness
+		}
+		entries = append(entries, entry)
+	}
+	changed["schedule.entries"] = entries
+	return changed
+}
+
 // Proves that a failed upgrade costs the owner nothing, not even what they changed during it: this release's real app
 // runs, but its panel never answers, so its updater gives it up and the previous version comes back and says why. The
 // settings changed meanwhile hold; the new ones among them stay in the file, also when the previous version saves a
-// change of its own; and the next good release finds them there.
+// change of its own; and the next good release finds them there. Only the entries of the schedule, which that change
+// saves whole, have their brightness afresh.
 func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesNoChangeMadeMeanwhile(t *testing.T) {
 	t.Parallel()
 	programs := upgradePrograms(t)
@@ -558,7 +576,7 @@ func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesNoChangeMadeMeanwhil
 		"special_days.birthday_decorations": false, "planets.orbits": true, "power": "on",
 	}
 	owner.change(chosen)
-	settings := maps.Clone(had.settings)
+	settings := withEntriesAt(had.settings, 35.0)
 	maps.Copy(settings, chosen)
 	checkSettings(t, "during the trial", owner.settings(), settings)
 
@@ -583,11 +601,13 @@ func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesNoChangeMadeMeanwhil
 	settings["brightness"] = 50.0
 	// It was noted for the time off that ended during the trial, and any change after that clears it
 	settings["switched_off_at"] = nil
-	checkSettings(t, "on the card after a change by the previous version", d.settingsOnCard(), settings)
+	// The entries are saved whole, so a change by the previous version loses what it does not know in them
+	checkSettings(t, "on the card after a change by the previous version", d.settingsOnCard(),
+		withEntriesAt(settings, nil))
 
 	good := d.publish(registrytest.OCIIndex, programs.release(t, nil))
 	owner.install(d, good.ID)
 	d.awaitKept(good.ID)
-	checkSettings(t, "after the second upgrade", owner.settings(), settings)
+	checkSettings(t, "after the second upgrade", owner.settings(), withEntriesAt(settings, 50.0))
 	d.checkBelongings("after the second upgrade", owner, had)
 }
