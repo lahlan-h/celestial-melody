@@ -20,7 +20,14 @@ type forestMoment struct {
 
 // forestMoments names, for each forest, the moments its contact sheet shows after the eight that are spread
 // evenly over the loop: an animal half way across, a fish at the top of its leap, a bird in the open.
-var forestMoments = map[string][]forestMoment{}
+var forestMoments = map[string][]forestMoment{
+	"bluebell-path": {
+		{"two blue tits cross", 270}, {"the bush shakes", 560}, {"the fox comes out", 640}, {"the fox stops", 830},
+		{"the Umbel strolls among the trees", 1240}, {"the deer in the haze", 1560}, {"the robin lands", 1960},
+		{"the hare sits up", 2470}, {"the owlet looks out", 2900}, {"the Quillow leans out", 2120},
+		{"the jay swoops", 3110}, {"the Dapplebit rises", 3360},
+	},
+}
 
 // TestForestLooks draws nothing unless it is asked to. For every forest it writes a contact sheet,
 // forest-<name>.png, and the whole loop for the page that plays it, forest-<name>.frames.gz: every step's
