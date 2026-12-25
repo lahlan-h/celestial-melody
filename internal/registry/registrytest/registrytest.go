@@ -72,6 +72,8 @@ type Registry struct {
 	Fault func(response http.ResponseWriter, request *http.Request) bool
 	// WithoutToken makes the registry answer without the token challenge.
 	WithoutToken bool
+	// Notes is the notes label of the images published from now on. Empty leaves it out, as releases up to 0.5.1 do.
+	Notes string
 
 	mutex     sync.Mutex
 	manifests map[string]stored
@@ -160,7 +162,7 @@ func (fake *Registry) Publish(tag string, shape Shape, version string, layer []b
 	}
 
 	published := Published{
-		Config: fake.PutBlob(configType, Config(version, "arm64")),
+		Config: fake.PutBlob(configType, configOf(fake.labels(version), "arm64")),
 		Layer:  fake.PutBlob(layerType, layer),
 	}
 	content := Manifest(manifestType, published.Config, published.Layer)
@@ -173,13 +175,21 @@ func (fake *Registry) Publish(tag string, shape Shape, version string, layer []b
 	published.Image = fake.PutManifest("", manifestType, content)
 	published.Image.Platform = &Platform{Architecture: "arm64", OS: "linux"}
 	other := fake.PutManifest("", manifestType, Manifest(manifestType,
-		fake.PutBlob(configType, Config(version, "amd64")), published.Layer))
+		fake.PutBlob(configType, configOf(fake.labels(version), "amd64")), published.Layer))
 	other.Platform = &Platform{Architecture: "amd64", OS: "linux"}
 
 	index := Index(other, Attestation(other), published.Image, Attestation(published.Image))
 	top := fake.PutManifest(tag, registry.MediaTypeOCIIndex, index)
 	published.ID = strings.TrimPrefix(top.Digest, "sha256:")
 	return published
+}
+
+func (fake *Registry) labels(version string) map[string]string {
+	labels := map[string]string{registry.VersionLabel: version}
+	if fake.Notes != "" {
+		labels[registry.NotesLabel] = fake.Notes
+	}
+	return labels
 }
 
 func (fake *Registry) serve(response http.ResponseWriter, request *http.Request) {
@@ -321,12 +331,16 @@ func Digest(content []byte) string {
 
 // Config returns an image configuration for linux on the given architecture, with the version label.
 func Config(version, architecture string) []byte {
+	return configOf(map[string]string{registry.VersionLabel: version}, architecture)
+}
+
+func configOf(labels map[string]string, architecture string) []byte {
 	return encode(map[string]any{
 		"architecture": architecture,
 		"os":           "linux",
 		"config": map[string]any{
 			"Entrypoint": []string{"/release/app", "--dev"},
-			"Labels":     map[string]string{registry.VersionLabel: version},
+			"Labels":     labels,
 		},
 		"rootfs": map[string]any{"type": "layers", "diff_ids": []string{}},
 	})

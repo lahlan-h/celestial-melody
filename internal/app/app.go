@@ -24,6 +24,7 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/panelclient"
 	"github.com/lahlan-h/celestial-melody/internal/pin"
 	"github.com/lahlan-h/celestial-melody/internal/preview"
+	"github.com/lahlan-h/celestial-melody/internal/releasenotes"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 	"github.com/lahlan-h/celestial-melody/internal/sdnotify"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
@@ -62,6 +63,8 @@ const (
 type Config struct {
 	// Version is the version of the release this app belongs to.
 	Version string
+	// Notes are the notes of that release as dev/release-notes prints them. Without them the app only says less.
+	Notes string
 	// Dev runs the app without a panel and without a Pi: a ticker asks for the frames, and everything only
 	// the device can do is simulated.
 	Dev bool
@@ -84,6 +87,7 @@ type Config struct {
 // App is the running app.
 type App struct {
 	config   Config
+	notes    []string
 	started  time.Time
 	settings *settings.Store
 	source   device.Source
@@ -155,8 +159,14 @@ func New(config Config) (*App, error) {
 		config.Log.Printf("the data directory cannot be created: %v", err)
 	}
 
+	notes, err := releasenotes.Decode(config.Notes)
+	if err != nil {
+		config.Log.Printf("the dashboard cannot say what is new in this version: %v", err)
+	}
+
 	app := &App{
 		config:   config,
+		notes:    notes,
 		started:  time.Now(),
 		governor: governor,
 		uploads:  make(chan struct{}, simultaneousUploads),
@@ -164,7 +174,7 @@ func New(config Config) (*App, error) {
 	}
 	transport := config.Transport
 	if config.Dev {
-		app.preview = newSimulation(config.Version)
+		app.preview = newSimulation(config.Version, notes)
 		app.source = app.preview.device
 		app.hub = preview.NewHub(0)
 		app.updater = app.preview.updater

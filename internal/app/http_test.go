@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"math"
@@ -226,6 +227,30 @@ func TestStatusHasEverySectionAndThePanelsOwnFieldNames(t *testing.T) {
 
 // The acceptance scripts in device/acceptance pick the panel's numbers out of the status with a
 // pattern, taking the first match of each name.
+func TestTheAppTellsWhatItsVersionBrought(t *testing.T) {
+	encoded := base64.StdEncoding.EncodeToString([]byte("It sings.\nIt dances."))
+	for name, test := range map[string]struct{ encoded, want, logged string }{
+		"notes":        {encoded, `["It sings.","It dances."]`, ""},
+		"no notes":     {"", `[]`, "cannot say what is new"},
+		"broken notes": {"It sings.", `[]`, "cannot say what is new"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logged bytes.Buffer
+			r := startConfigured(t, Config{DataDirectory: t.TempDir(), Notes: test.encoded}, func(a *App) {
+				logged.Write(a.config.Log.Writer().(*lockedWriter).buffer.Bytes())
+			})
+			code, body := r.get("/api/release-notes")
+			want := `{"version":"` + testVersion + `","notes":` + test.want + "}\n"
+			if code != http.StatusOK || string(body) != want {
+				t.Errorf("answered %d %s, want %s", code, body, want)
+			}
+			if said := logged.String(); !strings.Contains(said, test.logged) || (test.logged == "" && said != "") {
+				t.Errorf("logged %q, want %q", said, test.logged)
+			}
+		})
+	}
+}
+
 func TestTheFirstNumberUnderEachPanelFieldNameIsThePanels(t *testing.T) {
 	r := startApp(t, false, nil)
 	r.connectPanel()

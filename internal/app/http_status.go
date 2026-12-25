@@ -57,6 +57,16 @@ func (a *App) version() string {
 	return a.config.Version
 }
 
+// releaseNotes is what the running version brought.
+type releaseNotes struct {
+	Version string   `json:"version"`
+	Notes   []string `json:"notes"`
+}
+
+func (a *App) serveReleaseNotes(response http.ResponseWriter, _ *http.Request) {
+	writeJSON(response, http.StatusOK, releaseNotes{Version: a.version(), Notes: a.notes})
+}
+
 type networkStatus struct {
 	// Online is true while the device is on the home Wi-Fi. Internet is false when it is not, and once the last requests
 	// to the internet got no answer. A display that asks for nothing there does not notice.

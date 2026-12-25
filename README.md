@@ -108,6 +108,7 @@ can open the dashboard at the address the screen gives: [quick start and operati
 | `make release-dir` | Puts a release and the selector in `build/`, for setting up a Pi. |
 | `device/test/run.sh` | Drives the systemd units through their failures in a container. About fifteen minutes. |
 | `dev/go` | The Go command, for example `dev/go test ./internal/scene/`. |
+| `dev/release-notes` | Checks the entry of a version in the changelog and prints it as a release carries it. |
 
 ```
 panel/      the panel program and the protocol it speaks
@@ -122,7 +123,7 @@ test/       tests that need more than one of the programs
 ## Releasing
 
 Put the new version in `VERSION`, say what it brings in `CHANGELOG.md`, commit, tag it with the same number and
-push both:
+push both. Displays show that entry to their owners word for word; the changelog says how it has to look.
 
 ```bash
 git tag --annotate --message "release v$(cat VERSION)" "v$(cat VERSION)"

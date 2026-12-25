@@ -48,6 +48,8 @@ type simulatedPhase struct {
 // version it says is running changes.
 type simulatedUpdater struct {
 	offline *atomic.Bool
+	// notes are the running version's own, which the pretended next version is offered with.
+	notes []string
 
 	mutex     sync.Mutex
 	version   string
@@ -202,7 +204,9 @@ func (u *simulatedUpdater) status() updater.Status {
 		status.Previous = "preview-" + u.previous
 	}
 	if u.available != "" {
-		status.Available = &updater.Available{ID: "preview-" + u.available, Version: u.available}
+		status.Available = &updater.Available{
+			ID: "preview-" + u.available, Version: u.available, Notes: u.notes,
+		}
 	}
 	return status
 }

@@ -10,8 +10,10 @@
 
 VERSION := $(shell cat VERSION)
 IMAGE := celestial-melody:$(VERSION)
-# One plain image, without attestations, as CI pushes it: see .github/workflows/release.yml
-BUILD := docker build --platform linux/arm64 --provenance=false --build-arg VERSION=$(VERSION)
+# One plain image, without attestations, as CI pushes it: see .github/workflows/release.yml. A version without notes
+# that a display can show is not built.
+BUILD := notes="$$(dev/release-notes $(VERSION))" && docker build --platform linux/arm64 --provenance=false \
+  --build-arg VERSION=$(VERSION) --build-arg RELEASE_NOTES="$$notes"
 PANEL_TOOLS := apt-get update -qq \
   && apt-get install -y -qq --no-install-recommends g++ make curl ca-certificates >/dev/null
 
@@ -35,14 +37,15 @@ PREVIOUS_DASHBOARD := $(PREVIOUS)/internal/webui/dist/index.html
 
 # `go run` for a program that serves the dashboard on port 8080 of the address given: the same container as dev/go,
 # plus the port and a terminal. The app is given what a display has in its device.env from the file .env, if there is
-# one: see .env.example.
+# one: see .env.example. A version whose notes are still to be written runs without them.
 RUN_WITHOUT_HARDWARE = docker run --rm --interactive --tty --name celestial-melody-dev \
   --publish $(1):8080:8080 $(if $(wildcard .env),--env-file .env) \
   --volume "$(CURDIR)":/src --workdir /src \
   --volume celestial-melody-go-modules:/go/pkg/mod \
   --volume celestial-melody-go-build:/root/.cache/go-build \
   --env CGO_ENABLED=0 golang:1.27-trixie go run \
-  -ldflags "-X github.com/lahlan-h/celestial-melody/internal/buildinfo.Version=$(VERSION)"
+  -ldflags "-X github.com/lahlan-h/celestial-melody/internal/buildinfo.Version=$(VERSION) \
+    -X github.com/lahlan-h/celestial-melody/internal/buildinfo.Notes=$$(dev/release-notes $(VERSION))"
 
 .PHONY: web test test-panel test-update image release-dir dev mimic clean
 

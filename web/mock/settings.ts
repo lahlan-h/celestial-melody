@@ -1,4 +1,4 @@
-import type { DevSwitches, Piece, ScheduleEntry, Settings, SpecialDaysReport, Spotify, UpdaterStatus, UpdatePhase } from "../src/api/types.ts";
+import type { DevSwitches, Piece, ReleaseNotes, ScheduleEntry, Settings, SpecialDaysReport, Spotify, UpdaterStatus, UpdatePhase } from "../src/api/types.ts";
 import { image, json, Refusal, type Route } from "./http.ts";
 import { paintCover, toPNG } from "./picture.ts";
 import type { Scenario } from "./scenarios.ts";
@@ -11,6 +11,14 @@ const NEXT_VERSION = "0.4.1";
 const CURRENT_ID = "3f9a".repeat(16);
 const NEXT_ID = "b71c".repeat(16);
 const PREVIOUS_VERSION = "0.3.9";
+// The version before is from the time when releases had none
+const RELEASE_NOTES: Record<string, string[]> = {
+  [VERSION]: ["Photos can now be put in order by dragging them.", "The weather page shows the coming week."],
+  [NEXT_VERSION]: [
+    "Each time in the schedule can now have its own brightness, for example dimmer at night.",
+    "On an iPhone, a birthday or an anniversary can now be set in one go.",
+  ],
+};
 const PREVIOUS_ID = "08de".repeat(16);
 
 export interface SettingsWorld {
@@ -177,11 +185,16 @@ export const updaterStatus = (world: World): UpdaterStatus => {
     data_usable: !world.scenario.isReadOnly && !world.scenario.isForgetful,
     data_mounted: !world.scenario.isForgetful,
     phase,
-    available: !isNew && dev.update !== "none" ? { id: NEXT_ID, version: NEXT_VERSION } : null,
+    available: !isNew && dev.update !== "none" ? { id: NEXT_ID, version: NEXT_VERSION, notes: RELEASE_NOTES[NEXT_VERSION] } : null,
     checked_at: update.checkedAt,
     last_result: update.lastResult,
     error: dev.offline && update.checkedAt !== "" ? "the update server could not be reached" : "",
   };
+};
+
+const releaseNotes = (world: World): ReleaseNotes => {
+  const { version } = updaterStatus(world);
+  return { version, notes: RELEASE_NOTES[version] ?? [] };
 };
 
 const requireIdle = (world: World) => {
@@ -322,6 +335,8 @@ const specialDaysReport = ({ settings: { settings } }: World): SpecialDaysReport
 export const settingsRoutes: Route[] = [
   json("GET", "/api/settings", ({ world }) => world.settings.settings),
   json("PATCH", "/api/settings", ({ world, body }) => patchSettings(world, body)),
+
+  json("GET", "/api/release-notes", ({ world }) => releaseNotes(world)),
 
   json("GET", "/api/special-days", ({ world }) => specialDaysReport(world)),
 

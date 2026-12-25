@@ -2,6 +2,7 @@ package updater
 
 import (
 	"archive/tar"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -33,6 +34,39 @@ func (recorder *attemptRecorder) WriteAtomic(path string, content []byte) error 
 		recorder.phases = append(recorder.phases, attempt.Phase)
 	}
 	return recorder.files.WriteAtomic(path, content)
+}
+
+func TestAReleaseIsOfferedWithItsNotesAndInstalledWithoutThem(t *testing.T) {
+	cases := []struct {
+		name, label string
+		notes       []string
+		logged      string
+	}{
+		{"notes", base64.StdEncoding.EncodeToString([]byte("It sings.")), []string{"It sings."}, ""},
+		{"no notes", "", []string{}, "version 1.1.0 is offered without notes: there are no release notes"},
+		{"broken notes", "It sings.", []string{}, "version 1.1.0 is offered without notes: "},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			d := newDevice(t)
+			d.registry.Notes = test.label
+			published := d.publish(registrytest.OCIIndex)
+			u := d.start()
+			u.RequestCheck()
+			u.Wait()
+
+			status := u.Status()
+			if status.Error != "" || status.Available == nil || !reflect.DeepEqual(status.Available.Notes, test.notes) {
+				t.Fatalf("available = %+v (%s), want the notes %q", status.Available, status.Error, test.notes)
+			}
+			if said := d.log.String(); !strings.Contains(said, test.logged) || (test.logged == "" && said != "") {
+				t.Errorf("logged %q, want %q", said, test.logged)
+			}
+			if status := d.install(u); status.Pending != published.ID {
+				t.Errorf("the release was not installed: %+v", status.LastResult)
+			}
+		})
+	}
 }
 
 func TestInstallStagesVerifiesAndSwitchesToTheNewRelease(t *testing.T) {

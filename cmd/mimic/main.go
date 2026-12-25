@@ -91,6 +91,7 @@ func runDevice(
 	}
 	program, err := app.New(app.Config{
 		Version:       buildinfo.Version,
+		Notes:         buildinfo.Notes,
 		Dev:           true,
 		DataDirectory: dataDirectory,
 		Port:          listener.Addr().(*net.TCPAddr).Port,

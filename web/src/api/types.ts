@@ -87,7 +87,12 @@ export interface UpdaterStatus {
   /** False with `data_usable` false for a card that could not be opened at the start: only that can be erased. */
   data_mounted: boolean;
   phase: UpdatePhase;
-  available: { id: string; version: string } | null;
+  available: {
+    id: string;
+    version: string;
+    /** What it brings, a sentence each. Missing from an updater up to 0.5.1, to which a display can go back. */
+    notes?: string[];
+  } | null;
   /** Empty when nothing has been checked since the start. */
   checked_at: string;
   last_result: {
@@ -99,6 +104,12 @@ export interface UpdaterStatus {
   } | null;
   /** Why the last check failed, or empty. */
   error: string;
+}
+
+/** What the running version brought, a sentence each. */
+export interface ReleaseNotes {
+  version: string;
+  notes: string[];
 }
 
 export interface Status {

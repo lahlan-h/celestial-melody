@@ -20,7 +20,7 @@ const (
 	updaterStatusLimit = 2 * time.Second
 	// Going back runs the selector before it answers
 	updaterActionLimit = 30 * time.Second
-	// The updater's status is a few hundred bytes
+	// The updater's status is a few kilobytes, most of it the notes of the release on offer
 	maxUpdaterBody = 64 << 10
 
 	// The updater's own word for a release that was kept. It has others, all of them for a failure.

@@ -34,6 +34,17 @@
   margin-top: 8px;
 }
 
+.notes {
+  margin: 6px 0 18px;
+  padding-left: 20px;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+
+.notes li + li {
+  margin-top: 6px;
+}
+
 .progress {
   margin: 12px 0 18px;
 }

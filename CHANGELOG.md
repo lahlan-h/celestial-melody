@@ -2,13 +2,19 @@
 
 What changed in each release, newest first. A release is a `v<version>` tag: see [Releasing](README.md#releasing).
 
+From 0.5.2 on, displays show an entry to their owners word for word, before an update and after it. So an entry is a
+`## <version>` heading and under it nothing but bullets, one plain sentence each, without bold, links or backticks: at
+most 12 of at most 240 characters. What it says in the tagged commit is what displays show. `dev/release-notes` reads it
+and fails, and the release with it, when an entry cannot be shown.
+
 ## 0.5.2
 
-- **The device in a terminal.** `make mimic` runs the preview and draws the picture the panel would show beside
-  the Wi-Fi network and the rest of the device's state. Keys turn the switches for what only hardware can do, and
-  a phone on the same Wi-Fi can open the dashboard: the
-  [quick start and operation guide](cmd/mimic/README.md). It is for working on the display without one; nothing
-  on a device changes.
+- Each time in the schedule can now have its own brightness, for example dimmer at night.
+- The schedule shows each time's brightness beside what it shows.
+- On an iPhone, a birthday or an anniversary can now be set in one go.
+- Before you install an update, the dashboard tells you what it brings, and you can read it again afterwards under
+  Software.
+- The display can now be tried out on a computer, without the panel, for testing.
 
 ## 0.5.1
 

@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { weatherRoutes } from "../src/pages/weather/mock.ts";
-import type { DevSwitches, DisplayStatus, Settings, Status, Weather } from "../src/api/types.ts";
+import type { DevSwitches, DisplayStatus, ReleaseNotes, Settings, Status, Weather } from "../src/api/types.ts";
 import { accessRoutes, isLocked } from "./access.ts";
 import { artRoutes } from "./frames.ts";
 import { matchPath, type MockRequest, type Refusal } from "./http.ts";
@@ -87,6 +87,15 @@ test("the status has the fields the app sends, and every test pattern", () => {
   const { panel, display } = ask<Status>("GET", "/api/status");
   expect(panel).toMatchObject({ hello: null, stats: null });
   expect(display.scenes).toEqual(["grey", "white", "gradient", "checker", "bars", "sweep", "scroll", "startup"]);
+});
+
+test("an update is offered with its notes, and the version that runs has its own", () => {
+  open({ update: "available" });
+  const { version, updater } = ask<Status>("GET", "/api/status");
+  expect(updater.status?.available?.notes).toContain("On an iPhone, a birthday or an anniversary can now be set in one go.");
+  const running = ask<ReleaseNotes>("GET", "/api/release-notes");
+  expect(running.version).toBe(version);
+  expect(running.notes).toContain("The weather page shows the coming week.");
 });
 
 test("a PIN chosen during setup counts once the Wi-Fi details have worked, and nothing is open before", () => {

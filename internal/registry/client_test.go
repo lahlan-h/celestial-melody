@@ -2,10 +2,12 @@ package registry_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +59,40 @@ func TestResolveAcceptsEveryShapeARegistryMaySend(t *testing.T) {
 			}
 			if release.Layer.Digest != published.Layer.Digest || release.Layer.Size != published.Layer.Size {
 				t.Errorf("layer = %+v, want %+v", release.Layer, published.Layer)
+			}
+		})
+	}
+}
+
+func TestResolveReadsTheNotesAndDoesWithoutThem(t *testing.T) {
+	encoded := base64.StdEncoding.EncodeToString([]byte("It sings.\nIt dances."))
+	cases := []struct {
+		name, label string
+		notes       []string
+	}{
+		{"a release with notes", encoded, []string{"It sings.", "It dances."}},
+		{"a release from before there were notes", "", nil},
+		{"a label that is not base64", "It sings.", nil},
+		{"a label far too long", strings.Repeat("A", 1<<19), nil},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			fake := registrytest.New(t, repository)
+			fake.Notes = test.label
+			published := fake.Publish("stable", registrytest.OCIIndex, "1.2.3", layerOf("1.2.3"))
+
+			release, err := newClient(t, fake).Resolve(context.Background(), "stable")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if release.ID != published.ID || release.Version != "1.2.3" {
+				t.Errorf("release = %+v, want the published one", release)
+			}
+			if release.Notes == nil || !slices.Equal(release.Notes, test.notes) {
+				t.Errorf("notes = %#v, want %q", release.Notes, test.notes)
+			}
+			if hasProblem := release.NotesProblem != nil; hasProblem != (test.notes == nil) {
+				t.Errorf("problem = %v", release.NotesProblem)
 			}
 		})
 	}
