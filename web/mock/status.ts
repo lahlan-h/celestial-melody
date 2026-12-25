@@ -188,7 +188,8 @@ export const statusRoutes: Route[] = [
     });
     if (layout !== undefined) {
       world.settings.special = null;
-      world.settings.overriddenEntry = findEntry(world);
+      const entry = findEntry(world);
+      world.settings.overriddenEntry = entry?.show === (layout as Layout) ? null : entry;
     }
     if (typeof body.scene === "string") world.settings.settings.test_pattern = body.scene;
     return displayStatus(world);

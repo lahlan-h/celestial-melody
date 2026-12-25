@@ -89,10 +89,33 @@ func TestANewScheduleEndsABrightnessSetByHand(t *testing.T) {
 	a.expectBrightness(t, "with both in one change", june(1, 20, 0, 0), 10)
 }
 
-func TestALayoutChosenByHandShowsAtTheDisplaysOwnBrightness(t *testing.T) {
+func TestALayoutChosenByHandKeepsTheBrightnessOfTheEntryUntilThatIsSetByHandToo(t *testing.T) {
+	a := dimmedApp(t, dimEvenings)
+	expectShown := func(when string, now time.Time, want string) {
+		t.Helper()
+		if got := a.shownAt(now); got != want {
+			t.Errorf("%s: %s shows, want %s", when, got, want)
+		}
+	}
+	evening, change := june(1, 20, 0, 0), june(2, 0, 0, 0)
+	a.show(t, "weather")
+	a.followSchedule(evening)
+	expectShown("chosen by hand", evening, "weather")
+	a.expectBrightness(t, "with a layout chosen by hand", evening, 20)
+
+	a.choose(t, `{"brightness":45}`)
+	expectShown("with the brightness set by hand too", evening, "weather")
+	a.expectBrightness(t, "set by hand too", evening, 45)
+
+	a.followSchedule(change)
+	expectShown("after the schedule's next change", change, "photos")
+	a.expectBrightness(t, "after the schedule's next change", change, 20)
+}
+
+func TestALayoutChosenByHandDuringAnOffShowsAtTheDisplaysOwnBrightness(t *testing.T) {
 	a := dimmedApp(t, dimEvenings)
 	a.show(t, "weather")
-	a.expectBrightness(t, "chosen by hand", june(1, 20, 0, 0), 70)
+	a.expectBrightness(t, "with nothing else to follow", june(1, 3, 0, 0), 70)
 }
 
 func TestABrightnessSetByHandDoesNotEndWhatElseWasDoneByHand(t *testing.T) {

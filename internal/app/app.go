@@ -128,8 +128,9 @@ type App struct {
 	// litByHand is true once somebody has switched the display on, which beats a schedule that has it off. The
 	// schedule's next change ends that, and so do a new schedule and a restart.
 	litByHand bool
-	// layoutByHand is true once somebody has asked for a layout to be shown now, which beats every entry of the
-	// schedule. It ends as litByHand does, except that it outlasts switching the display off and on.
+	// layoutByHand is true once somebody has asked for a layout to be shown now, which beats that of every entry of
+	// the schedule, but not its brightness. It ends as litByHand does, except that it outlasts switching the display
+	// off and on.
 	layoutByHand bool
 	// brightnessByHand is true once somebody has set the display's own brightness, which beats that of every entry
 	// of the schedule. It ends as layoutByHand does.

@@ -202,17 +202,18 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 		Southern:  chosen.Weather.Place != nil && chosen.Weather.Place.Latitude < 0,
 		Occasions: occasionsOf(chosen.SpecialDays),
 	}
-	if a.layoutByHand {
-		return plan
-	}
 	plan.Schedule = scheduleOf(chosen.Schedule)
 	if a.onTrial || a.litByHand {
 		plan.Schedule = slices.DeleteFunc(plan.Schedule, func(entry director.ScheduleEntry) bool {
 			return entry.Show == director.Off
 		})
 	}
-	if a.brightnessByHand {
-		for index := range plan.Schedule {
+	for index := range plan.Schedule {
+		// Each beats only its own part of the entries: a night that is dimmed stays dim under another layout
+		if a.layoutByHand {
+			plan.Schedule[index].Show = ""
+		}
+		if a.brightnessByHand {
 			plan.Schedule[index].Brightness = 0
 		}
 	}

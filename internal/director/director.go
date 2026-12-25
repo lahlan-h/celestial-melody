@@ -236,7 +236,7 @@ func (d *Director) SetPlan(plan Plan) {
 }
 
 // ScheduledBrightness returns the brightness in percent that the schedule asks for at that time, whatever shows then,
-// or 0 when it asks for none. It follows the schedule exactly when the layout does.
+// or 0 when it asks for none. Without the right time the schedule cannot be judged.
 func (d *Director) ScheduledBrightness(now time.Time, clockSynced bool) int {
 	if !clockSynced {
 		return 0

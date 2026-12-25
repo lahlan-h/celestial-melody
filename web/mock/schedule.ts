@@ -57,11 +57,11 @@ const isItsTurn = (world: World, overridden: ScheduleEntry | null): boolean => {
 /** Whether what was chosen by hand is still standing over the entry whose turn it is. */
 export const isByHand = (world: World): boolean => isItsTurn(world, world.settings.overriddenEntry);
 
-/** The brightness in force: that of the entry whose turn it is, unless it shows nothing or was overruled by hand. */
+/** The brightness in force: that of the entry whose turn it is, unless it shows nothing or another was set by hand. */
 export const readBrightness = (world: World): number => {
   const entry = findEntry(world);
-  const isOverruled = isByHand(world) || isItsTurn(world, world.settings.dimmedOverEntry);
-  return entry === null || entry.show === "off" || isOverruled ? world.settings.settings.brightness : entry.brightness;
+  const isSetByHand = isItsTurn(world, world.settings.dimmedOverEntry);
+  return entry === null || entry.show === "off" || isSetByHand ? world.settings.settings.brightness : entry.brightness;
 };
 
 const DAY_MINUTES = 24 * 60;

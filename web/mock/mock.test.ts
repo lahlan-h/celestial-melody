@@ -68,13 +68,13 @@ test("an entry of the schedule has its own brightness, or is given the display's
   expect(readStatus().display.brightness).toBe(60);
 });
 
-test("a brightness set by hand holds until the entry's turn is over or there is a new schedule", () => {
+test("a brightness set by hand beats the entry's until there is a new schedule, and a layout chosen by hand does not", () => {
   const schedule = { enabled: true, entries: [{ from: "07:00", to: "10:00", show: "weather", brightness: 20 }] };
   ask("PATCH", "/api/settings", { schedule });
   expect(ask<DisplayStatus>("POST", "/api/display", { brightness: 45 }).brightness).toBe(45);
   ask("PATCH", "/api/settings", { schedule });
   expect(readStatus().display.brightness).toBe(20);
-  expect(ask<DisplayStatus>("POST", "/api/display", { layout: "planets" }).brightness).toBe(45);
+  expect(ask<DisplayStatus>("POST", "/api/display", { layout: "planets" }).brightness).toBe(20);
 });
 
 test("there is no picture of photos that are not there", () => {
