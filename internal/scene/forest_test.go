@@ -71,6 +71,34 @@ func TestAForestIsTheSamePictureWheneverAStepIsDrawn(t *testing.T) {
 	}
 }
 
+// A forest that is on show follows the owner's choices, as if it had only just begun with them.
+func TestAForestOnShowIsTheOneThatWouldBeDrawnAfresh(t *testing.T) {
+	onShow, in := newForest(), forestClockInputs(at(9, 41), false, ForestClock{Position: ClockMiddle})
+	var before frame.Frame
+	for _, change := range []struct {
+		what string
+		make func()
+	}{
+		{"nothing yet", func() {}},
+		{"another forest", func() { in.Forest.Background = forestBackgrounds[len(forestBackgrounds)-1].name }},
+		{"no clock", func() { in.Forest.Clock.Shown = false }},
+		{"a clock again, a minute later", func() { in.Forest.Clock.Shown, in.Now = true, at(9, 42) }},
+		{"a forest that this version does not know", func() { in.Forest.Background = "coral reef" }},
+	} {
+		change.make()
+		var shown, afresh frame.Frame
+		onShow.Draw(&shown, &in)
+		newForest().Draw(&afresh, &in)
+		if !shown.Equal(&afresh) {
+			t.Errorf("after a change to %s the forest is not the one that was asked for", change.what)
+		}
+		if shown.Equal(&before) {
+			t.Errorf("a change to %s changes nothing", change.what)
+		}
+		before = shown
+	}
+}
+
 func TestAForestLoopsWithoutAJump(t *testing.T) {
 	for _, entry := range forestBackgrounds {
 		t.Run(entry.name, func(t *testing.T) {

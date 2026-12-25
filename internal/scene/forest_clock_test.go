@@ -9,7 +9,7 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/frametest"
 )
 
-// The widest times there are, on a Wednesday in the twenties, which is the widest date.
+// The widest times there are, on a date that is as wide as any but a Monday's.
 var (
 	widestHalfDay = time.Date(2026, time.December, 23, 12, 58, 58, 0, melbourne)
 	widestFullDay = time.Date(2026, time.December, 23, 23, 58, 58, 0, melbourne)
@@ -78,19 +78,40 @@ func letteringOf(in *Inputs) *frame.Frame {
 }
 
 func TestTheForestClockFitsThePanelWhateverTheOwnerChooses(t *testing.T) {
+	// Every minute of a day, every day of the month on every day of the week, and a clock that is not set
+	var moments []Inputs
+	for _, twentyFourHour := range []bool{false, true} {
+		for minute := range 24 * 60 {
+			now := at(0, minute).Add(time.Duration(minute%60) * time.Second)
+			moments = append(moments, forestClockInputs(now, twentyFourHour, ForestClock{}))
+		}
+		for day := range 7 * 31 {
+			now := time.Date(2026, time.January, 1+day, 12, 58, 58, 0, melbourne)
+			moments = append(moments, forestClockInputs(now, twentyFourHour, ForestClock{}))
+		}
+	}
+	unknown := forestClockInputs(time.Time{}, false, ForestClock{})
+	unknown.ClockSynced = false
+	moments = append(moments, unknown)
+
 	everyForestClock(func(look ForestClock) {
-		for _, in := range []Inputs{forestClockInputs(widestHalfDay, false, look), forestClockInputs(widestFullDay, true, look)} {
+		if look.Color != ClockCream {
+			return
+		}
+		for _, in := range moments {
+			in.Forest.Clock = look
 			layout := layOutForestClock(&in)
 			parts := layout.parts[:layout.count]
 			for index, part := range parts {
 				if part.left < clockEdge || part.top < clockEdge ||
 					part.left+part.width > frame.Width-clockEdge || part.top+part.height > frame.Height-clockEdge {
-					t.Errorf("%+v: %q takes %d by %d from (%d,%d)", look, part.text.text(), part.width, part.height, part.left, part.top)
+					t.Fatalf("%+v at %v: %q takes %d by %d from (%d,%d)", look, in.Now, part.text.text(),
+						part.width, part.height, part.left, part.top)
 				}
 				for _, other := range parts[:index] {
 					if part.left <= other.left+other.width && other.left <= part.left+part.width &&
 						part.top <= other.top+other.height && other.top <= part.top+part.height {
-						t.Errorf("%+v: %q runs into %q", look, part.text.text(), other.text.text())
+						t.Fatalf("%+v at %v: %q runs into %q", look, in.Now, part.text.text(), other.text.text())
 					}
 				}
 			}
@@ -318,6 +339,9 @@ func TestAStandingClockIsAlwaysTheOneThatWouldBeDrawnAfresh(t *testing.T) {
 		{"the size", func() { in.Forest.Clock.Size = ClockMedium }},
 		{"the colour", func() { in.Forest.Clock.Color = ClockAqua }},
 		{"no seconds", func() { in.Forest.Clock.Seconds = false }},
+		{"the minute", func() { in.Now = in.Now.Add(time.Minute) }},
+		{"midnight", func() { in.Now = time.Date(2026, time.December, 31, 24, 0, 0, 0, melbourne) }},
+		{"a clock set back", func() { in.Now = in.Now.Add(-time.Second) }},
 		{"no date", func() { in.Forest.Clock.Date = false }},
 		{"a clock that is not set", func() { in.ClockSynced = false }},
 	} {
