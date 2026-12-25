@@ -77,6 +77,38 @@
   flex: 1;
 }
 
+/* One box that holds the menus of a date. The month has the longest words. */
+.parts {
+  display: grid;
+  grid-template-columns: 3fr 5fr 4fr;
+  padding: 0;
+}
+
+.parts:focus-within {
+  border-color: var(--link);
+  outline: 1.5px solid var(--link);
+}
+
+/* Safari centres the text of a menu by text-align-last, and from top to bottom by the menu's own height */
+.part {
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: center;
+  text-align-last: center;
+  appearance: none;
+}
+
+.part:focus-visible {
+  outline: none;
+}
+
+.unchosen {
+  color: var(--text-muted);
+}
+
 .clear {
   margin-bottom: 18px;
 }
