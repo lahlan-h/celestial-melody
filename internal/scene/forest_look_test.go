@@ -20,7 +20,10 @@ type forestMoment struct {
 
 // forestMoments names, for each forest, the moments its contact sheet shows after the eight that are spread
 // evenly over the loop: an animal half way across, a fish at the top of its leap, a bird in the open.
-var forestMoments = map[string][]forestMoment{}
+var forestMoments = map[string][]forestMoment{
+	"golden-bend": {{"the bush shakes", 290}, {"the fox on the stone", 430}, {"the fox leaps", 452}, {"a trout leaps", 577},
+		{"the deer listens", 1800}, {"the splash", 1794}, {"the stone gets up", 1320}},
+}
 
 // TestForestLooks draws nothing unless it is asked to. For every forest it writes a contact sheet,
 // forest-<name>.png, and the whole loop for the page that plays it, forest-<name>.frames.gz: every step's
