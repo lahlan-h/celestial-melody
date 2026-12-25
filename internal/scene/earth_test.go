@@ -301,13 +301,13 @@ func BenchmarkPaintingTheGlobe(b *testing.B) {
 }
 
 func TestTheMapIsDrawnOnlyOnce(t *testing.T) {
-	first, err := New("earth")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Two pointers are equal only when they are one scene
-	if again, _ := New("earth"); again != first {
+	first, again := mustMake(t, "earth").(*earth), mustMake(t, "earth").(*earth)
+	// Two pointers are equal only when they are one map
+	if again.earthStill != first.earthStill {
 		t.Error("asked for again, the earth is worked out anew, for which the picture would stop")
+	}
+	if again.visits == first.visits {
+		t.Error("two earths share their visitors, so a picture drawn for the dashboard would end a visit on the panel")
 	}
 }
 

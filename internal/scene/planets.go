@@ -45,6 +45,8 @@ type planets struct {
 	// resting is a picture of standing, kept because it seldom changes.
 	resting  frame.Frame
 	standing standing
+
+	visits *visits
 }
 
 // planetAngles are directions from the sun, anticlockwise from the right, in 1/wholeTurn of a turn.
@@ -65,8 +67,19 @@ const (
 	turnOfHour
 )
 
+// planetsSky is where a visitor may cross: the whole of the solar system, down to the time.
+var planetsSky = skyBand{top: visitMargin, bottom: systemBottom - 1}
+
+// isWrittenOnPlanets reports whether a corner's widget or the time can stand at a place, or right beside it.
+func isWrittenOnPlanets(x, y int) bool {
+	if y >= frame.Height-WidgetHeight-2 {
+		return true
+	}
+	return y < WidgetHeight+2 && (x < WidgetWidth+2 || x >= frame.Width-WidgetWidth-2)
+}
+
 func newPlanets() Scene {
-	s := &planets{}
+	s := &planets{visits: newVisits(planetsPage, planetsSky, isWrittenOnPlanets)}
 	s.standing.draw(&s.resting)
 	return s
 }
@@ -119,6 +132,7 @@ func (s *planets) Draw(f *frame.Frame, in *Inputs) {
 		c = widgetColor
 	}
 	now.drawLarge(f, (frame.Width-now.largeWidth()+1)/2, timeTop, c)
+	s.visits.draw(f, in)
 }
 
 // follow notices the clock being set and the minute changing.

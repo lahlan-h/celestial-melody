@@ -29,7 +29,6 @@ var forestMoments = map[string][]forestMoment{}
 //	dev/go test ./internal/scene/ -run TestForestLooks -look /src/build/look
 func TestForestLooks(t *testing.T) {
 	frametest.SkipUnlessLooking(t)
-	directory := flag.Lookup("look").Value.String()
 
 	for _, entry := range forestBackgrounds {
 		background := entry.painted()
@@ -46,26 +45,37 @@ func TestForestLooks(t *testing.T) {
 		}
 		sheet.Write(t, "forest-"+entry.name)
 
-		var packed bytes.Buffer
-		packer := gzip.NewWriter(&packed)
-		var before frame.Frame
-		for step := range entry.loopSteps {
+		writePackedFrames(t, "forest-"+entry.name, entry.loopSteps, func(step int) *frame.Frame {
 			background.draw(&picture, step)
-			changed := picture.Pix
-			for index := range changed {
-				changed[index] ^= before.Pix[index]
-			}
-			if _, err := packer.Write(changed[:]); err != nil {
-				t.Fatal(err)
-			}
-			before = picture
-		}
-		if err := packer.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(directory, "forest-"+entry.name+".frames.gz"), packed.Bytes(), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("%s: %d steps, %d KiB packed", entry.name, entry.loopSteps, packed.Len()/1024)
+			return &picture
+		})
 	}
+}
+
+// writePackedFrames writes <name>.frames.gz into the -look directory: the frame of every step as rows of R G B,
+// each but the first as its difference from the one before, so that it packs small.
+func writePackedFrames(t *testing.T, name string, steps int, drawn func(step int) *frame.Frame) {
+	t.Helper()
+	var packed bytes.Buffer
+	packer := gzip.NewWriter(&packed)
+	var before frame.Frame
+	for step := range steps {
+		picture := drawn(step)
+		changed := picture.Pix
+		for index := range changed {
+			changed[index] ^= before.Pix[index]
+		}
+		if _, err := packer.Write(changed[:]); err != nil {
+			t.Fatal(err)
+		}
+		before = *picture
+	}
+	if err := packer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(flag.Lookup("look").Value.String(), name+".frames.gz")
+	if err := os.WriteFile(path, packed.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%s: %d steps, %d KiB packed", name, steps, packed.Len()/1024)
 }

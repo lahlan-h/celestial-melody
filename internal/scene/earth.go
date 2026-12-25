@@ -9,19 +9,32 @@ import (
 )
 
 // earth is the weather over Australia, seen from space: the globe in the lower half, and above it the stars,
-// with the temperature, the weather in a word, and its sign. It holds only what is the same in every frame.
+// with the temperature, the weather in a word, and its sign.
 type earth struct {
+	*earthStill
+	visits *visits
+}
+
+// earthStill is what is the same in every frame, and for every earth that is shown.
+type earthStill struct {
 	globe  []globePixel
 	clouds *cloudMap
 	flakes [flakeCount]flake
 	stars  []earthStar
 }
 
-// newEarth draws the map once and hands out the same scene from then on, which has nothing to begin: working
-// out the ground under every LED takes longer than the display has between two frames.
-var newEarth = sync.OnceValue(func() Scene {
-	return &earth{globe: paintGlobe(), clouds: newCloudMap(), flakes: scatterFlakes(), stars: scatterEarthStars()}
+// paintedEarth draws the map once and hands out the same one from then on: working out the ground under every
+// LED takes longer than the display has between two frames.
+var paintedEarth = sync.OnceValue(func() *earthStill {
+	return &earthStill{globe: paintGlobe(), clouds: newCloudMap(), flakes: scatterFlakes(), stars: scatterEarthStars()}
 })
+
+// earthSky is where a visitor may cross: under the lettering, and behind the globe where that begins.
+var earthSky = skyBand{top: TextHeight + 2, bottom: lowestStarRow}
+
+func newEarth() Scene {
+	return &earth{earthStill: paintedEarth(), visits: newVisits(earthPage, earthSky, isWritten)}
+}
 
 func (s *earth) Draw(f *frame.Frame, in *Inputs) {
 	step := stepsIn(in.Tick, in)
@@ -47,6 +60,7 @@ func (s *earth) Draw(f *frame.Frame, in *Inputs) {
 	drawWeatherLine(f, in)
 	// Under the temperature, where the sky is dark and no star comes, as the second line of a widget
 	DrawText(f, 0, secondLine, in.Weather.Ahead, aheadColor)
+	s.visits.draw(f, in)
 }
 
 func (s *earth) drawGlobe(f *frame.Frame, step uint64, isDay bool, clouds *cover) {
