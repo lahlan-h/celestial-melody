@@ -17,11 +17,11 @@ type glade struct {
 	// standsAt is the row where what an LED shows meets the ground, and 0 for the distance: whatever stands
 	// further down is nearer, and hides it.
 	standsAt [frame.Width * frame.Height]uint8
-	// sunlit is what the sun reaches, each word of it lit through a place of its own in the canopy.
-	sunlit   []lightWord
+	// sunlit is what the sun reaches, each pair lit through a place of its own in the canopy.
+	sunlit   []lightPair
 	overhead []canopyPlace
-	// shafts is the light in the air, each word of it lit as its lane is.
-	shafts []lightWord
+	// shafts is the light in the air, each pair lit as its lane is.
+	shafts []lightPair
 	// leaves is the canopy overhead, as thick as the map is high, and gap how thin it must be to let light through.
 	leaves     *leafMap
 	gap        int
@@ -50,58 +50,70 @@ func (m *leafMap) at(u, v int) int {
 	return int(m[v*leafParts>>8&(len(m)-1)][u*leafParts>>8&(len(m[0])-1)])
 }
 
-// lightWord is the light that eight bytes of a frame can gain, which are the colours of nearly three LEDs. They are
-// held two apart, in every other byte of a number, so that all of a number's are dimmed in one multiplication.
-// This light falls on half of the picture in every frame.
-type lightWord struct {
+// lightPair is the light that two LEDs side by side can gain. Their six colours are held two apart, each in
+// two bytes of a number, so that all of a number's are dimmed in one multiplication. This light falls on half of
+// the picture in every frame.
+type lightPair struct {
 	at int32
 	// lamp is which of the lights it shines with.
 	lamp      int32
 	even, odd uint64
 }
 
-// wordBytes is how much of a frame a lightWord lights, and evenBytes picks every other byte of it.
-const (
-	wordBytes = 8
-	evenBytes = 0x00ff00ff00ff00ff
-)
+// pairBytes is how much of a frame is read and written for a pair, two bytes more than it lights.
+const pairBytes = 8
 
-// lightWords are the words of a picture of light that hold any worth seeing, lit by the lamp that lampOf gives for
-// the brightest LED of each: one that two words share is then not lit in two halves of different colours.
-func lightWords(light *frame.Frame, lampOf func(led int) int) []lightWord {
+// lightPairs are the pairs of a picture of light that hold any worth seeing, each lit by the lamp that lampOf gives
+// for the brighter of its LEDs. They lie like bricks, so that the light has no columns, and every second one of a
+// row is left for the end: the two bytes more are the next pair's, which would have to wait for them.
+func lightPairs(light *frame.Frame, lampOf func(led int) int) []lightPair {
 	// Less than this is not missed, even where the picture is dark
-	const leastWorthIt = 22
-	var words []lightWord
-	for at := 0; at < len(light.Pix); at += wordBytes {
-		gains := light.Pix[at : at+wordBytes]
-		brightest := slices.Max(gains)
-		if brightest < leastWorthIt {
-			continue
+	const leastWorthIt = 18
+	var pairs []lightPair
+	for turn := range 2 {
+		for y := range frame.Height {
+			for x := 2*turn - y%2; x < frame.Width; x += 4 {
+				const bothLEDs, leftLED, rightLED = 0xffffffffffff, 0xffffff, 0xffffff000000
+				first, lit := x, uint64(bothLEDs)
+				if x < 0 {
+					// Half a brick at either end of every second row
+					first, lit = 0, leftLED
+				} else if x == frame.Width-1 {
+					first, lit = x-1, rightLED
+				}
+				led := y*frame.Width + first
+				at := led * 3
+				if at+pairBytes > len(light.Pix) {
+					continue
+				}
+				left, right := slices.Max(light.Pix[at:at+3]), slices.Max(light.Pix[at+3:at+6])
+				if max(left, right) < leastWorthIt {
+					continue
+				}
+				if right > left {
+					led++
+				}
+				const evenBytes = 0x00ff00ff00ff
+				together := binary.LittleEndian.Uint64(light.Pix[at:at+pairBytes]) & lit
+				pairs = append(pairs, lightPair{at: int32(at), lamp: int32(lampOf(led)),
+					even: together & evenBytes, odd: together >> 8 & evenBytes})
+			}
 		}
-		together := binary.LittleEndian.Uint64(gains)
-		words = append(words, lightWord{at: int32(at), lamp: int32(lampOf((at + slices.Index(gains, brightest)) / 3)),
-			even: together & evenBytes, odd: together >> 8 & evenBytes})
 	}
-	return words
+	return pairs
 }
 
-// shine adds the light of every word at the level of its lamp, out of 256. No colour goes past its brightest.
-func shine(f *frame.Frame, words []lightWord, lamps []uint16) {
-	for index := range words {
-		word := &words[index]
-		level := uint64(lamps[word.lamp])
-		pixels := f.Pix[word.at : word.at+wordBytes : word.at+wordBytes]
-		lit := binary.LittleEndian.Uint64(pixels)
-		even := lit&evenBytes + word.even*level>>8&evenBytes
-		odd := lit>>8&evenBytes + word.odd*level>>8&evenBytes
-		binary.LittleEndian.PutUint64(pixels, full(even)|full(odd)<<8)
+// shine adds the light of every pair at the level of its lamp, out of 256. The painting has made sure that no
+// colour can go past its brightest, so nothing is carried from one into the next.
+func shine(f *frame.Frame, pairs []lightPair, lamps []uint16) {
+	const evenBytes, oddBytes = 0x00ff00ff00ff, 0xff00ff00ff00
+	for index := range pairs {
+		pair := &pairs[index]
+		level := uint64(lamps[pair.lamp])
+		pixels := f.Pix[pair.at : pair.at+pairBytes : pair.at+pairBytes]
+		binary.LittleEndian.PutUint64(pixels, binary.LittleEndian.Uint64(pixels)+
+			(pair.even*level>>8&evenBytes)+(pair.odd*level&oddBytes))
 	}
-}
-
-// full holds back the bytes that have run over.
-func full(bytes uint64) uint64 {
-	over := bytes >> 8 & 0x0001000100010001
-	return (bytes | (over<<8 - over)) & evenBytes
 }
 
 // canopyPlace is a place in the map of the leaves.
@@ -165,25 +177,23 @@ func (g *glade) groundLight(air *gladeAir, x, y int) int {
 	return g.lightAt(air, u, v)
 }
 
-// drawStill draws the ground and the trees with the sun on them as it falls now.
+// drawStill draws the ground and the trees with the sun on them as it falls now, and the light that stands in the
+// air under the gaps in the canopy.
 func (g *glade) drawStill(f *frame.Frame, air *gladeAir) {
 	// Quicker than CopyFrom, which goes through it in smaller parts
 	copy(f.Pix[:], g.still.Pix[:])
-	var lamps [len(f.Pix) / wordBytes]uint16
+	var lamps [frame.Width * frame.Height / 2]uint16
 	for index, place := range g.overhead {
 		lamps[index] = uint16(g.lightAt(air, int(place.u), int(place.v)))
 	}
 	shine(f, g.sunlit, lamps[:])
-}
 
-// drawShafts adds the light that stands in the air under the gaps in the canopy.
-func (g *glade) drawShafts(f *frame.Frame, air *gladeAir) {
-	var lamps [shaftLanes]uint16
-	for lane := range lamps {
+	var lanes [shaftLanes]uint16
+	for lane := range lanes {
 		thick := g.leaves.at(lane*150+air.upperU, 5000+air.upperV/2) + g.leaves.at(lane*90+air.lowerU, 11000)
-		lamps[lane] = uint16(min(max(0, thick-g.gap+20)*3, 256) * air.sun >> 8)
+		lanes[lane] = uint16(min(max(0, thick-g.gap+20)*3, 256) * air.sun >> 8)
 	}
-	shine(f, g.shafts, lamps[:])
+	shine(f, g.shafts, lanes[:])
 }
 
 // show prints a stamp at a level of light, except where something nearer than the row it stands at hides it.
@@ -309,7 +319,7 @@ func (p *gladePainting) paintHollow(x, y, stands int, wood frame.Color) {
 }
 
 // slantShafts lets the light in from above in parallel shafts that go so many LEDs left for each one down, and
-// thin out below the lowest row. weaken is what a place takes away of it, from 0 to 1.
+// thin out towards the lowest row. strength is how much of the light a place has, from 0 to 1.
 func (p *gladePainting) slantShafts(slant float64, lowest int, strength func(x, y int) float64) {
 	for y := range frame.Height {
 		for x := range frame.Width {
@@ -332,13 +342,15 @@ func (p *gladePainting) finish() *glade {
 	made.still = p.shade
 	var gain frame.Frame
 	for at := range gain.Pix {
-		gain.Pix[at] = max(p.lit.Pix[at], p.shade.Pix[at]) - p.shade.Pix[at]
+		brightest := max(p.lit.Pix[at], p.shade.Pix[at])
+		gain.Pix[at] = brightest - p.shade.Pix[at]
+		p.inAir.Pix[at] = min(p.inAir.Pix[at], 255-brightest)
 	}
-	made.sunlit = lightWords(&gain, func(led int) int {
+	made.sunlit = lightPairs(&gain, func(led int) int {
 		made.overhead = append(made.overhead, p.overhead[led])
 		return len(made.overhead) - 1
 	})
-	made.shafts = lightWords(&p.inAir, func(led int) int { return p.lanes[led] })
+	made.shafts = lightPairs(&p.inAir, func(led int) int { return p.lanes[led] })
 	return made
 }
 
@@ -425,7 +437,7 @@ func (c *canopy) draw(f *frame.Frame, g *glade, air *gladeAir) {
 	for index := range c.tufts {
 		each := &c.tufts[index]
 		light := g.lightAt(air, each.x*330, each.y*330)
-		each.draw(f, c.reach*sway(air.step, each.lag), 0, 150+light*130>>8)
+		each.draw(f, c.reach*sway(air.step, each.lag), 0, 150+light*106>>8)
 	}
 }
 
@@ -470,10 +482,10 @@ func (b *bush) draw(f *frame.Frame, g *glade, air *gladeAir) {
 		aside := 0.45 * sway(air.step, each.lag)
 		down := 0
 		if shake > 0 {
-			aside += 1.7 * shake * sinTurn(air.step*96+each.lag*5)
+			aside += 2.2 * shake * sinTurn(air.step*96+each.lag*5)
 			down = int(1.9 * shake * sinTurn(air.step*70+each.lag*9))
 		}
-		each.draw(f, aside, down, 130+g.groundLight(air, each.x, b.stands)*126>>8)
+		each.draw(f, aside, down, 170+g.groundLight(air, each.x, b.stands)*86>>8)
 	}
 }
 
@@ -557,11 +569,15 @@ type looks struct{ right, left *stamp }
 
 func newLooks(inks map[byte]frame.Color, rows ...string) looks {
 	right := newStamp(inks, rows...)
-	left := &stamp{width: right.width, height: right.height}
-	for _, pixel := range right.pixels {
-		left.pixels = append(left.pixels, stampPixel{int8(right.width-1) - pixel.x, pixel.y, pixel.c})
+	return looks{right: right, left: mirrored(right)}
+}
+
+func mirrored(s *stamp) *stamp {
+	made := &stamp{width: s.width, height: s.height}
+	for _, pixel := range s.pixels {
+		made.pixels = append(made.pixels, stampPixel{int8(s.width-1) - pixel.x, pixel.y, pixel.c})
 	}
-	return looks{right: right, left: left}
+	return made
 }
 
 func (l *looks) facing(left bool) *stamp {
@@ -571,10 +587,11 @@ func (l *looks) facing(left bool) *stamp {
 	return l.right
 }
 
-// stop is where an animal is at a step. Between two of them it walks, or waits if they are the same place.
+// stop is where an animal is at a step, and how far above the ground: on a log, say. Between two of them it walks,
+// or waits if they are the same place.
 type stop struct {
-	step int
-	x    float32
+	step  int
+	x, up float32
 }
 
 // crossing is an animal's way through the picture, from its first stop to its last.
@@ -595,17 +612,18 @@ func (c *crossing) draw(f *frame.Frame, g *glade, air *gladeAir) {
 		return
 	}
 	from, to := c.way[next-1], c.way[next]
-	x := from.x + (to.x-from.x)*float32(air.step-from.step)/float32(to.step-from.step)
-	heading, up := c.heading(next), 0
+	along := float32(air.step-from.step) / float32(to.step-from.step)
+	x, up := from.x+(to.x-from.x)*along, from.up+(to.up-from.up)*along
+	heading := c.heading(next)
 	picture := c.rest.facing(heading)
 	if from.x != to.x {
 		gone := max(x-c.way[0].x, c.way[0].x-x) / c.stride
 		picture = c.walk[int(gone)%len(c.walk)].facing(heading)
 		round := gone / float32(len(c.walk))
-		up = int(c.hop*sinTurn(int(round*wholeTurn/2)&(wholeTurn/2-1)) + 0.5)
+		up += c.hop * sinTurn(int(round*wholeTurn/2)&(wholeTurn/2-1))
 	}
 	level := 186 + g.groundLight(air, int(x)+picture.width/2, c.stands)*70>>8
-	g.show(f, picture, int(x+64.5)-64, c.stands-picture.height+1-up, c.stands, level)
+	g.show(f, picture, int(x+64.5)-64, c.stands-picture.height+1-int(up+0.5), c.stands, level)
 }
 
 // heading reports whether the animal faces left on its way to a stop. While it waits it faces as it came.

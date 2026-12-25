@@ -122,3 +122,13 @@ func tallMushroom(top frame.Color) *stamp {
 func smallMushroom(top frame.Color) *stamp {
 	return newStamp(capInks(top), ".cc.", "cwcc", "dddd", ".ss.")
 }
+
+// farDeerGait is a stag far off, in the colour that the haze leaves of it.
+func farDeerGait(coat frame.Color) gait {
+	inks := map[byte]frame.Color{'d': coat, 'a': scaled(coat, 150), 'w': mixed(coat, frame.Color{R: 255, G: 240, B: 180}, 0.7)}
+	body := func(legs string) looks {
+		return newLooks(inks, ".....a.a", ".....aa.", "......dd", "wddddd..", ".ddddd..", legs, legs)
+	}
+	return gait{walk: []looks{body(".d.d.d.."), body("..dd.d.."), body(".d..dd..")},
+		rest: newLooks(inks, "........", "........", "wddddd..", ".dddddd.", ".d.d.da.", ".d.d.ddd")}
+}

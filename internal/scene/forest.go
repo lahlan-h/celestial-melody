@@ -28,6 +28,8 @@ var forestBackgrounds = []struct {
 }{
 	{"placeholder", placeholderLoopSteps, sync.OnceValue(newPlaceholderForest)},
 	{"bluebell-path", bluebellPathSteps, sync.OnceValue(newBluebellPath)},
+	{"kingfisher-brook", kingfisherBrookSteps, sync.OnceValue(newKingfisherBrook)},
+	{"amber-oak", amberOakSteps, sync.OnceValue(newAmberOak)},
 }
 
 // ForestBackgrounds returns every forest's name, in the order the dashboard lists them.

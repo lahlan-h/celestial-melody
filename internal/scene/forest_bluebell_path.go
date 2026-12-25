@@ -160,8 +160,10 @@ func (b *bluebellPath) plantBluebells(random *dice) {
 	for foot := 42; foot < frame.Height+3; foot += 2 {
 		for range 5 {
 			x := int(random.roll() * frame.Width)
-			middle, half := bluebellPathMiddle(min(foot, frame.Height-1))
-			if math.Abs(float64(x)-middle) < half+2 {
+			row := min(foot, frame.Height-1)
+			middle, half := bluebellPathMiddle(row)
+			// Not on the path, nor where a trunk stands
+			if math.Abs(float64(x)-middle) < half+2 || int(b.standsAt[row*frame.Width+x]) != row {
 				continue
 			}
 			height, kind := 2+(foot-42)/7, int(random.roll()*2)
@@ -182,7 +184,7 @@ func (b *bluebellPath) growCanopy(random *dice) {
 		{2, 6}, {11, 5}, {55, 6}, {61, 8}, {63, 14}, {58, 12}, {0, 12}} {
 		b.canopy.tufts = append(b.canopy.tufts, newTuft(random, int(at.x), int(at.y), 3.6, 0.6, inks))
 	}
-	bushInks := []frame.Color{{R: 150, G: 220, B: 60}, {R: 58, G: 160, B: 44}, {R: 22, G: 98, B: 36}, {R: 10, G: 54, B: 26}}
+	bushInks := []frame.Color{{R: 190, G: 236, B: 70}, {R: 84, G: 184, B: 50}, {R: 26, G: 112, B: 40}, {R: 10, G: 56, B: 28}}
 	b.bushes = [2]bush{
 		newBush(61, 59, 52, 13, 8, 0.6, bushInks, 510, 2660),
 		newBush(67, 2, 56, 11, 7, 0.6, bushInks, 950, 2240),
@@ -190,11 +192,11 @@ func (b *bluebellPath) growCanopy(random *dice) {
 }
 
 func (b *bluebellPath) settleAnimals() {
-	b.fox = crossing{gait: foxGait, stride: 2, stands: 50, way: []stop{{580, 60}, {780, 30}, {880, 30}, {1080, -18}}}
+	b.fox = crossing{gait: foxGait, stride: 2, stands: 50, way: []stop{{580, 60, 0}, {780, 30, 0}, {880, 30, 0}, {1080, -18, 0}}}
 	b.hare = crossing{gait: hareGait, stride: 2.6, hop: 2.4, stands: 57,
-		way: []stop{{2310, -8}, {2420, 21}, {2540, 21}, {2730, 68}}}
-	b.deer = crossing{gait: hazyDeerGait(), stride: 1.4, stands: 36,
-		way: []stop{{1330, 66}, {1520, 37}, {1660, 37}, {1900, -12}}}
+		way: []stop{{2310, -8, 0}, {2420, 21, 0}, {2540, 21, 0}, {2730, 68, 0}}}
+	b.deer = crossing{gait: farDeerGait(frame.Color{R: 140, G: 66, B: 20}), stride: 1.4, stands: 36,
+		way: []stop{{1330, 66, 0}, {1520, 37, 0}, {1660, 37, 0}, {1900, -12, 0}}}
 
 	blue, yellow := frame.Color{R: 40, G: 130, B: 255}, frame.Color{R: 255, G: 224, B: 60}
 	tits := smallWings(blue, yellow, frame.Color{R: 190, G: 226, B: 255})
@@ -233,7 +235,7 @@ func (b *bluebellPath) settleAnimals() {
 func (b *bluebellPath) hideCreatures() {
 	// The Umbel walks on two thin legs under a flat flower head that is its own.
 	umbelInks := map[byte]frame.Color{'f': {R: 255, G: 226, B: 236}, 'p': {R: 224, G: 90, B: 170}, 'l': {R: 120, G: 50, B: 100}}
-	b.umbel = crossing{stride: 1.2, stands: 37, way: []stop{{1010, 19}, {1100, 24}, {1150, 24}, {1250, 18}},
+	b.umbel = crossing{stride: 1.2, stands: 37, way: []stop{{1010, 19, 0}, {1100, 24, 0}, {1150, 24, 0}, {1250, 18, 0}},
 		gait: gait{
 			walk: []looks{newLooks(umbelInks, "ffff", ".pp.", ".pp.", "l..l"), newLooks(umbelInks, "ffff", ".pp.", ".pp.", ".ll.")},
 			rest: newLooks(umbelInks, "ffff", ".pp.", ".pp.", ".l.l"),
@@ -246,16 +248,6 @@ func (b *bluebellPath) hideCreatures() {
 	b.dapplebit = peep{begins: 3270, long: 170, hidden: spot{23, 60}, out: spot{23, 55}, stands: 58,
 		looks: newStamp(map[byte]frame.Color{'g': {R: 255, G: 210, B: 70}, 'c': {R: 240, G: 120, B: 80}, 'k': {R: 40, G: 10, B: 20}},
 			".g..g..g.", "gggggggg.", "cccccccck", ".cccccccc")}
-}
-
-// hazyDeerGait is a deer far off, already half the colour of the haze.
-func hazyDeerGait() gait {
-	inks := map[byte]frame.Color{'d': {R: 140, G: 66, B: 20}, 'a': {R: 84, G: 44, B: 16}, 'w': {R: 240, G: 226, B: 160}}
-	body := func(legs string) looks {
-		return newLooks(inks, ".....a.a", ".....aa.", "......dd", "wddddd..", ".ddddd..", legs, legs)
-	}
-	return gait{walk: []looks{body(".d.d.d.."), body("..dd.d.."), body(".d..dd..")},
-		rest: newLooks(inks, "........", "........", "wddddd..", ".dddddd.", ".d.d.da.", ".d.d.ddd")}
 }
 
 // owlet is a young owl that lives in a hollow and comes to its door at each of its visits.
@@ -299,7 +291,6 @@ func (b *bluebellPath) draw(f *frame.Frame, step int) {
 	b.drawStill(f, &air)
 	b.umbel.draw(f, b.glade, &air)
 	b.quillow.draw(f, b.glade, &air)
-	b.drawShafts(f, &air)
 	b.deer.draw(f, b.glade, &air)
 	b.owlet.draw(f, &air)
 	b.drawBlades(f, b.blades, &air, 0, 49)
