@@ -6,6 +6,9 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
@@ -96,7 +99,7 @@ func TestScreenArtIsWhatTheLayoutWouldShow(t *testing.T) {
 	}).SubImage(image.Rect(0, 0, scene.WidgetWidth-4, scene.WidgetHeight))
 	wantPicture(t, "the corner with the date", marked, &date, color.NRGBA{A: 255})
 
-	for _, screen := range []string{"weather", "now-playing"} {
+	for _, screen := range []string{"weather", "forest", "now-playing"} {
 		picture := r.art("screens/"+screen, 64, 64)
 		if lit := litIn(picture); lit < 20 {
 			t.Errorf("%s has %d lit LEDs", screen, lit)
@@ -123,6 +126,47 @@ func litIn(picture image.Image) (lit int) {
 		}
 	}
 	return lit
+}
+
+func TestEveryForestIsListedAndDrawnWithoutTheClock(t *testing.T) {
+	r := startApp(t, false, nil)
+	listed := decode[map[string][]string](t, r.ask(httptest.NewRequest(http.MethodGet, "/api/forests", nil)),
+		http.StatusOK)
+	if len(listed) != 1 || !slices.Equal(listed["backgrounds"], scene.ForestBackgrounds()) {
+		t.Fatalf("the forests are %v, want %v", listed, scene.ForestBackgrounds())
+	}
+	for _, background := range listed["backgrounds"] {
+		var want frame.Frame
+		if err := scene.DrawForestBackground(&want, background); err != nil {
+			t.Fatal(err)
+		}
+		wantPicture(t, background, r.art("forests/"+background, 64, 64), &want, color.NRGBA{A: 255})
+	}
+	r.hasNoArt("forests/coral-reef", "forests/", "forests/Moon-Ring", "forests/moon-ring.png", "forests/moon-ring%20",
+		"forests/moon-ring%00", "forests/moon-ring/", "forests/%2e%2e", "forests/..%2Fscreens%2Fforest", "forests/%E2%9C%A8",
+		"forests/"+strings.Repeat("a", 5000))
+}
+
+func TestTheForestIsShownWithItsClockOrWithout(t *testing.T) {
+	r := startApp(t, false, clockIsSet)
+	r.connectPanel()
+	r.statusBecomes("a set clock", "time", func(time map[string]any) bool { return time["synced"] == true })
+	r.post("/api/display", `{"layout":"forest"}`)
+	r.shows("forest", "chosen")
+
+	withClock := r.art("screens/forest", 64, 64)
+	r.set(`{"forest":{"clock_shown":false}}`)
+	alone := r.art("screens/forest", 64, 64)
+	forest, err := scene.New("forest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want frame.Frame
+	forest.Draw(&want, &scene.Inputs{TicksPerSecond: 1})
+	wantPicture(t, "the forest alone", alone, &want, color.NRGBA{A: 255})
+	if reflect.DeepEqual(withClock, alone) {
+		t.Error("the clock is not in the picture")
+	}
 }
 
 func TestWidgetArtIsTheWidgetAlone(t *testing.T) {

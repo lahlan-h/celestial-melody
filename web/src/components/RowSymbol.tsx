@@ -20,6 +20,14 @@ const SYMBOLS = {
       <circle className={styles.star} cx="7" cy="13.7" r="1.9" />
     </>
   ),
+  forest: (
+    <>
+      <path d="M2.8 12.5C3 6.8 7 3 12 3s9 3.8 9.2 9.5c-5.8 1.7-12.6 1.7-18.4 0z" />
+      <path d="M9.6 14c.2 2.7-.2 4.6-1.1 7h7c-.9-2.4-1.3-4.3-1.1-7" />
+      <circle className={styles.star} cx="9" cy="8.6" r="1.9" />
+      <circle className={styles.star} cx="15.2" cy="9.2" r="1.5" />
+    </>
+  ),
   photos: (
     <>
       <rect x="3" y="4.5" width="18" height="15" rx="3" />

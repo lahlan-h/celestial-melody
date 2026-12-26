@@ -17,6 +17,8 @@ export const formatTime = (time: string, isTwentyFourHour: boolean): string => {
  */
 export const readTime = (at: string): string => at.slice(11, 16);
 
+export const capitalise = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
 /** Writes a count with its noun, such as "1 photo" or "12 photos". */
 export const formatCount = (amount: number, unit: string, units = `${unit}s`) =>
   `${amount} ${amount === 1 ? unit : units}`;

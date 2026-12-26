@@ -14,7 +14,7 @@ import (
 //
 //	dev/go test -run '^$' -bench Render ./internal/director/
 func BenchmarkRender(b *testing.B) {
-	// The weather is the dearest screen, and heavy rain by day about the dearest weather
+	// Heavy rain by day is about the dearest weather, and the giants at dawn the dearest forest
 	rain := &scene.Weather{Condition: sky.HeavyRain, IsDay: true, Temperature: 21, High: 28, Low: 14}
 	ahead := *rain
 	ahead.Ahead = "+47h"
@@ -26,8 +26,8 @@ func BenchmarkRender(b *testing.B) {
 	screens := []struct {
 		name, layout string
 		isPreviewed  bool
-	}{{"planets", Planets, false}, {"weather", Weather, false}, {"music", NowPlaying, false},
-		{"forecast-preview", Planets, true}}
+	}{{"planets", Planets, false}, {"weather", Weather, false}, {"forest", Forest, false},
+		{"music", NowPlaying, false}, {"forecast-preview", Planets, true}}
 	days := []struct {
 		name   string
 		begins time.Time
@@ -42,7 +42,9 @@ func BenchmarkRender(b *testing.B) {
 					b.Fatal(err)
 				}
 				d.SetPlan(keeping(Plan{Layout: screen.layout, Planets: scene.PlanetsLook{Orbits: true, Trails: true,
-					Corners: [4]scene.Widget{scene.WidgetDate, scene.WidgetWeather, scene.WidgetHighLow, scene.WidgetMoon}}}))
+					Corners: [4]scene.Widget{scene.WidgetDate, scene.WidgetWeather, scene.WidgetHighLow, scene.WidgetMoon}},
+					Forest: scene.ForestLook{Background: "giants-at-dawn", Clock: scene.ForestClock{Shown: true,
+						Position: scene.ClockBottom, Size: scene.ClockMedium}}}))
 				d.SetWeather(rain)
 				d.SetTrack(&scene.Track{Title: "Song", Playing: true, Cover: cover})
 				// The reading of the monotonic clock, which the end of a preview is judged by, as the app's has

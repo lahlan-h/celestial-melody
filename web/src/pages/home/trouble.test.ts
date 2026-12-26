@@ -53,3 +53,9 @@ test.each([
     `The clock isn't set yet${hasTime ? ", so the display shows dashes for the time" : ""}. It sets itself from the internet.`,
   );
 });
+
+test.each([true, false])("the forest shows dashes only with its clock: %s", (isClockShown) => {
+  const status = { ...WELL, time: { synced: false }, display: { showing: "forest", between: "" } } as unknown as Status;
+  const settings = { schedule: { enabled: false, entries: [] }, forest: { clock_shown: isClockShown } } as unknown as Settings;
+  expect(describeTrouble(status, settings)?.includes("dashes")).toBe(isClockShown);
+});

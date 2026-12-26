@@ -30,6 +30,7 @@ const (
 	startupScene    = "startup"
 	planetsScene    = "planets"
 	earthScene      = "earth"
+	forestScene     = "forest"
 	photoScene      = "photo"
 	nowPlayingScene = "now-playing"
 	restScene       = "rest"
@@ -205,8 +206,8 @@ type Director struct {
 // New prepares a director that opens with the startup scene and then shows the planets until it is given
 // another plan. It fails when a scene it depends on does not exist.
 func New(config Config) (*Director, error) {
-	for _, name := range []string{startupScene, planetsScene, earthScene, photoScene, nowPlayingScene, restScene,
-		noticeScene} {
+	for _, name := range []string{startupScene, planetsScene, earthScene, forestScene, photoScene, nowPlayingScene,
+		restScene, noticeScene} {
 		if _, err := config.NewScene(name); err != nil {
 			return nil, fmt.Errorf("the display cannot run: %w", err)
 		}
@@ -591,6 +592,8 @@ func sceneOf(layout string, track *scene.Track) string {
 	switch layout {
 	case Weather:
 		return earthScene
+	case Forest:
+		return forestScene
 	case Photos:
 		return photoScene
 	case NowPlaying:

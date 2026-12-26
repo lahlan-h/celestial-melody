@@ -202,6 +202,32 @@ func TestTheTrimmingsHoldStillOnEveryScreen(t *testing.T) {
 	}
 }
 
+// The shade of the clock darkens the forest right up to the panel's edges. Where it left black there, a trimming would
+// hang alone beside the clock, and come and go with whatever moves in the forest.
+func TestNoTrimmingHangsInAnyForest(t *testing.T) {
+	for _, background := range scene.ForestBackgrounds() {
+		t.Run(background, func(t *testing.T) {
+			for position := range scene.ClockPositions() {
+				next := playing(t, screen{scene: "forest", inputs: scene.Inputs{Forest: scene.ForestLook{Background: background,
+					Clock: scene.ForestClock{Shown: true, Position: scene.ClockPosition(position), Size: scene.ClockLarge,
+						Seconds: true, Date: true}}}})
+				for range 20 * 30 {
+					var under frame.Frame
+					tick := next(&under)
+					for _, dressed := range occasions {
+						picture := under
+						occasion.DrawGarlands(&picture, dressed.day, tick)
+						if !picture.Equal(&under) {
+							t.Fatalf("at tick %d a trimming for %s hangs beside the clock at the %s", tick, dressed.name,
+								scene.ClockPosition(position))
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkFrame(b *testing.B) {
 	for _, screen := range screens {
 		for _, dressed := range append([]struct {

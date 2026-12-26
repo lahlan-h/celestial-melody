@@ -243,6 +243,24 @@ func TestMarksBeginOncePerCause(t *testing.T) {
 	}
 }
 
+func TestThePlanCarriesTheForestLook(t *testing.T) {
+	a := &App{settings: settings.Load(t.TempDir())}
+	chosen := settings.Defaults()
+	want := scene.ForestLook{Background: scene.ForestBackgrounds()[0], Clock: scene.ForestClock{
+		Shown: true, Position: scene.ClockBottom, Size: scene.ClockMedium, Color: scene.ClockCream}}
+	if got := a.planOf(chosen).Forest; got != want {
+		t.Errorf("a display nobody has configured gives the scene %+v, want %+v", got, want)
+	}
+
+	chosen.Forest = settings.Forest{Background: "another", ClockPosition: scene.ClockTopRight,
+		ClockSize: scene.ClockLarge, ClockColor: scene.ClockRose, ClockSeconds: true, ClockDate: true}
+	want = scene.ForestLook{Background: "another", Clock: scene.ForestClock{Position: scene.ClockTopRight,
+		Size: scene.ClockLarge, Color: scene.ClockRose, Seconds: true, Date: true}}
+	if got := a.planOf(chosen).Forest; got != want {
+		t.Errorf("the scene is given %+v, want %+v", got, want)
+	}
+}
+
 func TestThePlanCarriesThePlanetsLookAndTheDaysThatAreDressedUp(t *testing.T) {
 	a := &App{settings: settings.Load(t.TempDir())}
 	chosen := settings.Defaults()

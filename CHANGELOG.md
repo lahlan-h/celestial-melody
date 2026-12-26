@@ -7,6 +7,20 @@ From 0.5.2 on, displays show an entry to their owners word for word, before an u
 most 12 of at most 240 characters. What it says in the tagged commit is what displays show. `dev/release-notes` reads it
 and fails, and the release with it, when an entry cannot be shown.
 
+## 0.5.3
+
+- A new screen, Forest: a clock over an enchanted forest that never stands still, where mushrooms glow, animals
+  cross and birds fly over.
+- There are six forests to choose from, some by day and some by night.
+- The forest's clock can stand in nine places, in three sizes and eight colours, with or without the seconds and
+  the date, or be switched off to leave only the forest.
+- The forest can be given times in the schedule, like any other screen.
+- On the weather screen the stars now fill the whole sky.
+- The sky over the planets and over the Earth is not always as empty as it looks, so glance up now and then.
+- The forests have a few shy inhabitants as well, for anyone who watches long enough.
+- If you ever go back to 0.5.2 it shows the planets instead of the forest, and after updating again you may have
+  to choose the forest and its times in the schedule once more.
+
 ## 0.5.2
 
 - Each time in the schedule can now have its own brightness, for example dimmer at night.

@@ -172,6 +172,8 @@ func (a *App) applySettings() {
 		// It would hide the code without which no phone gets in to end it
 		plan.TestPattern = ""
 	}
+	// Whichever screen is chosen: the forest can come up from the schedule, or be chosen, at any time
+	scene.PrepareForest(plan.Forest.Background)
 	a.director.SetPlan(plan)
 }
 
@@ -198,6 +200,13 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 		Planets: scene.PlanetsLook{
 			Orbits: chosen.Planets.Orbits, Trails: chosen.Planets.Trails, Corners: chosen.Planets.Corners,
 			CountdownCorner: slices.Index(settings.CountdownCorners, chosen.Planets.ChristmasCountdown),
+		},
+		Forest: scene.ForestLook{
+			Background: chosen.Forest.Background,
+			Clock: scene.ForestClock{
+				Shown: chosen.Forest.ClockShown, Position: chosen.Forest.ClockPosition, Size: chosen.Forest.ClockSize,
+				Color: chosen.Forest.ClockColor, Seconds: chosen.Forest.ClockSeconds, Date: chosen.Forest.ClockDate,
+			},
 		},
 		Southern:  chosen.Weather.Place != nil && chosen.Weather.Place.Latitude < 0,
 		Occasions: occasionsOf(chosen.SpecialDays),

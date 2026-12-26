@@ -79,6 +79,8 @@ func (a *App) Handler() http.Handler {
 	locked("GET /api/art/weather/{picture}", serveWeatherArt)
 	locked("GET /api/art/screens/{layout}", a.serveScreenArt)
 	locked("GET /api/art/widgets/{widget}", a.serveWidgetArt)
+	locked("GET /api/art/forests/{background}", serveForestArt)
+	locked("GET /api/forests", serveForests)
 
 	locked("GET /api/spotify", a.serveSpotify)
 	changing("POST /api/spotify/login", a.startSpotifyLogin)

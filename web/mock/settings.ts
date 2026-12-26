@@ -1,4 +1,4 @@
-import type { DevSwitches, Piece, ReleaseNotes, ScheduleEntry, Settings, SpecialDaysReport, Spotify, UpdaterStatus, UpdatePhase } from "../src/api/types.ts";
+import type { DevSwitches, Forests, Piece, ReleaseNotes, ScheduleEntry, Settings, SpecialDaysReport, Spotify, UpdaterStatus, UpdatePhase } from "../src/api/types.ts";
 import { image, json, Refusal, type Route } from "./http.ts";
 import { paintCover, toPNG } from "./picture.ts";
 import type { Scenario } from "./scenarios.ts";
@@ -48,6 +48,9 @@ export interface SettingsWorld {
   };
 }
 
+/** The display's forests, in its order. */
+export const FORESTS = ["fern-hollow", "golden-bend", "moon-ring", "giants-at-dawn", "hollow-log", "fallen-giant"];
+
 const DEFAULTS: Settings = {
   brightness: 60,
   layout: "planets",
@@ -58,6 +61,15 @@ const DEFAULTS: Settings = {
     trails: false,
     corners: ["date", "temperature", "weather", "moon"],
     christmas_countdown: "none",
+  },
+  forest: {
+    background: FORESTS[0]!,
+    clock_shown: true,
+    clock_position: "bottom",
+    clock_size: "medium",
+    clock_color: "cream",
+    clock_seconds: false,
+    clock_date: false,
   },
   photos: { overlay: "none", interval_seconds: 30, order: "ordered", transition: "crossfade", info_every: 0 },
   clock: { twenty_four_hour: false },
@@ -206,9 +218,13 @@ const requireIdle = (world: World) => {
   if (readPhase(world) !== "idle") throw new Refusal(409, "the updater is busy");
 };
 
-const LAYOUTS = ["planets", "weather", "photos", "now-playing"];
+const LAYOUTS = ["planets", "weather", "forest", "photos", "now-playing"];
 const WIDGETS = ["none", "date", "temperature", "weather", "high-low", "sunrise", "sunset", "moon"];
 const COUNTDOWN_CORNERS = ["none", "top-left", "top-right", "bottom-left", "bottom-right"];
+const CLOCK_POSITIONS = [
+  "top-left", "top", "top-right", "left", "middle", "right", "bottom-left", "bottom", "bottom-right",
+];
+const CLOCK_COLORS = ["cream", "white", "gold", "ember", "leaf", "aqua", "rose", "lilac"];
 const DATE = /^\d{4}-\d\d-\d\d$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_AND_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;
@@ -218,7 +234,7 @@ const isWhole = (value: unknown, from: number, to: number) =>
 
 /** The name of the first field that is wrong, or null. */
 const findWrongField = (settings: Settings): string | null => {
-  const { brightness, layout, power, planets, photos, weather, schedule, special_days } = settings;
+  const { brightness, layout, power, planets, forest, photos, weather, schedule, special_days } = settings;
   if (!isWhole(brightness, 1, 100)) return "brightness must be a whole number from 1 to 100";
   if (!LAYOUTS.includes(layout)) return "layout is not one the display has";
   if (!["on", "off"].includes(power)) return "power is not one of its choices";
@@ -228,6 +244,10 @@ const findWrongField = (settings: Settings): string | null => {
   if (!COUNTDOWN_CORNERS.includes(planets.christmas_countdown)) {
     return "planets.christmas_countdown is not one of its choices";
   }
+  if (!FORESTS.includes(forest.background)) return "forest.background is not one the display has";
+  if (!CLOCK_POSITIONS.includes(forest.clock_position)) return "forest.clock_position is not one of its choices";
+  if (!["small", "medium", "large"].includes(forest.clock_size)) return "forest.clock_size is not one of its choices";
+  if (!CLOCK_COLORS.includes(forest.clock_color)) return "forest.clock_color is not one of its choices";
   if (!["none", "clock", "clock-weather"].includes(photos.overlay)) return "photos.overlay is not one of its choices";
   if (!isWhole(photos.interval_seconds, 5, 3_600)) return "photos.interval_seconds must be from 5 to 3600";
   if (!["ordered", "shuffled"].includes(photos.order)) return "photos.order is not one of its choices";
@@ -354,6 +374,8 @@ const specialDaysReport = ({ settings: { settings } }: World): SpecialDaysReport
 export const settingsRoutes: Route[] = [
   json("GET", "/api/settings", ({ world }) => world.settings.settings),
   json("PATCH", "/api/settings", ({ world, body }) => patchSettings(world, body)),
+
+  json("GET", "/api/forests", (): Forests => ({ backgrounds: FORESTS })),
 
   json("GET", "/api/release-notes", ({ world }) => releaseNotes(world)),
 

@@ -214,6 +214,8 @@ func play(t *testing.T, plan Plan, from time.Time) []playedFrame {
 		next(40)
 		choose(Weather)
 		next(40)
+		choose(Forest)
+		next(40)
 		choose(Photos)
 		next(8)
 		choose(NowPlaying)
@@ -292,7 +294,7 @@ func TestTheMarkStaysOnTopOfTheOccasion(t *testing.T) {
 
 func TestRenderDoesNotAllocateOnAnOccasion(t *testing.T) {
 	for _, day := range dressedDays {
-		for _, layout := range []string{Planets, Weather, Photos, NowPlaying} {
+		for _, layout := range []string{Planets, Weather, Forest, Photos, NowPlaying} {
 			t.Run(day.name+"-"+layout, func(t *testing.T) {
 				plan := keeping(basicPlan())
 				plan.Layout = layout

@@ -48,9 +48,10 @@ func withoutLabel(moment fixture) fixture {
 	return moment
 }
 
-// The label is all that a forecast adds to the picture, and it stands on nothing that is lit at any time.
+// The label is all that a forecast adds to the picture, and it stands on nothing that is lit at any time. The
+// stars are left out: one that would crowd the label makes way for it, which the stars' own tests cover.
 func TestTheLabelCoversNothingAndIsAllThatAForecastAdds(t *testing.T) {
-	made := newEarth()
+	made := withoutStars(t)
 	for _, condition := range sky.All() {
 		for _, isDay := range []bool{true, false} {
 			for _, text := range aheadLabels {

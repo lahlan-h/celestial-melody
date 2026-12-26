@@ -1,7 +1,7 @@
 <h1 align="center">celestial-melody</h1>
 
 <p align="center">
-  A wall-mounted 64×64 LED display for the planets, the weather, your photos<br>
+  A wall-mounted 64×64 LED display for the planets, the weather, a living forest, your photos<br>
   and whatever is playing on Spotify.
 </p>
 
@@ -20,14 +20,15 @@
 
 <div align="center">
 
-| Planets | Weather | Photos | Music |
-| :---: | :---: | :---: | :---: |
-| <img src=".github/readme/planets.png" alt="The solar system with the date, temperature and time" width="180"> | <img src=".github/readme/weather.png" alt="Australia from space under a fair sky" width="180"> | <img src=".github/readme/photos.png" alt="A photo of a sunset with the time and weather on top" width="180"> | <img src=".github/readme/music.png" alt="A turning record wearing an album cover" width="180"> |
+| Planets | Weather | Forest | Photos | Music |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src=".github/readme/planets.png" alt="The solar system with the date, temperature and time" width="160"> | <img src=".github/readme/weather.png" alt="Australia from space under a fair sky" width="160"> | <img src=".github/readme/forest.png" alt="A misty green forest with the time over it" width="160"> | <img src=".github/readme/photos.png" alt="A photo of a sunset with the time and weather on top" width="160"> | <img src=".github/readme/music.png" alt="A turning record wearing an album cover" width="160"> |
 
 </div>
 
 - **Planets.** The solar system as it stands today, with the time and a widget in each corner.
 - **Weather.** The weather over Australia, seen from space.
+- **Forest.** An enchanted forest that never stands still, with a clock over it or without one.
 - **Photos.** Albums added from a phone, shown as a slideshow.
 - **Music.** What is playing on Spotify, as a turning record.
 - **A schedule.** A different screen, or none, at set times of day, each at its own brightness.

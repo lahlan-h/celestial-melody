@@ -192,8 +192,8 @@ func TestTheCountdownStandsClearOfEverythingElse(t *testing.T) {
 		}
 	}
 
-	var system frame.Frame
-	(&standing{orbits: true}).draw(&system)
+	var lines, system frame.Frame
+	(&standing{orbits: true}).draw(&lines, &system)
 	for planet := range planetsShown {
 		for angle := range wholeTurn {
 			left, top := planetCorner(planet, angle)
