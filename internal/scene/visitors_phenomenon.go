@@ -1,21 +1,15 @@
 package scene
 
-import (
-	"math"
+import "github.com/lahlan-h/celestial-melody/internal/frame"
 
-	"github.com/lahlan-h/celestial-melody/internal/frame"
-)
-
-// phenomenonVisitors are what the sky does by itself: shooting stars, comets and the like.
+// phenomenonVisitors are what the sky does by itself, wherever it is seen from: shooting stars.
 var phenomenonVisitors = []visitor{
 	{name: "shooting-star", lasts: shootingStarLasts, weight: 4, draw: drawShootingStar},
-	{name: "comet", lasts: cometLasts, weight: 2, draw: drawComet},
 	{name: "meteor-shower", lasts: showerLasts, weight: 2, draw: drawMeteorShower},
 }
 
 const (
 	shootingStarLasts = 5 * stepsPerSecond / 2
-	cometLasts        = 24 * stepsPerSecond
 	showerLasts       = 12 * stepsPerSecond
 
 	// faintestOfVisitor is the lowest level of an LED's brightest colour: below this it flickers.
@@ -25,9 +19,6 @@ const (
 var (
 	meteorColor      = frame.Color{R: 255, G: 246, B: 226}
 	meteorTrainColor = frame.Color{R: 132, G: 176, B: 255}
-	cometComaColor   = frame.Color{R: 150, G: 236, B: 214}
-	cometGasColor    = frame.Color{R: 72, G: 138, B: 255}
-	cometDustColor   = frame.Color{R: 255, G: 214, B: 150}
 )
 
 // Every visitor is worked out as if it went from left to right. One that goes the other way is seen in a mirror.
@@ -182,47 +173,4 @@ func drawMeteorShower(f *frame.Frame, since int, way uint32, sky skyBand) {
 		grain.draw(f, float32(burning)/burnsFor, 280, way)
 	}
 	putOutFaint(f)
-}
-
-// cometTail is how many columns the tails of the comet reach back.
-const cometTail = 20
-
-// drawComet draws a comet that bends round the sun, with its two tails: the gas, blown away from the sun, and the
-// dust, which stays behind along the way it came. The page of the weather has its sun behind the Earth, at the
-// same place.
-func drawComet(f *frame.Frame, since int, way uint32, sky skyBand) {
-	const (
-		apart = 0.5
-		// blown is how much the sun turns the gas away from the dust. Any more and the tails are two needles
-		blown = 0.32
-	)
-	// It leaves with its tails behind it, and so is far outside when it is gone
-	x := -2 + float32(since)/(cometLasts-1)*(frame.Width+cometTail+2)
-	y := cometRow(x, way, sky)
-
-	away := float32(math.Hypot(float64(x-sunX), float64(y-sunY)))
-	for out := float32(apart); out < cometTail; out += apart {
-		left := 1 - out/cometTail
-		dustX, dustY := x-out, cometRow(x-out, way, sky)
-		glowAt(f, mirroredColumn(dustX, way), dustY, cometDustColor, 320*apart*left*left)
-		glowAt(f, mirroredColumn(dustX+(x-sunX)/away*out*blown, way), dustY+(y-sunY)/away*out*blown,
-			cometGasColor, 380*apart*left)
-	}
-	for turn := 0; turn < wholeTurn; turn += wholeTurn / 8 {
-		glowAt(f, mirroredColumn(x+cosTurn(turn), way), y+sinTurn(turn), cometComaColor, 80)
-	}
-	glowAt(f, mirroredColumn(x, way), y, meteorColor, 320)
-	putOutFaint(f)
-}
-
-// cometRow is the row of the comet at a column. Between it and the edge of the sky is the room that its gas needs
-// where it is nearest to the sun, which blows the gas straight at that edge.
-func cometRow(x float32, way uint32, sky skyBand) float32 {
-	const gasRoom, bend = 6, 0.0095
-	aside := besideMiddle(x)
-	inward := gasRoom + chanceOf(way, saltOfHeight) + bend*aside*aside
-	if passesUnderSun(way, sky) {
-		return float32(sky.bottom) - inward
-	}
-	return float32(sky.top) + inward
 }

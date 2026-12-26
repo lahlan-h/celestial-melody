@@ -20,13 +20,15 @@ var passingLight = visitor{name: "passing-light", lasts: 3 * stepsPerSecond, wei
 // visitedPages are the pages that visitors come to, each at a moment when it has the most to say.
 var visitedPages = []struct {
 	scene  string
+	page   uint32
+	sky    skyBand
 	moment fixture
 }{
-	{"planets", fixture{"planets", Inputs{Now: at(9, 41), ClockSynced: true,
+	{"planets", planetsPage, planetsSky, fixture{"planets", Inputs{Now: at(9, 41), ClockSynced: true,
 		Weather: weatherOf(sky.PartlyCloudy, true, 21.4, 28, 14),
 		Planets: PlanetsLook{Orbits: true, Trails: true,
 			Corners: [4]Widget{WidgetDate, WidgetWeather, WidgetHighLow, WidgetSunrise}}}}},
-	{"earth", fixture{"earth", Inputs{Now: at(9, 41), ClockSynced: true,
+	{"earth", earthPage, earthSky, fixture{"earth", Inputs{Now: at(9, 41), ClockSynced: true,
 		Weather: &Weather{Ahead: "+47H", Condition: sky.HeavyRain, IsDay: true, Temperature: -12.3}}}},
 }
 
@@ -62,18 +64,24 @@ func drawVisit(t testing.TB, page string, moment fixture, visitor *visitor, sinc
 	return visited, plain
 }
 
-// everyVisitor is the visitors that come, and the one of the tests.
-func everyVisitor() []*visitor {
-	all := []*visitor{&passingLight}
+// visitorsTo is the visitors that come to a page.
+func visitorsTo(page uint32) (coming []*visitor) {
 	for index := range visitors {
-		all = append(all, &visitors[index])
+		if visitors[index].comesTo(page) {
+			coming = append(coming, &visitors[index])
+		}
 	}
-	return all
+	return coming
+}
+
+// everyVisitorTo is the visitors that come to a page, and the one of the tests.
+func everyVisitorTo(page uint32) []*visitor {
+	return append([]*visitor{&passingLight}, visitorsTo(page)...)
 }
 
 func TestEveryVisitorHasANameAndComesAndGoes(t *testing.T) {
 	seen := map[string]bool{}
-	for _, visitor := range everyVisitor() {
+	for _, visitor := range everyVisitorTo(earthPage) {
 		if visitor.name == "" || seen[visitor.name] {
 			t.Errorf("the visitor %q has no name of its own", visitor.name)
 		}
@@ -89,7 +97,7 @@ func TestEveryVisitorHasANameAndComesAndGoes(t *testing.T) {
 
 func TestAVisitorCoversNothingThatAPageShows(t *testing.T) {
 	for _, page := range visitedPages {
-		for _, visitor := range everyVisitor() {
+		for _, visitor := range everyVisitorTo(page.page) {
 			t.Run(page.scene+"-"+visitor.name, func(t *testing.T) {
 				// The backdrop is what a scene of its own has just drawn of it, at the same moment
 				shown, unvisited := 0, mustMake(t, page.scene)
@@ -157,9 +165,9 @@ func TestAVisitorPassesInFrontOfTheStarsAndTheTrails(t *testing.T) {
 // The owner's words: "I don't like how the widget blocks them." A visitor that lit an LED outside the rows of its
 // sky would lose that part of itself behind a widget or the time, so none ever does.
 func TestAVisitorKeepsToTheOpenSkyForItsWholeCrossing(t *testing.T) {
-	for _, sky := range []skyBand{planetsSky, earthSky} {
-		for index := range visitors {
-			visitor := &visitors[index]
+	for _, page := range visitedPages {
+		sky := page.sky
+		for _, visitor := range visitorsTo(page.page) {
 			var alone frame.Frame
 			for way := range uint32(48) {
 				for since := range visitor.lasts {
@@ -183,9 +191,8 @@ func TestAVisitorKeepsToTheOpenSkyForItsWholeCrossing(t *testing.T) {
 func TestAVisitorIsSeenForMostOfItsCrossing(t *testing.T) {
 	const leastSeenOfThree = 2
 	for _, page := range visitedPages {
-		sky := visitsOf(t, mustMake(t, page.scene)).sky
-		for index := range visitors {
-			visitor := &visitors[index]
+		sky := page.sky
+		for _, visitor := range visitorsTo(page.page) {
 			lit, seen := 0, 0
 			var alone frame.Frame
 			for _, way := range []uint32{0, 1, 77, 4242} {
@@ -247,8 +254,7 @@ func mustMake(t testing.TB, name string) Scene {
 func TestAVisitorComesInAndLeavesWithoutAJump(t *testing.T) {
 	const mostLedsAtOnce = 10
 	for _, page := range visitedPages {
-		for index := range visitors {
-			visitor := &visitors[index]
+		for _, visitor := range visitorsTo(page.page) {
 			t.Run(page.scene+"-"+visitor.name, func(t *testing.T) {
 				for _, since := range []int{0, visitor.lasts - 1} {
 					visited, plain := drawVisit(t, page.scene, page.moment, visitor, uint64(since), 1)
@@ -359,8 +365,7 @@ func TestNoVisitorComesWhileTheClockIsNotSetOrJumps(t *testing.T) {
 func TestAVisitorTakesNoPagePastTheLightOfARecord(t *testing.T) {
 	cloudyDay := fixture{"cloudy-day", Inputs{Now: at(9, 41), ClockSynced: true,
 		Weather: weatherOf(sky.Cloudy, true, 21, 28, 14)}}
-	for index := range visitors {
-		visitor := &visitors[index]
+	for _, visitor := range visitorsTo(earthPage) {
 		scene, brightest := mustMake(t, "earth"), 0.0
 		var picture frame.Frame
 		visitsOf(t, scene).begin(visitor, 0, 1)
@@ -375,9 +380,35 @@ func TestAVisitorTakesNoPagePastTheLightOfARecord(t *testing.T) {
 	}
 }
 
+// The northern lights, an eclipse and a constellation are seen from the Earth, and would be out of place among
+// the planets.
+func TestWhatIsSeenFromTheEarthComesOnlyToTheWeather(t *testing.T) {
+	came := map[uint32]map[string]bool{planetsPage: {}, earthPage: {}}
+	for page, names := range came {
+		for number := range uint32(4000) {
+			names[visitorChosenBy(scrambled(number, 5), page).name] = true
+		}
+	}
+	for index := range visitors {
+		visitor := &visitors[index]
+		if !came[earthPage][visitor.name] {
+			t.Errorf("%s never comes to the weather", visitor.name)
+		}
+		if came[planetsPage][visitor.name] == visitor.isSeenFromEarthOnly {
+			t.Errorf("%s: comes to the planets is %t, want %t", visitor.name, came[planetsPage][visitor.name],
+				!visitor.isSeenFromEarthOnly)
+		}
+	}
+	for _, name := range []string{"total-eclipse", "northern-lights", "constellation"} {
+		if came[planetsPage][name] || !came[earthPage][name] {
+			t.Errorf("%s is to come to the weather only", name)
+		}
+	}
+}
+
 func TestDrawingAVisitDoesNotAllocate(t *testing.T) {
 	for _, page := range visitedPages {
-		for _, visitor := range everyVisitor() {
+		for _, visitor := range everyVisitorTo(page.page) {
 			t.Run(page.scene+"-"+visitor.name, func(t *testing.T) {
 				var picture frame.Frame
 				frametest.NoAllocations(t, visitor.lasts+30, func() func() {
@@ -400,8 +431,7 @@ func TestDrawingAVisitDoesNotAllocate(t *testing.T) {
 func TestVisitorLooks(t *testing.T) {
 	frametest.SkipUnlessLooking(t)
 	for _, page := range visitedPages {
-		for index := range visitors {
-			visitor := &visitors[index]
+		for _, visitor := range visitorsTo(page.page) {
 			name := "visitor-" + page.scene + "-" + visitor.name
 			sheet := frametest.Sheet{Columns: 6, DotPitch: 5}
 			for nth := range 12 {

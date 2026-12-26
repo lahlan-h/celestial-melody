@@ -90,9 +90,9 @@ func drawOnlooker(f *frame.Frame, since int, way uint32, sky skyBand) {
 }
 
 // The companions are two ships that could hardly be less alike, and that travel together all the same. The one in
-// front was never built: three bubbles of violet light that roll about each other. The one behind is ours, slim and
-// grey, with a warm engine and a red light that blinks. A thread of light joins them, and along it a greeting goes
-// over and an answer comes back.
+// front was never built: three bubbles the brown of old amber that roll about each other. The one behind is ours,
+// slim and grey, with wings of blue solar cells, a warm engine and a red light that blinks. A thread of light
+// joins them, and along it a greeting goes over and an answer comes back.
 const (
 	companionsLast = 27 * stepsPerSecond
 	// companionsWidth and companionsHeight are those of the two together, with the flame of the one and all that
@@ -105,14 +105,21 @@ const (
 var (
 	slimPicture = newStamp(map[byte]frame.Color{
 		'f': {R: 92, G: 100, B: 116}, 'h': {R: 150, G: 158, B: 172}, 'n': {R: 214, G: 218, B: 224},
+		'c': {R: 30, G: 76, B: 196}, 'l': {R: 96, G: 150, B: 236}, 's': {R: 92, G: 100, B: 116},
 	},
+		"..cclcc...",
+		"..cclcc...",
+		"....s.....",
 		"ff.hhh....",
 		".hhhhhhhnn",
-		"ff.hhh....")
+		"ff.hhh....",
+		"....s.....",
+		"..cclcc...",
+		"..cclcc...")
 	engineColor     = frame.Color{R: 255, G: 122, B: 34}
 	cabinColor      = frame.Color{R: 255, G: 206, B: 120}
 	navigationColor = frame.Color{R: 255, G: 30, B: 20}
-	bubbleColor     = frame.Color{R: 176, G: 62, B: 255}
+	bubbleColor     = frame.Color{R: 186, G: 104, B: 40}
 	heartColor      = frame.Color{R: 120, G: 255, B: 150}
 	threadColor     = frame.Color{R: 40, G: 200, B: 220}
 )
@@ -147,8 +154,8 @@ func drawCompanions(f *frame.Frame, since int, way uint32, sky skyBand) {
 	}
 	drawBubbles(f, float32(column+bubblesFromMiddle), float32(row), since, heart, way)
 
-	x, y := column+slimLeft, row-1
-	printShip(f, slimPicture, x, y, way)
+	x := column + slimLeft
+	printShip(f, slimPicture, x, row-companionsHeight/2, way)
 	hum := 200 + 56*breath(uint64(since), 20)
 	glowAt(f, mirroredColumn(float32(x), way), float32(row), engineColor, hum)
 	glowAt(f, mirroredColumn(float32(x-1), way), float32(row), engineColor, hum*0.5)
@@ -158,7 +165,7 @@ func drawCompanions(f *frame.Frame, since int, way uint32, sky skyBand) {
 	}
 	lightShip(f, x+6, row, scaled(cabinColor, cabin), way)
 	if since%(3*stepsPerSecond/2) < stepsPerSecond/4 {
-		lightShip(f, x+4, y, navigationColor, way)
+		lightShip(f, x+4, row-1, navigationColor, way)
 	}
 }
 

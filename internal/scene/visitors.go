@@ -14,6 +14,8 @@ type visitor struct {
 	lasts int
 	// weight is how often it comes beside the others: one of weight 3 comes three times as often as one of 1.
 	weight int
+	// isSeenFromEarthOnly keeps it to the page of the weather: the northern lights do not hang among the planets.
+	isSeenFromEarthOnly bool
 	// draw paints it as it is the given number of steps after it came, onto a picture that is black but for
 	// it. way differs from one visit to the next, for a visitor that does not always come the same way. It
 	// lights nothing outside the rows of the sky, comes in from the left or the right edge or out of the dark
@@ -26,10 +28,12 @@ type visitor struct {
 // lower would pass behind a widget or the time and be cut off where nothing can be seen to hide it.
 type skyBand struct{ top, bottom int }
 
-// visitors lists everything that may come. Each of the five files it is put together from holds the visitors of
+// visitors lists everything that may come. Each of the four files it is put together from holds the visitors of
 // one kind.
-var visitors = slices.Concat(phenomenonVisitors, spacecraftVisitors, strangerVisitors, whimsyVisitors,
-	newcomerVisitors)
+var visitors = slices.Concat(phenomenonVisitors, strangerVisitors, whimsyVisitors, earthSkyVisitors)
+
+// comesTo tells whether it is one of those that visit a page.
+func (v *visitor) comesTo(page uint32) bool { return page == earthPage || !v.isSeenFromEarthOnly }
 
 const (
 	// visitSlotSeconds is how often a visitor comes: once in every twenty minutes of the clock, at a moment of
@@ -117,7 +121,7 @@ func (v *visits) follow(in *Inputs) {
 	choice := scrambled(uint32(slot), v.page)
 	due := slot*visitSlotSeconds + earliestVisitSeconds + int64(choice%(latestVisitSeconds-earliestVisitSeconds))
 	if before < due && due <= second {
-		v.begin(visitorChosenBy(scrambled(choice, 1)), in.Tick, scrambled(choice, 2))
+		v.begin(visitorChosenBy(scrambled(choice, 1), v.page), in.Tick, scrambled(choice, 2))
 	}
 }
 
@@ -126,18 +130,23 @@ func (v *visits) begin(visitor *visitor, tick uint64, way uint32) {
 	v.visitor, v.cameAt, v.way = visitor, tick, way
 }
 
-// visitorChosenBy returns the visitor that a number picks, each as often as its weight says, or nil when
-// there are none.
-func visitorChosenBy(number uint32) *visitor {
+// visitorChosenBy returns the visitor to a page that a number picks, each as often as its weight says, or nil
+// when there are none.
+func visitorChosenBy(number, page uint32) *visitor {
 	total := 0
 	for index := range visitors {
-		total += visitors[index].weight
+		if visitors[index].comesTo(page) {
+			total += visitors[index].weight
+		}
 	}
 	if total == 0 {
 		return nil
 	}
 	left := int(number % uint32(total))
 	for index := range visitors {
+		if !visitors[index].comesTo(page) {
+			continue
+		}
 		if left -= visitors[index].weight; left < 0 {
 			return &visitors[index]
 		}
