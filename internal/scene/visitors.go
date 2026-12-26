@@ -7,7 +7,7 @@ import (
 )
 
 // visitor is something that crosses the sky of a page now and then, behind everything the page has to say: a
-// shooting star, a comet, a probe on its way out.
+// shooting star, a saucer that stops to look, the northern lights.
 type visitor struct {
 	name string
 	// lasts is how many steps it takes to cross. There are stepsPerSecond steps in a second.

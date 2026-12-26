@@ -48,7 +48,7 @@ func drawTotalEclipse(f *frame.Frame, since int, way uint32, sky skyBand) {
 		// touching is how far apart the middles of the sun and the moon are when they only just touch
 		touching = 2*coveredSunRadius + 1
 	)
-	// Here it lies between the stars of the weather's page, which would shine through the moon
+	// It lies between the stars of the weather's page, which would shine through the moon
 	sunColumn, sunRow := fromSide, sky.top+7
 
 	moonAside := float32(0)

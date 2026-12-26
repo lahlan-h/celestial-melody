@@ -6,7 +6,7 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/frame"
 )
 
-// strangerVisitors are who else is out there: ships that are not ours.
+// strangerVisitors are who else is out there: ships that are not ours, and one of ours that has met one.
 var strangerVisitors = []visitor{
 	{name: "onlooker", lasts: onlookerLasts, weight: 2, draw: drawOnlooker},
 	{name: "companions", lasts: companionsLast, weight: 1, draw: drawCompanions},

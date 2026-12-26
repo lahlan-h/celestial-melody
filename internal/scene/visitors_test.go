@@ -172,7 +172,7 @@ func TestAVisitorKeepsToTheOpenSkyForItsWholeCrossing(t *testing.T) {
 			for way := range uint32(48) {
 				for since := range visitor.lasts {
 					alone.Clear()
-					visitor.draw(&alone, since, way*2654435761+way, sky)
+					visitor.draw(&alone, since, way*2654435761, sky)
 					for y := range frame.Height {
 						for x := range frame.Width {
 							if (y < sky.top || y > sky.bottom) && alone.At(x, y) != (frame.Color{}) {
