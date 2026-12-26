@@ -36,13 +36,16 @@ var visitors = slices.Concat(phenomenonVisitors, strangerVisitors, whimsyVisitor
 func (v *visitor) comesTo(page uint32) bool { return page == earthPage || !v.isSeenFromEarthOnly }
 
 const (
-	// visitSlotSeconds is how often a visitor comes: once in every twenty minutes of the clock, at a moment of
-	// its own within them.
-	visitSlotSeconds = 20 * 60
-	// earliestVisitSeconds keeps the top of the hour free, which belongs to the sun's flare.
-	earliestVisitSeconds = 3 * 60
-	// latestVisitSeconds leaves the slowest visitor the time to cross before the next may come.
-	latestVisitSeconds = 19 * 60
+	// visitSlotSeconds is how often a visitor comes: once in every four minutes of the clock, at a moment of its
+	// own within them. Nobody watches the display for long, so one that came much less often would hardly be
+	// seen at all.
+	visitSlotSeconds = 4 * 60
+	// earliestVisitSeconds and latestVisitSeconds are the first and the last moment of the four minutes that a
+	// visitor may come at. With half a minute left out at either end, one comes from one to seven minutes after
+	// the one before, which is time for the slowest to cross, and the top of the hour stays free for the sun's
+	// flare.
+	earliestVisitSeconds = 30
+	latestVisitSeconds   = visitSlotSeconds - 30
 	// visitMargin is the rows and columns along the panel's edges that no visitor lights. The trimmings of a
 	// special day hang in the outer two and make way for any light right beside them, so with a visitor in the
 	// third they would blink.
@@ -108,7 +111,7 @@ func (v *visits) draw(f *frame.Frame, in *Inputs) {
 
 // follow lets a visitor in when its moment passes.
 func (v *visits) follow(in *Inputs) {
-	// By the clock on the wall, for in some zones its hour turns in the middle of twenty minutes of UTC
+	// By the clock on the wall, for its hour does not turn with that of UTC everywhere
 	_, aheadOfUTC := in.Now.Zone()
 	second := in.Now.Unix() + int64(aheadOfUTC)
 	wasWatching, before := v.isWatching, v.lastSecond

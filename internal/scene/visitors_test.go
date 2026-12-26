@@ -297,20 +297,42 @@ func watchFor(t *testing.T, page string, from time.Time, lasting time.Duration, 
 	return came
 }
 
-func TestAVisitorComesOnceInEveryTwentyMinutes(t *testing.T) {
+// The owner's words: "every 1-7 minutes", and "you assume the user is always watching".
+func TestAVisitorComesOneToSevenMinutesAfterTheLast(t *testing.T) {
+	const (
+		inADay              = 24 * 60 * 60 / visitSlotSeconds
+		soonest, latest     = 60, 7 * 60
+		shortGaps, longGaps = 2 * 60, 6 * 60
+	)
 	for _, page := range visitedPages {
 		t.Run(page.scene, func(t *testing.T) {
 			came := watchFor(t, page.scene, at(0, 0), 24*time.Hour, true)
-			if len(came) != 24*3 {
-				t.Fatalf("%d visitors in a day, want %d", len(came), 24*3)
+			if len(came) != inADay {
+				t.Fatalf("%d visitors in a day, want %d", len(came), inADay)
 			}
 			for index, second := range came {
 				if slot := second / visitSlotSeconds; slot != index {
-					t.Fatalf("the visitor number %d came in the twenty minutes number %d", index, slot)
+					t.Fatalf("the visitor number %d came in the four minutes number %d", index, slot)
 				}
 				if into := second % visitSlotSeconds; into < earliestVisitSeconds || into > latestVisitSeconds {
-					t.Fatalf("a visitor came %d seconds into its twenty minutes", into)
+					t.Fatalf("a visitor came %d seconds into its four minutes", into)
 				}
+			}
+			short, long := 0, 0
+			for index := 1; index < len(came); index++ {
+				gap := came[index] - came[index-1]
+				if gap < soonest || gap > latest {
+					t.Fatalf("a visitor came %d seconds after the one before, want %d to %d", gap, soonest, latest)
+				}
+				if gap < shortGaps {
+					short++
+				}
+				if gap > longGaps {
+					long++
+				}
+			}
+			if short == 0 || long == 0 {
+				t.Errorf("%d gaps under two minutes and %d over six, want some of each", short, long)
 			}
 		})
 	}
@@ -326,7 +348,7 @@ func TestAVisitorComesOnceInEveryTwentyMinutes(t *testing.T) {
 	}
 }
 
-// In Adelaide the hour turns in the middle of twenty minutes that are counted in UTC.
+// In Adelaide, in Eucla and in Newfoundland the hour turns at no hour of UTC.
 func TestTheTopOfTheHourIsKeptFreeInEveryTimeZone(t *testing.T) {
 	for _, minutesAhead := range []int{0, 9*60 + 30, 8*60 + 45, -(3*60 + 30)} {
 		zone := time.FixedZone("", minutesAhead*60)
