@@ -80,37 +80,88 @@ func newPlanets() Scene {
 }
 
 func (s *planets) Draw(f *frame.Frame, in *Inputs) {
+	pulse := s.pulseNow(in)
+	s.drawSystem(f, in, &pulse)
+	drawPlanetsWriting(f, in, pulse.gilding)
+	s.visits.draw(f, in)
+}
+
+// sunPulse is how a minute or an hour that has just turned shows in a frame.
+type sunPulse struct {
+	// flash is how bright the sun flashes, from 0 to 1, and reach how many LEDs its points are long.
+	flash, reach float32
+	// gilding is how golden the time is, from 0 to 1.
+	gilding float32
+	// waveSince is how many steps ago the ring of light left the sun, if hasWave.
+	hasWave   bool
+	waveSince int
+}
+
+// pulseNow follows the clock, and is to be called for every frame.
+func (s *planets) pulseNow(in *Inputs) sunPulse {
 	s.follow(in)
+	since := int(stepsIn(in.Tick-s.turnedAt, in))
+	var pulse sunPulse
+	switch s.turned {
+	case turnOfMinute:
+		if since < minuteFlashSteps {
+			pulse.flash = 0.8 * surge(since, 7, minuteFlashSteps)
+			pulse.reach = 8 + 12*pulse.flash
+		}
+	case turnOfHour:
+		if since < hourFlareSteps {
+			pulse.flash = surge(since, 10, hourFlareSteps)
+			pulse.reach = 8 + 26*pulse.flash
+		}
+		if since < hourSteps {
+			pulse.hasWave, pulse.waveSince = true, since-waveDelaySteps
+			sinceGold := float32(since - waveReachesTimeSteps)
+			pulse.gilding = ease((sinceGold+8)/8) * (1 - ease((sinceGold-20)/70))
+		}
+	}
+	return pulse
+}
+
+// drawSystem paints the sun and the planets on their orbits, and nothing that is written round them.
+func (s *planets) drawSystem(f *frame.Frame, in *Inputs, pulse *sunPulse) {
 	if now := (standing{s.anglesNow(in), in.Planets.Orbits, in.Planets.Trails}); now != s.standing {
 		s.standing = now
 		s.standing.draw(&s.lines, &s.resting)
 	}
 	f.CopyFrom(&s.resting)
-
-	since := int(stepsIn(in.Tick-s.turnedAt, in))
-	flash, reach, gilding := float32(0), float32(0), float32(0)
-	switch s.turned {
-	case turnOfMinute:
-		if since < minuteFlashSteps {
-			flash = 0.8 * surge(since, 7, minuteFlashSteps)
-			reach = 8 + 12*flash
-		}
-	case turnOfHour:
-		if since < hourFlareSteps {
-			flash = surge(since, 10, hourFlareSteps)
-			reach = 8 + 26*flash
-		}
-		if since < hourSteps {
-			drawWave(f, &s.standing.angles, since-waveDelaySteps)
-			sinceGold := float32(since - waveReachesTimeSteps)
-			gilding = ease((sinceGold+8)/8) * (1 - ease((sinceGold-20)/70))
-		}
+	if pulse.hasWave {
+		drawWave(f, &s.standing.angles, pulse.waveSince)
 	}
-	if flash > 0 {
-		flare(f, sunX, sunY, reach, sunFlareColor, 560*flash)
+	if pulse.flash > 0 {
+		flare(f, sunX, sunY, pulse.reach, sunFlareColor, 560*pulse.flash)
 	}
-	drawSunDisc(f, breath(stepsIn(in.Tick, in), sunBreathSteps), flash)
+	drawSunDisc(f, breath(stepsIn(in.Tick, in), sunBreathSteps), pulse.flash)
+}
 
+// keepUp notices what has changed since the last frame and draws the orbits and the planets anew if they moved.
+func (s *planets) keepUp(in *Inputs) {
+	s.follow(in)
+	if now := (standing{s.anglesNow(in), in.Planets.Orbits, in.Planets.Trails}); now != s.standing {
+		s.standing = now
+		s.standing.draw(&s.lines, &s.resting)
+	}
+}
+
+// drawOverPlanets draws all that is not standing still: the sun with its flashes, the corners and the time.
+func (s *planets) drawOverPlanets(f *frame.Frame, in *Inputs) {
+	pulse := s.pulseNow(in)
+	if pulse.hasWave {
+		drawWave(f, &s.standing.angles, pulse.waveSince)
+	}
+	if pulse.flash > 0 {
+		flare(f, sunX, sunY, pulse.reach, sunFlareColor, 560*pulse.flash)
+	}
+	drawSunDisc(f, breath(stepsIn(in.Tick, in), sunBreathSteps), pulse.flash)
+	drawPlanetsWriting(f, in, pulse.gilding)
+}
+
+// drawPlanetsWriting writes the widgets into the corners and the time at the foot.
+func drawPlanetsWriting(f *frame.Frame, in *Inputs, gilding float32) {
 	for index, widget := range in.Planets.Corners {
 		if in.HasMark && corner(index) == topRight {
 			// The mark would cut off a part of it
@@ -127,7 +178,6 @@ func (s *planets) Draw(f *frame.Frame, in *Inputs) {
 		c = widgetColor
 	}
 	now.drawLarge(f, (frame.Width-now.largeWidth()+1)/2, timeTop, c)
-	s.visits.draw(f, in)
 }
 
 // follow notices the clock being set and the minute changing.
