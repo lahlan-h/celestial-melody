@@ -5,15 +5,11 @@ import "math"
 // Places in the galaxy are in LEDs from its centre, to the right and up, as it lies when the loop begins, with
 // its bar level.
 const (
-	milkyWayObservatoryBarReach = 8.5
+	milkyWayObservatoryBarReach = 7.5
 	// milkyWayObservatoryPitch is how steeply an arm leaves the circle round the centre, as the logarithm of the
 	// distance gained in a radian. The real arms are wound tighter, and would run together on so few LEDs.
-	milkyWayObservatoryPitch = 0.25
+	milkyWayObservatoryPitch = 0.29
 )
-
-// milkyWayObservatoryContrast is the power that light is raised to the inverse of on its way to a level. An LED's
-// own curve is nearer 2.2; less than that deepens the dark between the arms, as printing a photograph does.
-const milkyWayObservatoryContrast = 1.7
 
 // milkyWayObservatoryLight is red, green and blue as light adds up, not as levels: 1 is a full LED.
 type milkyWayObservatoryLight [3]float64
@@ -33,7 +29,7 @@ func (l milkyWayObservatoryLight) developed() uint64 {
 		return 0
 	}
 	// The shoulder of a film's curve keeps the colour of what is too bright for an LED
-	shown := math.Pow(1-math.Exp(-brightest), 1/milkyWayObservatoryContrast)
+	shown := math.Pow(1-math.Exp(-brightest), 1/2.2)
 	shown *= float64(ease(float32((shown - blackBelow) / (wholeFrom - blackBelow))))
 	var lanes uint64
 	for channel := range l {
@@ -44,10 +40,9 @@ func (l milkyWayObservatoryLight) developed() uint64 {
 }
 
 var (
-	milkyWayObservatoryCream = milkyWayObservatoryLight{1, 0.92, 0.74}
-	milkyWayObservatoryGold  = milkyWayObservatoryLight{1, 0.64, 0.27}
-	milkyWayObservatoryAmber = milkyWayObservatoryLight{1, 0.78, 0.48}
-	milkyWayObservatoryBlue  = milkyWayObservatoryLight{0.12, 0.36, 1}
+	milkyWayObservatoryCream = milkyWayObservatoryLight{1, 0.88, 0.62}
+	milkyWayObservatoryGold  = milkyWayObservatoryLight{1, 0.56, 0.20}
+	milkyWayObservatoryBlue  = milkyWayObservatoryLight{0.22, 0.48, 1}
 	milkyWayObservatoryWhite = milkyWayObservatoryLight{0.60, 0.80, 1}
 	milkyWayObservatoryRose  = milkyWayObservatoryLight{1, 0.14, 0.32}
 	// milkyWayObservatoryDust is how much of each colour dust takes away: most of the blue, so that what shines
@@ -69,11 +64,11 @@ type milkyWayObservatoryArm struct {
 
 // The arms in the order that a traveller from the centre through the sun would cross them.
 var milkyWayObservatoryArms = []milkyWayObservatoryArm{
-	{leaves: math.Pi, from: 7.5, to: 31, width: 1.0, light: 0.4, knots: 15},        // Scutum-Centaurus
-	{leaves: math.Pi / 2, from: 10.5, to: 28, width: 0.7, light: 0.22, knots: 7},   // Sagittarius
-	{leaves: 0.27 * math.Pi, from: 16, to: 21.5, width: 0.6, light: 0.2, knots: 2}, // the Orion Spur
-	{leaves: 0, from: 7.5, to: 31, width: 1.0, light: 0.4, knots: 15},              // Perseus
-	{leaves: 1.5 * math.Pi, from: 10.5, to: 29, width: 0.7, light: 0.22, knots: 7}, // Norma and the Outer Arm
+	{leaves: math.Pi, from: 6.5, to: 31, width: 1.25, light: 0.36, knots: 15},         // Scutum-Centaurus
+	{leaves: math.Pi / 2, from: 8.5, to: 27, width: 0.85, light: 0.17, knots: 7},      // Sagittarius
+	{leaves: 0.27 * math.Pi, from: 15.5, to: 20.5, width: 0.6, light: 0.15, knots: 2}, // the Orion Spur
+	{leaves: 0, from: 6.5, to: 31, width: 1.25, light: 0.36, knots: 15},               // Perseus
+	{leaves: 1.5 * math.Pi, from: 8.5, to: 28, width: 0.85, light: 0.17, knots: 7},    // Norma and the Outer Arm
 }
 
 // reachAt is how far from the centre the arm is at an angle, on the winding nearest to a reach.
@@ -89,14 +84,7 @@ func (a *milkyWayObservatoryArm) angleAt(reach float64) float64 {
 }
 
 // widthAt is how wide the arm is at a reach.
-func (a *milkyWayObservatoryArm) widthAt(reach float64) float64 { return a.width * (0.55 + reach/36) }
-
-// milkyWayObservatoryThinning is how much of an arm's light is left at a reach: a galaxy's stars thin out from
-// its centre, which is what gives a photograph of one its depth. The real one fades faster, and would leave the
-// outer arms to LEDs too faint to show.
-func milkyWayObservatoryThinning(reach float64) float64 {
-	return min(1.3, math.Exp(-(reach-10)/13))
-}
+func (a *milkyWayObservatoryArm) widthAt(reach float64) float64 { return a.width * (0.6 + reach/24) }
 
 // presenceAt fades the arm in and out at its two ends.
 func (a *milkyWayObservatoryArm) presenceAt(reach float64) float64 {
@@ -174,14 +162,12 @@ func addMilkyWayObservatoryGlow(light *milkyWayObservatoryLight, mottle *milkyWa
 	right, up float64) (dust float64) {
 	reach, angle := math.Hypot(right, up), math.Atan2(up, right)
 
-	bulge := math.Hypot(right*0.8, up)
-	light.add(milkyWayObservatoryCream, 6*math.Exp(-bulge/1.0))
-	light.add(milkyWayObservatoryAmber, 0.7*math.Exp(-bulge/2.2))
-	bar := math.Pow(math.Pow(math.Abs(right)/milkyWayObservatoryBarReach, 3)+math.Pow(math.Abs(up)/1.35, 3), 1.0/3)
-	light.add(milkyWayObservatoryGold, 0.9*math.Exp(-bar*bar*1.1))
-	// The old stars of the disc, which are crowded towards the centre and thin out quickly
-	light.add(milkyWayObservatoryAmber, 0.07*math.Exp(-reach/6))
-	light.add(milkyWayObservatoryLight{0.6, 0.7, 1}, 0.012*math.Exp(-reach/12))
+	bulge := math.Hypot(right*0.85, up)
+	light.add(milkyWayObservatoryCream, 5*math.Exp(-bulge/1.2))
+	light.add(milkyWayObservatoryGold, 0.45*math.Exp(-bulge/2.1))
+	bar := math.Pow(math.Pow(math.Abs(right)/milkyWayObservatoryBarReach, 3)+math.Pow(math.Abs(up)/1.7, 3), 1.0/3)
+	light.add(milkyWayObservatoryGold, 0.75*math.Exp(-bar*bar*1.1))
+	light.add(milkyWayObservatoryLight{0.6, 0.7, 1}, 0.014*math.Exp(-reach/12))
 
 	// The two lanes of the bar run along the sides that lead as it turns
 	lane := up + math.Copysign(1.25, right) - 0.06*right
@@ -205,10 +191,10 @@ func addMilkyWayObservatoryGlow(light *milkyWayObservatoryLight, mottle *milkyWa
 			// The inner edge is sharp, and the outer one dissolves
 			side = 1.35 * width
 		}
-		body := milkyWayObservatoryBell(outward, side) * presence * arm.light * milkyWayObservatoryThinning(reach)
-		mottled := 0.06 + 5.5*clumps*clumps*clumps
+		body := milkyWayObservatoryBell(outward, side) * presence * arm.light
+		mottled := 0.12 + 5.5*clumps*clumps*clumps
 		light.add(milkyWayObservatoryBlue, body*mottled)
-		light.add(milkyWayObservatoryWhite, 1.4*body*mottled*milkyWayObservatoryBell(outward, 0.45*width))
+		light.add(milkyWayObservatoryWhite, 0.5*body*mottled*milkyWayObservatoryBell(outward, 0.5*width))
 		light.add(milkyWayObservatoryGold, 0.5*body*(1-milkyWayObservatoryRise(reach, 6, 13)))
 		dust += 3.2 * presence * math.Sqrt(arm.light) * patches *
 			milkyWayObservatoryBell(outward+1.55*width, 0.42*width)
@@ -218,17 +204,7 @@ func addMilkyWayObservatoryGlow(light *milkyWayObservatoryLight, mottle *milkyWa
 
 // scatterStars exposes the stars and the clusters bright enough to be told from the glow, and the knots.
 func (p *milkyWayObservatoryPlate) scatterStars(random *dice) {
-	const clustersPerArm, strays = 900, 170
-	// The stars that belong to no arm lie anywhere in the disc, crowded towards the centre as its old stars are
-	for range strays {
-		reach := min(22, 4-7*math.Log(1-0.97*float64(random.roll())))
-		sine, cosine := math.Sincos(2 * math.Pi * float64(random.roll()))
-		color := milkyWayObservatoryAmber
-		if reach > 9+6*float64(random.roll()) {
-			color = milkyWayObservatoryWhite
-		}
-		p.expose(reach*cosine, reach*sine, color, 1.5+3.5*math.Pow(float64(random.roll()), 3))
-	}
+	const clustersPerArm = 900
 	for index := range milkyWayObservatoryArms {
 		arm := &milkyWayObservatoryArms[index]
 		place := func(spreadOut float64) (right, up, reach float64) {
@@ -244,13 +220,7 @@ func (p *milkyWayObservatoryPlate) scatterStars(random *dice) {
 			if random.roll() < 0.35 {
 				color = milkyWayObservatoryWhite
 			}
-			p.expose(right, up, color, 11*brightness*arm.presenceAt(reach)*math.Sqrt(milkyWayObservatoryThinning(reach)))
-		}
-		// A few clusters of young stars in each arm outshine everything round them
-		for range int(60 * arm.light * (arm.to - arm.from) / 25) {
-			right, up, reach := place(0.5)
-			p.expose(right, up, milkyWayObservatoryWhite, (7+9*float64(random.roll()))*arm.presenceAt(reach)*
-				math.Sqrt(milkyWayObservatoryThinning(reach)))
+			p.expose(right, up, color, 8*brightness*arm.presenceAt(reach))
 		}
 		for range arm.knots {
 			right, up, reach := place(0.9)
