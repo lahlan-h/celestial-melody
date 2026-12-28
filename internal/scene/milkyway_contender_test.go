@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/lahlan-h/celestial-melody/internal/frame"
@@ -70,10 +71,14 @@ func TestAMilkyWayTurnsSmoothlyAndLoopsWithoutAJump(t *testing.T) {
 			var first, before, now frame.Frame
 			background.draw(&first, 0)
 			before = first
-			greatest, sum, still, longestStill, stillNow := 0, 0, 0, 0, 0
+			greatest, sum, still, longestStill, stillNow, greatestOfOneLevel := 0, 0, 0, 0, 0, 0
 			for step := 1; step < entry.loopSteps; step++ {
 				background.draw(&now, step)
 				change := changeBetween(&before, &now)
+				for index, level := range now.Pix {
+					greatestOfOneLevel = max(greatestOfOneLevel, int(level)-int(before.Pix[index]),
+						int(before.Pix[index])-int(level))
+				}
 				greatest, sum = max(greatest, change), sum+change
 				if change == 0 {
 					still, stillNow = still+1, stillNow+1
@@ -86,7 +91,8 @@ func TestAMilkyWayTurnsSmoothlyAndLoopsWithoutAJump(t *testing.T) {
 			wrap := changeBetween(&before, &first)
 			usual := sum / (entry.loopSteps - 1)
 			t.Logf("change between two steps: usually %d, at most %d, %d across the end of the loop; %d steps "+
-				"change nothing, at most %d in a row", usual, greatest, wrap, still, longestStill)
+				"change nothing, at most %d in a row; no colour of an LED changes by more than %d", usual, greatest, wrap, still,
+				longestStill, greatestOfOneLevel)
 			if greatest == 0 {
 				t.Fatal("nothing ever moves")
 			}
@@ -96,6 +102,35 @@ func TestAMilkyWayTurnsSmoothlyAndLoopsWithoutAJump(t *testing.T) {
 			}
 			if longestStill >= stepsPerSecond/2 {
 				t.Errorf("the picture stands still for %d steps in a row, which is seen as a halt", longestStill)
+			}
+		})
+	}
+}
+
+// The display and the pictures for the dashboard may draw the same galaxy at the same time.
+func TestAMilkyWayIsTheSamePictureWhileOthersDrawIt(t *testing.T) {
+	const drawers, stepsEach = 4, 100
+	for _, entry := range milkyWayContenders {
+		t.Run(entry.name, func(t *testing.T) {
+			background := entry.painted()
+			stepOf := func(drawer, nth int) int { return (drawer*entry.loopSteps/drawers + nth) % entry.loopSteps }
+			var alone, together [drawers][stepsEach]frame.Frame
+			var drawing sync.WaitGroup
+			for drawer := range drawers {
+				for nth := range stepsEach {
+					background.draw(&alone[drawer][nth], stepOf(drawer, nth))
+				}
+			}
+			for drawer := range drawers {
+				drawing.Go(func() {
+					for nth := range stepsEach {
+						background.draw(&together[drawer][nth], stepOf(drawer, nth))
+					}
+				})
+			}
+			drawing.Wait()
+			if together != alone {
+				t.Error("a galaxy that several draw at once is another picture")
 			}
 		})
 	}
@@ -190,10 +225,20 @@ func BenchmarkMilkyWay(b *testing.B) {
 	}
 }
 
+// milkyWayClocksToLookAt are the clocks that every design is shown under: small and large, in a corner, along an
+// edge and over the core.
+var milkyWayClocksToLookAt = []ForestClock{
+	{Position: ClockBottom, Size: ClockMedium, Color: ClockCream},
+	{Position: ClockMiddle, Size: ClockLarge, Color: ClockWhite},
+	{Position: ClockTopLeft, Size: ClockSmall, Color: ClockGold, Date: true},
+	{Position: ClockBottomRight, Size: ClockMedium, Color: ClockAqua, Seconds: true},
+}
+
 // TestMilkyWayLooks draws nothing unless it is asked to. For every design it writes a contact sheet,
 // milkyway-<name>.png: twelve moments spread evenly over the loop, then four of them under a clock. For the page
-// that plays the designs it also writes milkyway-<name>-clip.frames.gz, twenty seconds at their own speed with the
-// end of the loop in the middle, and milkyway-<name>-lapse.frames.gz, the whole loop quickened.
+// that plays the designs it also writes those four as milkyway-<name>-clocks.frames.gz, twenty seconds at their own
+// speed with the end of the loop in the middle as milkyway-<name>-clip.frames.gz, and the whole loop quickened as
+// milkyway-<name>-lapse.frames.gz.
 //
 //	dev/go test ./internal/scene/ -run TestMilkyWayLooks -look /src/build/look
 func TestMilkyWayLooks(t *testing.T) {
@@ -208,20 +253,19 @@ func TestMilkyWayLooks(t *testing.T) {
 			background.draw(&picture, nth*entry.loopSteps/12)
 			sheet.Add(&picture)
 		}
-		for nth, look := range []ForestClock{
-			{Position: ClockBottom, Size: ClockMedium, Color: ClockCream},
-			{Position: ClockMiddle, Size: ClockLarge, Color: ClockWhite},
-			{Position: ClockTopLeft, Size: ClockSmall, Color: ClockGold, Date: true},
-			{Position: ClockBottomRight, Size: ClockMedium, Color: ClockAqua, Seconds: true},
-		} {
-			inputs := forestClockInputs(at(9, 41), false, look)
+		underClock := func(nth int) *frame.Frame {
+			inputs := forestClockInputs(at(9, 41), false, milkyWayClocksToLookAt[nth])
 			var clock standingClock
-			background.draw(&picture, nth*entry.loopSteps/4)
+			background.draw(&picture, nth*entry.loopSteps/len(milkyWayClocksToLookAt))
 			clock.draw(&picture, &inputs)
-			sheet.Add(&picture)
+			return &picture
+		}
+		for nth := range milkyWayClocksToLookAt {
+			sheet.Add(underClock(nth))
 		}
 		sheet.Write(t, "milkyway-"+entry.name)
 
+		writePackedFrames(t, "milkyway-"+entry.name+"-clocks", len(milkyWayClocksToLookAt), underClock)
 		writePackedFrames(t, "milkyway-"+entry.name+"-clip", milkyWayClipSteps, func(nth int) *frame.Frame {
 			background.draw(&picture, (entry.loopSteps-milkyWayClipSteps/2+nth)%entry.loopSteps)
 			return &picture
