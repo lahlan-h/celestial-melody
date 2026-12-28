@@ -13,14 +13,22 @@ import SwitchRow from "../../../components/SwitchRow";
 import WhenLoaded from "../../../components/WhenLoaded";
 import Word from "../../../components/Word";
 import { capitalise } from "../../../display/format";
-import { CORNER_NAMES, COUNTDOWN_CHOICES, needsPlace, WIDGET_NAMES, WIDGETS } from "../../../display/options";
+import {
+  CORNER_NAMES,
+  COUNTDOWN_CHOICES,
+  nameMiddle,
+  needsPlace,
+  PLANETS_VIEW_CHOICES,
+  WIDGET_NAMES,
+  WIDGETS,
+} from "../../../display/options";
 import { openSheet } from "../../../router/sheets";
 import { placeWidget } from "../corners";
 import PanelPicture from "../PanelPicture";
 import { usePictureVersion } from "../usePictureVersion";
 import styles from "./planets.module.css";
 
-/** What stands round the planets: the four corners, the orbits and the trails. */
+/** What the Planets screen has in its middle, and what stands round that: the four corners, the orbits and the trails. */
 const PlanetsSheet = () => {
   const settings = useSettings();
 
@@ -46,6 +54,7 @@ interface PlanetsFormProps {
 
 const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
   const { corners, orbits, trails, christmas_countdown: countdown } = settings.planets;
+  const view = nameMiddle(settings.planets);
   const { data: status } = useStatus();
   const isCountdownOffered = status?.display.christmas_countdown_offered;
   // The first choice is no corner
@@ -118,6 +127,12 @@ const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
       )}
 
       <div className={styles.switches}>
+        <SelectRow
+          name="In the middle"
+          choices={PLANETS_VIEW_CHOICES}
+          value={view}
+          setValue={(chosen) => void change({ planets: { view: chosen } })}
+        />
         {isCountdownOffered && (
           <SelectRow
             name="Christmas countdown"
@@ -127,16 +142,20 @@ const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
             setValue={(corner) => void change({ planets: { christmas_countdown: corner } })}
           />
         )}
-        <SwitchRow
-          name="Show orbits"
-          isOn={orbits}
-          setIsOn={(isOn) => void change({ planets: { orbits: isOn } })}
-        />
-        <SwitchRow
-          name="Show trails"
-          isOn={trails}
-          setIsOn={(isOn) => void change({ planets: { trails: isOn } })}
-        />
+        {view === "planets" && (
+          <>
+            <SwitchRow
+              name="Show orbits"
+              isOn={orbits}
+              setIsOn={(isOn) => void change({ planets: { orbits: isOn } })}
+            />
+            <SwitchRow
+              name="Show trails"
+              isOn={trails}
+              setIsOn={(isOn) => void change({ planets: { trails: isOn } })}
+            />
+          </>
+        )}
       </div>
     </>
   );

@@ -87,7 +87,7 @@ var everything = `{
 	"layout": "weather",
 	"power": "off",
 	"switched_off_at": "2026-06-01T21:00:00Z",
-	"planets": {"orbits": false, "trails": true, "corners": ["high-low", "none", "sunrise", "sunrise"],
+	"planets": {"view": "galaxy", "orbits": false, "trails": true, "corners": ["high-low", "none", "sunrise", "sunrise"],
 		"christmas_countdown": "bottom-right"},
 	"forest": {"background": "` + lastForest + `", "clock_shown": false, "clock_position": "top-left",
 		"clock_size": "large", "clock_color": "aqua", "clock_seconds": true, "clock_date": true},
@@ -110,7 +110,7 @@ func everythingChanged() Settings {
 	switchedOffAt := time.Date(2026, time.June, 1, 21, 0, 0, 0, time.UTC)
 	return Settings{
 		Brightness: 35, Layout: "weather", Power: "off", SwitchedOffAt: &switchedOffAt,
-		Planets: Planets{Trails: true, ChristmasCountdown: "bottom-right", Corners: [4]scene.Widget{
+		Planets: Planets{View: "galaxy", Trails: true, ChristmasCountdown: "bottom-right", Corners: [4]scene.Widget{
 			scene.WidgetHighLow, scene.WidgetNone, scene.WidgetSunrise, scene.WidgetSunrise}},
 		Forest: Forest{Background: lastForest, ClockPosition: scene.ClockTopLeft, ClockSize: scene.ClockLarge,
 			ClockColor: scene.ClockAqua, ClockSeconds: true, ClockDate: true},
@@ -129,7 +129,7 @@ func TestAMissingFileGivesTheDefaultsAndWritesNothing(t *testing.T) {
 
 	content, err := json.Marshal(store.Current())
 	want := `{"brightness":60,"layout":"planets","power":"on","switched_off_at":null,` +
-		`"planets":{"orbits":true,"trails":false,"corners":["date","temperature","weather","moon"],` +
+		`"planets":{"view":"planets","orbits":true,"trails":false,"corners":["date","temperature","weather","moon"],` +
 		`"christmas_countdown":"none"},` +
 		`"forest":{"background":"` + scene.ForestBackgrounds()[0] + `","clock_shown":true,"clock_position":"bottom",` +
 		`"clock_size":"medium","clock_color":"cream","clock_seconds":false,"clock_date":false},` +

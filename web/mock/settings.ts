@@ -57,6 +57,7 @@ const DEFAULTS: Settings = {
   power: "on",
   switched_off_at: null,
   planets: {
+    view: "planets",
     orbits: true,
     trails: false,
     corners: ["date", "temperature", "weather", "moon"],
@@ -238,6 +239,7 @@ const findWrongField = (settings: Settings): string | null => {
   if (!isWhole(brightness, 1, 100)) return "brightness must be a whole number from 1 to 100";
   if (!LAYOUTS.includes(layout)) return "layout is not one the display has";
   if (!["on", "off"].includes(power)) return "power is not one of its choices";
+  if (!["planets", "galaxy"].includes(planets.view)) return "planets.view is not one of its choices";
   if (planets.corners.length !== 4 || !planets.corners.every((widget) => WIDGETS.includes(widget))) {
     return "planets.corners must be four of the widgets there are";
   }

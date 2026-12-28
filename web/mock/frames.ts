@@ -65,9 +65,18 @@ const PLANETS: readonly { orbit: number; radius: number; turnsPerMinute: number;
   { orbit: 28, radius: 2.8, turnsPerMinute: 0.2, color: [250, 210, 140] },
 ];
 
+/** Stands in for the galaxy: a gold core, and two arms that wind out of it and turn. */
+const drawGalaxy = (x: number, y: number, now: number): Color => {
+  const distance = Math.hypot(x - 31.5, y - 31.5);
+  if (distance < 4) return [240, 200, 130];
+  if (distance > 28) return BLACK;
+  const winding = Math.atan2(y - 31.5, x - 31.5) - Math.log(distance) / 0.3 + (now / 60_000) * Math.PI * 2;
+  return Math.cos(winding) ** 2 > 0.7 ? [70, 100, 160] : BLACK;
+};
+
 /** Stands in for the Planets screen: the time in the middle, and a dot in each corner that is in use, a red one for the countdown. */
 const drawPlanets = (world: World, now: number): Pixels => {
-  const { orbits, corners, christmas_countdown } = world.settings.settings.planets;
+  const { view, orbits, corners, christmas_countdown } = world.settings.settings.planets;
   const countdown = isCountdownOffered(world) ? christmas_countdown : "none";
   const time = displayTime(world).slice(11, 16);
   const text = { text: time, left: Math.floor((SIZE - measureText(time, 1)) / 2), top: 30, scale: 1 };
@@ -77,12 +86,13 @@ const drawPlanets = (world: World, now: number): Pixels => {
   });
   return (x, y) => {
     if (isInText(text, x, y)) return [173, 216, 230];
-    const planet = places.find((place) => Math.hypot(x - place.x, y - place.y) <= place.radius);
-    if (planet) return planet.color;
     const corner = (y < 32 ? 0 : 2) + (x < 32 ? 0 : 1);
     const isInCorner = Math.min(x, 63 - x) < 5 && Math.min(y, 63 - y) < 5;
     if (isInCorner && countdown === `${y < 32 ? "top" : "bottom"}-${x < 32 ? "left" : "right"}`) return [230, 60, 50];
     if (isInCorner && corners[corner] !== "none") return [150, 170, 120];
+    if (view === "galaxy") return drawGalaxy(x, y, now);
+    const planet = places.find((place) => Math.hypot(x - place.x, y - place.y) <= place.radius);
+    if (planet) return planet.color;
     const distance = Math.hypot(x - 31.5, y - 31.5);
     return orbits && PLANETS.some(({ orbit }) => Math.abs(distance - orbit) < 0.5) ? [28, 40, 56] : BLACK;
   };

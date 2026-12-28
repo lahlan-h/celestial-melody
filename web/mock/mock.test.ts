@@ -153,6 +153,14 @@ test("the countdown is off and the decorations are on until somebody changes the
   expect(ask<Settings>("GET", "/api/settings")).toMatchObject(patch);
 });
 
+test("the planets are in the middle until the galaxy is chosen, and nothing else can be", () => {
+  expect(ask<Settings>("GET", "/api/settings").planets.view).toBe("planets");
+  const patch = { planets: { view: "galaxy" } };
+  expect(ask<Settings>("PATCH", "/api/settings", patch)).toMatchObject(patch);
+  expect(() => ask("PATCH", "/api/settings", { planets: { view: "nebula" } })).toThrow("planets.view");
+  expect(ask<Settings>("GET", "/api/settings")).toMatchObject(patch);
+});
+
 test("every forest there is can be chosen and has a picture, and what the forest cannot be is refused", () => {
   const { backgrounds } = ask<Forests>("GET", "/api/forests");
   for (const background of backgrounds) {

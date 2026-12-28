@@ -1,15 +1,15 @@
 // What each row of the Settings page says it is set to now.
 import type { Settings, Spotify, Status } from "../../api/types";
 import { formatCount, formatInterval } from "../../display/format";
-import { nameForest, WIDGET_NAMES } from "../../display/options";
+import { nameForest, nameMiddle, WIDGET_NAMES } from "../../display/options";
 import { describeSpan } from "./schedule";
 import { readUpdateNews, readUpdateState } from "./updateState";
 
 const nameAll = (names: readonly string[]) => new Intl.ListFormat("en-GB").format(names);
 
-export const describeCorners = (corners: Settings["planets"]["corners"]): string => {
-  const used = corners.filter((widget) => widget !== "none").map((widget) => WIDGET_NAMES[widget].toLowerCase());
-  return used.length === 0 ? "All four corners are empty" : `Round the planets: ${nameAll(used)}`;
+export const describeCorners = (planets: Settings["planets"]): string => {
+  const used = planets.corners.filter((widget) => widget !== "none").map((widget) => WIDGET_NAMES[widget].toLowerCase());
+  return used.length === 0 ? "All four corners are empty" : `Round the ${nameMiddle(planets)}: ${nameAll(used)}`;
 };
 
 export const describeForest = ({ background, clock_shown: isClockShown }: Settings["forest"]): string =>

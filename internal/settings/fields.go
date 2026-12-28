@@ -49,6 +49,7 @@ var fields = []field{
 	layout(),
 	choice("power", []string{"on", "off"}, func(s *Settings) *string { return &s.Power }),
 	whole("switched_off_at", func(s *Settings) **time.Time { return &s.SwitchedOffAt }, readMoment),
+	choice("planets.view", PlanetsViews, func(s *Settings) *string { return &s.Planets.View }),
 	toggle("planets.orbits", func(s *Settings) *bool { return &s.Planets.Orbits }),
 	toggle("planets.trails", func(s *Settings) *bool { return &s.Planets.Trails }),
 	whole("planets.corners", func(s *Settings) *[4]scene.Widget { return &s.Planets.Corners }, readCorners),

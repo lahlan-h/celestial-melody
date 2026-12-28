@@ -13,6 +13,8 @@ export interface Session {
 }
 
 export type Layout = "planets" | "weather" | "forest" | "photos" | "now-playing";
+/** What the Planets screen has in its middle: the sun and its planets, or the Milky Way from above. */
+export type PlanetsView = "planets" | "galaxy";
 /** What a corner of the Planets screen can hold. */
 export type Widget = "none" | "date" | "temperature" | "weather" | "high-low" | "sunrise" | "sunset" | "moon";
 /** The four corners: top left, top right, bottom left, bottom right. */
@@ -203,6 +205,8 @@ export interface Settings {
   /** The display's own note of when that was, or null. */
   switched_off_at: string | null;
   planets: {
+    view: PlanetsView;
+    /** Neither orbits nor trails are drawn round the galaxy. */
     orbits: boolean;
     trails: boolean;
     corners: Corners;
