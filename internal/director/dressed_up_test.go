@@ -103,6 +103,11 @@ func TestTheGalaxyIsDressedUpWithWhatFallsAlone(t *testing.T) {
 						t.Fatal("the galaxy is not dressed up with what falls and nothing else")
 					}
 				}
+				onWeather := galaxy
+				onWeather.Layout = Weather
+				r.SetPlan(onWeather)
+				r.frame()
+				r.wantDressed("on another screen, with the galaxy still chosen", day.occasion)
 				r.SetPlan(keeping(basicPlan()))
 				r.frame()
 				r.wantDressed("once the planets are back", day.occasion)
