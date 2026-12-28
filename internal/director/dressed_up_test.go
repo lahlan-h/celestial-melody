@@ -80,6 +80,37 @@ func TestTheDisplayIsDressedUpFromMidnightToMidnight(t *testing.T) {
 	}
 }
 
+// The planets stand still at the edges and the galaxy turns under them, so only the planets get the trimmings.
+func TestTheGalaxyIsDressedUpWithWhatFallsAlone(t *testing.T) {
+	for _, day := range dressedDays {
+		t.Run(day.name, func(t *testing.T) {
+			galaxy := keeping(basicPlan())
+			galaxy.Planets.Galaxy = true
+			inBubble(t, galaxy, nil, func(t *testing.T, r *rig) {
+				r.darkRim = 4
+				r.renderAt(day.begins.Add(time.Hour))
+				// Until the fade from the start-up is over, whose picture had no rim
+				r.frames(3 * ticksPerSecond)
+				for range 3 * ticksPerSecond {
+					r.frame()
+					want, trimmed := r.shown, r.shown
+					occasion.DrawWithoutTrimmings(&want, day.occasion, r.inputs.Tick-1, ticksPerSecond)
+					occasion.Draw(&trimmed, day.occasion, r.inputs.Tick-1, ticksPerSecond)
+					if trimmed.Equal(&want) {
+						t.Fatal("no trimming has room in the picture, so nothing would show one that was hung")
+					}
+					if !r.isDressed() || !r.picture.Equal(&want) {
+						t.Fatal("the galaxy is not dressed up with what falls and nothing else")
+					}
+				}
+				r.SetPlan(keeping(basicPlan()))
+				r.frame()
+				r.wantDressed("once the planets are back", day.occasion)
+			})
+		})
+	}
+}
+
 func TestAnOccasionThatIsNotKeptIsNotDrawn(t *testing.T) {
 	inBubble(t, keeping(basicPlan()), nil, func(t *testing.T, r *rig) {
 		r.renderAt(christmasDay.Add(time.Hour))

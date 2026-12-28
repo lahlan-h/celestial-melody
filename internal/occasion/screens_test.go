@@ -202,6 +202,27 @@ func TestTheTrimmingsHoldStillOnEveryScreen(t *testing.T) {
 	}
 }
 
+// galaxy turns under the panel's edges, so the display dresses it up without trimmings.
+var galaxy = screen{name: "galaxy", scene: "planets", inputs: scene.Inputs{Weather: weatherOf(sky.PartlyCloudy, true),
+	Planets: scene.PlanetsLook{Galaxy: true,
+		Corners: [4]scene.Widget{scene.WidgetDate, scene.WidgetWeather, scene.WidgetHighLow, scene.WidgetMoon}}}}
+
+func TestTheGalaxyIsDressedUpWithWhatFallsAlone(t *testing.T) {
+	const tick = 90
+	for _, dressed := range occasions {
+		t.Run(dressed.name, func(t *testing.T) {
+			picture := pictureAt(t, galaxy, tick)
+			want := *picture
+			occasion.DrawWithoutTrimmings(picture, dressed.day, tick, 30)
+			occasion.DrawFalling(&want, dressed.day, tick)
+			if !picture.Equal(&want) {
+				t.Error("more than what falls is drawn over the galaxy")
+			}
+			frametest.Golden(t, fmt.Sprintf("%s-galaxy-%04d", dressed.name, tick), picture)
+		})
+	}
+}
+
 // The shade of the clock darkens the forest right up to the panel's edges. Where it left black there, a trimming would
 // hang alone beside the clock, and come and go with whatever moves in the forest.
 func TestNoTrimmingHangsInAnyForest(t *testing.T) {

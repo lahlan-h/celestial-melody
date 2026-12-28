@@ -17,6 +17,8 @@ and fails, and the release with it, when an entry cannot be shown.
   they stay easy to read.
 - Every so often a star in one of the galaxy's arms flares up and fades away again.
 - On the hour the galaxy's core swells for a moment and the time turns gold.
+- On Christmas Day and on a birthday the snow and the confetti fall over the galaxy too, while the lights and the
+  bunting along the edges stay with the planets.
 - If you ever go back to 0.5.3 it shows the planets, and the galaxy is there again after you update.
 
 ## 0.5.3

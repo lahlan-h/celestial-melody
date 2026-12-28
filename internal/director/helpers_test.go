@@ -34,6 +34,9 @@ type rig struct {
 	clockSynced bool
 	picture     frame.Frame
 	off         bool
+	// darkRim is how many LEDs along every edge the scenes leave dark, which is room for the trimmings of a
+	// special day.
+	darkRim int
 
 	// What the scenes were given
 	made  []string
@@ -46,7 +49,7 @@ type rig struct {
 	unreadable []string
 }
 
-// fakeScene fills the frame with a colour of its own and records what it was given.
+// fakeScene fills the frame with a colour of its own, up to the rig's dark rim, and records what it was given.
 type fakeScene struct {
 	rig   *rig
 	name  string
@@ -61,7 +64,9 @@ func (s *fakeScene) Draw(f *frame.Frame, in *scene.Inputs) {
 		f.CopyFrom(in.Photo)
 		return
 	}
-	f.Fill(s.color)
+	rim := s.rig.darkRim
+	f.Fill(frame.Color{})
+	f.FillRect(rim, rim, frame.Width-2*rim, frame.Height-2*rim, s.color)
 }
 
 type fakePiece struct{ fakeScene }

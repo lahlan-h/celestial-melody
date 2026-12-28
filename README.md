@@ -26,7 +26,8 @@
 
 </div>
 
-- **Planets.** The solar system as it stands today, with the time and a widget in each corner.
+- **Planets.** The solar system as it stands today, with the time and a widget in each corner. Or, in its place,
+  the Milky Way from above, turning slowly.
 - **Weather.** The weather over Australia, seen from space.
 - **Forest.** An enchanted forest that never stands still, with a clock over it or without one.
 - **Photos.** Albums added from a phone, shown as a slideshow.
