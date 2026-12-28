@@ -12,6 +12,7 @@ const SETTINGS = {
   brightness: 60,
   layout: "planets",
   power: "on",
+  planets: { view: "planets" },
   clock: { twenty_four_hour: false },
   weather: { place: null, units: "celsius" },
   music: { takes_over: true },

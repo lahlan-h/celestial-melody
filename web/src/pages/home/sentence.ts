@@ -1,7 +1,7 @@
 import type { DisplayStatus, Layout, Piece, Settings, Spotify, Weather } from "../../api/types";
 import { findScheduleEntry } from "../../display/showing";
 import { formatTime, readTime } from "../../display/format";
-import { LAYOUT_NAMES } from "../../display/options";
+import { LAYOUT_NAMES, nameMiddle } from "../../display/options";
 import { isShownByDisplay } from "../weather/describeWeather";
 
 /** Words of the sentence that open a sheet. */
@@ -77,7 +77,10 @@ const describeEnd = (facts: HomeFacts): SentencePart[] => {
   return [display.then === "off" ? ". Off at " : " until ", describeChange(display.until, facts), "."];
 };
 
-const describePhotos = ({ display, albumNames = [] }: HomeFacts): SentencePart[] => {
+/** The Planets screen by what it has in its middle, which opens its sheet. */
+const linkPlanets = (settings: Settings): Link => ({ text: nameMiddle(settings.planets), sheet: "planets" });
+
+const describePhotos = ({ display, settings, albumNames = [] }: HomeFacts): SentencePart[] => {
   if (display.paused) {
     return display.photo
       ? ["Paused on a photo from ", { text: display.photo.album_name, sheet: "albums" }]
@@ -86,8 +89,8 @@ const describePhotos = ({ display, albumNames = [] }: HomeFacts): SentencePart[]
   const photos: Link = { text: "photos", sheet: "photo-settings" };
   // The version before this one says nothing of it, and a page can meet that version when the display goes back
   if (display.between) {
-    const sheet = display.between === "planets" ? "planets" : "place";
-    return ["Showing the ", { text: display.between, sheet }, " between ", photos];
+    const between: Link = display.between === "planets" ? linkPlanets(settings) : { text: display.between, sheet: "place" };
+    return ["Showing the ", between, " between ", photos];
   }
   const [only] = albumNames;
   if (only === undefined) return ["Showing ", photos];
@@ -117,8 +120,8 @@ const describeWeather = (facts: HomeFacts): SentencePart[] => {
 };
 
 /** Says why the planets stand in for the photos: no album is chosen, or those that are have nothing in them. */
-const describeMissingPhotos = ({ emptyAlbumNames = [] }: HomeFacts): SentencePart[] => {
-  const planets: SentencePart[] = ["Showing the ", { text: "planets", sheet: "planets" }];
+const describeMissingPhotos = ({ settings, emptyAlbumNames = [] }: HomeFacts): SentencePart[] => {
+  const planets: SentencePart[] = ["Showing the ", linkPlanets(settings)];
   const [only] = emptyAlbumNames;
   if (only === undefined) return [...planets, ", because no ", { text: "photos", sheet: "albums" }, " are chosen."];
   if (emptyAlbumNames.length === 1) return [...planets, ", because ", { text: only, sheet: "albums" }, " is empty."];
@@ -158,6 +161,6 @@ export const describeHome = (facts: HomeFacts): SentencePart[] => {
     case "planets":
       return display.because === "no-photos"
         ? describeMissingPhotos(facts)
-        : ["Showing the ", { text: "planets", sheet: "planets" }, ...describeEnd(facts)];
+        : ["Showing the ", linkPlanets(facts.settings), ...describeEnd(facts)];
   }
 };

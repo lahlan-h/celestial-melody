@@ -100,12 +100,22 @@ func Draw(f *frame.Frame, occasion Occasion, tick uint64, ticksPerSecond int) {
 	if occasion == None {
 		return
 	}
-	step := tick * stepsPerSecond / uint64(ticksPerSecond)
-	look := &looks[occasion]
 	// The garlands keep clear of the picture, and would keep clear of a snowflake too
-	look.drawGarlands(f, step)
-	look.falling.draw(f, step)
+	looks[occasion].drawGarlands(f, stepAt(tick, ticksPerSecond))
+	DrawWithoutTrimmings(f, occasion, tick, ticksPerSecond)
 }
+
+// DrawWithoutTrimmings dresses a finished picture up with what falls through it alone. It is for a picture that
+// moves along the panel's edges, as the galaxy does: a trimming makes way for any light beside it, so there it would
+// come and go. It must not allocate either.
+func DrawWithoutTrimmings(f *frame.Frame, occasion Occasion, tick uint64, ticksPerSecond int) {
+	if occasion == None {
+		return
+	}
+	looks[occasion].falling.draw(f, stepAt(tick, ticksPerSecond))
+}
+
+func stepAt(tick uint64, ticksPerSecond int) uint64 { return tick * stepsPerSecond / uint64(ticksPerSecond) }
 
 func (l *look) drawGarlands(f *frame.Frame, step uint64) {
 	for index := range l.garlands {

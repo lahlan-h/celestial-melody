@@ -63,6 +63,9 @@ type Weather struct {
 
 // PlanetsLook is what the owner chooses about the solar-system clock.
 type PlanetsLook struct {
+	// Galaxy shows the Milky Way from above in place of the sun and the planets. Orbits and Trails then have
+	// nothing to draw.
+	Galaxy bool
 	// Orbits draws the ring that each planet runs along, and Trails the arc it has just travelled.
 	Orbits, Trails bool
 	// Corners is what stands at the top left, the top right, the bottom left and the bottom right.

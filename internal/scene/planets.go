@@ -28,7 +28,8 @@ const (
 )
 
 // planets is the solar system as it stands today, seen from nearly overhead, with the time at its foot and what
-// the owner chose in the corners. The sun flashes as a minute turns, and more grandly on the hour.
+// the owner chose in the corners. The sun flashes as a minute turns, and more grandly on the hour. Where the owner
+// would sooner see the galaxy, that stands in its place.
 type planets struct {
 	// lastMinute counts from 1970 and is the minute that was last shown, if timeShown.
 	timeShown  bool
@@ -48,6 +49,8 @@ type planets struct {
 	standing       standing
 
 	visits *visits
+
+	galaxy galaxy
 }
 
 // planetAngles are directions from the sun, anticlockwise from the right, in 1/wholeTurn of a turn.
@@ -81,14 +84,29 @@ func newPlanets() Scene {
 
 func (s *planets) Draw(f *frame.Frame, in *Inputs) {
 	s.follow(in)
+	since := int(stepsIn(in.Tick-s.turnedAt, in))
+	isHourMarked := s.turned == turnOfHour && since < hourSteps
+	gilding := float32(0)
+	if isHourMarked {
+		sinceGold := float32(since - waveReachesTimeSteps)
+		gilding = ease((sinceGold+8)/8) * (1 - ease((sinceGold-20)/70))
+	}
+	if in.Planets.Galaxy {
+		coreSwell := float32(0)
+		if isHourMarked {
+			coreSwell = surge(since, galaxyCoreSwellRise, hourSteps)
+		}
+		s.galaxy.draw(f, in, coreSwell, gilding)
+		return
+	}
+
 	if now := (standing{s.anglesNow(in), in.Planets.Orbits, in.Planets.Trails}); now != s.standing {
 		s.standing = now
 		s.standing.draw(&s.lines, &s.resting)
 	}
 	f.CopyFrom(&s.resting)
 
-	since := int(stepsIn(in.Tick-s.turnedAt, in))
-	flash, reach, gilding := float32(0), float32(0), float32(0)
+	flash, reach := float32(0), float32(0)
 	switch s.turned {
 	case turnOfMinute:
 		if since < minuteFlashSteps {
@@ -100,10 +118,8 @@ func (s *planets) Draw(f *frame.Frame, in *Inputs) {
 			flash = surge(since, 10, hourFlareSteps)
 			reach = 8 + 26*flash
 		}
-		if since < hourSteps {
+		if isHourMarked {
 			drawWave(f, &s.standing.angles, since-waveDelaySteps)
-			sinceGold := float32(since - waveReachesTimeSteps)
-			gilding = ease((sinceGold+8)/8) * (1 - ease((sinceGold-20)/70))
 		}
 	}
 	if flash > 0 {
@@ -111,6 +127,12 @@ func (s *planets) Draw(f *frame.Frame, in *Inputs) {
 	}
 	drawSunDisc(f, breath(stepsIn(in.Tick, in), sunBreathSteps), flash)
 
+	drawCornersAndTime(f, in, gilding)
+	s.visits.draw(f, in)
+}
+
+// drawCornersAndTime writes what the owner chose into the corners and the time at the foot, gilded by a share.
+func drawCornersAndTime(f *frame.Frame, in *Inputs, gilding float32) {
 	for index, widget := range in.Planets.Corners {
 		if in.HasMark && corner(index) == topRight {
 			// The mark would cut off a part of it
@@ -127,7 +149,6 @@ func (s *planets) Draw(f *frame.Frame, in *Inputs) {
 		c = widgetColor
 	}
 	now.drawLarge(f, (frame.Width-now.largeWidth()+1)/2, timeTop, c)
-	s.visits.draw(f, in)
 }
 
 // follow notices the clock being set and the minute changing.

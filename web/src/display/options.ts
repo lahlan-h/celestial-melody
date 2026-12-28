@@ -1,4 +1,15 @@
-import type { ClockColor, ClockPosition, ClockSize, CountdownCorner, Layout, Piece, ScheduleEntry, Widget } from "../api/types";
+import type {
+  ClockColor,
+  ClockPosition,
+  ClockSize,
+  CountdownCorner,
+  Layout,
+  Piece,
+  PlanetsView,
+  ScheduleEntry,
+  Settings,
+  Widget,
+} from "../api/types";
 import type { Choice } from "../components/SelectRow";
 import { capitalise } from "./format";
 
@@ -28,6 +39,15 @@ export const SHOW_CHOICES: readonly Choice<ScheduleEntry["show"]>[] = [
   { value: "off", name: "Nothing, it is off" },
   ...LAYOUTS.map((layout) => ({ value: layout, name: LAYOUT_NAMES[layout] })),
 ];
+
+/** What the Planets screen can have in its middle. */
+export const PLANETS_VIEW_CHOICES: readonly Choice<PlanetsView>[] = [
+  { value: "planets", name: "The planets" },
+  { value: "galaxy", name: "The galaxy" },
+];
+
+/** What the Planets screen has in its middle, for the middle of a sentence. A display of the version before says nothing of it. */
+export const nameMiddle = ({ view }: Settings["planets"]): PlanetsView => (view === "galaxy" ? "galaxy" : "planets");
 
 /** What a corner of the Planets screen can hold, in the order it is offered. */
 export const WIDGET_NAMES: Record<Widget, string> = {

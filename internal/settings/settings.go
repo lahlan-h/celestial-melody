@@ -65,14 +65,20 @@ type Settings struct {
 
 // Planets is how the solar-system clock looks.
 type Planets struct {
-	Orbits bool `json:"orbits"`
-	Trails bool `json:"trails"`
+	// View is what turns in the middle of it, one of PlanetsViews. The galaxy has neither orbits nor trails.
+	View   string `json:"view"`
+	Orbits bool   `json:"orbits"`
+	Trails bool   `json:"trails"`
 	// Corners is the widget at the top left, the top right, the bottom left and the bottom right.
 	Corners [4]scene.Widget `json:"corners"`
 	// ChristmasCountdown is the corner that counts the days until Christmas from 30 November to 24 December, one
 	// of CountdownCorners. It is kept apart from Corners, which a version that knows no countdown could not read.
 	ChristmasCountdown string `json:"christmas_countdown"`
 }
+
+// PlanetsViews are what the solar-system clock can show in its middle: the sun and its planets as they stand
+// today, or the Milky Way from above.
+var PlanetsViews = []string{"planets", "galaxy"}
 
 // CountdownCorners are the places of the Christmas countdown: nowhere, then the corners in the order of
 // Planets.Corners.
@@ -168,7 +174,7 @@ func Defaults() Settings {
 		Brightness: 60,
 		Layout:     "planets",
 		Power:      "on",
-		Planets: Planets{Orbits: true, ChristmasCountdown: "none", Corners: [4]scene.Widget{
+		Planets: Planets{View: "planets", Orbits: true, ChristmasCountdown: "none", Corners: [4]scene.Widget{
 			scene.WidgetDate, scene.WidgetTemperature, scene.WidgetWeather, scene.WidgetMoon,
 		}},
 		Forest: Forest{Background: scene.ForestBackgrounds()[0], ClockShown: true, ClockPosition: scene.ClockBottom,

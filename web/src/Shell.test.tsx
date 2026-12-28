@@ -11,6 +11,7 @@ const SETTINGS = {
   brightness: 60,
   layout: "planets",
   power: "off",
+  planets: { view: "planets" },
   weather: { place: null },
   clock: { twenty_four_hour: false },
   schedule: { enabled: false, entries: [] },

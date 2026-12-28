@@ -22,7 +22,7 @@ const SETTINGS: AllSettings = {
   layout: "photos",
   power: "on",
   switched_off_at: null,
-  planets: { orbits: true, trails: false, corners: ["date", "temperature", "weather", "moon"], christmas_countdown: "none" },
+  planets: { view: "planets", orbits: true, trails: false, corners: ["date", "temperature", "weather", "moon"], christmas_countdown: "none" },
   forest: {
     background: "moonlit-hollow",
     clock_shown: true,

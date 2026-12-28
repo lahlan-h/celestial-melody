@@ -4,10 +4,10 @@ import type { ScheduleEntry, Settings } from "../../api/types";
 import { describeCorners, describeForest, describeSchedule, describeSpecialDays, describeSpotify } from "./describeSettings";
 
 test("the corners are named without the empty ones", () => {
-  expect(describeCorners(["date", "none", "high-low", "moon"])).toBe(
-    "Round the planets: date, high and low and moon phase",
-  );
-  expect(describeCorners(["none", "none", "none", "none"])).toBe("All four corners are empty");
+  const planets = { view: "planets", corners: ["date", "none", "high-low", "moon"] } as unknown as Settings["planets"];
+  expect(describeCorners(planets)).toBe("Round the planets: date, high and low and moon phase");
+  expect(describeCorners({ ...planets, view: "galaxy" })).toBe("Round the galaxy: date, high and low and moon phase");
+  expect(describeCorners({ ...planets, corners: ["none", "none", "none", "none"] })).toBe("All four corners are empty");
 });
 
 test("the forest is named, with its clock or without", () => {

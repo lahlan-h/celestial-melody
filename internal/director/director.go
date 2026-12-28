@@ -417,7 +417,12 @@ func (d *Director) Render(f *frame.Frame, now time.Time, clockSynced bool, ticks
 	// Only the layouts are dressed up: a code has to stay readable and a piece is a picture of its own. Without
 	// the right time nobody knows what day it is.
 	if clockSynced && next.isLayout() && name != startupScene {
-		occasion.Draw(f, occasion.On(now, plan.Occasions), d.inputs.Tick, d.inputs.TicksPerSecond)
+		dressUp := occasion.Draw
+		// The galaxy turns under the panel's edges, where a trimming would come and go with its arms
+		if name == planetsScene && d.inputs.Planets.Galaxy {
+			dressUp = occasion.DrawWithoutTrimmings
+		}
+		dressUp(f, occasion.On(now, plan.Occasions), d.inputs.Tick, d.inputs.TicksPerSecond)
 	}
 	scene.DrawMark(f, mark, d.inputs.Tick-d.markSinceTick, d.inputs.TicksPerSecond)
 	return false

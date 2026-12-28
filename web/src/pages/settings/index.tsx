@@ -83,7 +83,7 @@ const Rows = ({ settings, status }: { settings: AllSettings; status: Status }) =
       <RowGroup title="What it shows">
         <OpenRow
           name="Corners and orbits"
-          note={describeCorners(settings.planets.corners)}
+          note={describeCorners(settings.planets)}
           picture={<RowSymbol name="planets" />}
           action={() => openSheet("planets")}
         />

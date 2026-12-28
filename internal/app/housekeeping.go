@@ -172,8 +172,12 @@ func (a *App) applySettings() {
 		// It would hide the code without which no phone gets in to end it
 		plan.TestPattern = ""
 	}
-	// Whichever screen is chosen: the forest can come up from the schedule, or be chosen, at any time
+	// Whichever screen is chosen: the forest can come up from the schedule, or be chosen, at any time, and the
+	// solar-system clock comes up between photos and wherever nothing else can be shown
 	scene.PrepareForest(plan.Forest.Background)
+	if plan.Planets.Galaxy {
+		scene.PrepareGalaxy()
+	}
 	a.director.SetPlan(plan)
 }
 
@@ -198,6 +202,7 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 		TwentyFourHour:  chosen.Clock.TwentyFourHour,
 		Fahrenheit:      chosen.Weather.Units == "fahrenheit",
 		Planets: scene.PlanetsLook{
+			Galaxy: chosen.Planets.View == "galaxy",
 			Orbits: chosen.Planets.Orbits, Trails: chosen.Planets.Trails, Corners: chosen.Planets.Corners,
 			CountdownCorner: slices.Index(settings.CountdownCorners, chosen.Planets.ChristmasCountdown),
 		},

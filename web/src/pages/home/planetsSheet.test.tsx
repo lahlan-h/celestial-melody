@@ -3,16 +3,16 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { applyPatch } from "../../api/settings";
 import { StatusProvider } from "../../api/status";
-import type { CountdownCorner, Settings, SettingsPatch } from "../../api/types";
+import type { CountdownCorner, PlanetsView, Settings, SettingsPatch } from "../../api/types";
 import { clearResources } from "../../api/useResource";
 import SheetHost from "../../components/SheetHost";
 import { closeSheets, openSheet } from "../../router/sheets";
 import { fakeDisplay, render, settle } from "../../test/setup";
 import PlanetsSheet from "./sheets/planets";
 
-const open = async (isOffered: boolean, countdown: CountdownCorner = "none") => {
+const open = async (isOffered: boolean, countdown: CountdownCorner = "none", view: PlanetsView = "planets") => {
   let settings = {
-    planets: { orbits: true, trails: false, corners: ["date", "none", "weather", "none"], christmas_countdown: countdown },
+    planets: { view, orbits: true, trails: false, corners: ["date", "none", "weather", "none"], christmas_countdown: countdown },
     weather: { place: { name: "Hobart" }, units: "celsius" },
   } as unknown as Settings;
   const requests = fakeDisplay(({ method, path, body }) => {
@@ -32,7 +32,10 @@ const open = async (isOffered: boolean, countdown: CountdownCorner = "none") => 
   return () => requests.filter(({ method }) => method === "PATCH").map(({ body }) => body);
 };
 
-const findCountdown = () => document.querySelector("select");
+const findSelect = (name: string) =>
+  [...document.querySelectorAll("select")].find((select) => select.labels![0]!.textContent!.includes(name)) ?? null;
+const findCountdown = () => findSelect("Christmas countdown");
+const findView = () => findSelect("In the middle");
 const choose = (corner: CountdownCorner) =>
   act(async () => {
     findCountdown()!.value = corner;
@@ -87,4 +90,28 @@ test("a corner that counts says so, and is not marked as empty", async () => {
   ]);
   const marks = [...document.querySelectorAll('[aria-label="Which corner"] button')].map((each) => each.textContent);
   expect(marks).toEqual(["", "+", "", ""]);
+});
+
+test("the planets are in the middle until the galaxy is chosen, and either can be", async () => {
+  const sent = await open(false);
+  expect(findView()!.value).toBe("planets");
+  expect([...findView()!.options].map(({ text }) => text)).toEqual(["The planets", "The galaxy"]);
+  for (const view of ["galaxy", "planets"] as const) {
+    await act(async () => {
+      findView()!.value = view;
+      findView()!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(findView()!.value).toBe(view);
+  }
+  expect(sent()).toEqual([{ planets: { view: "galaxy" } }, { planets: { view: "planets" } }]);
+});
+
+test("round the galaxy there are corners and the countdown, and neither orbits nor trails to show", async () => {
+  await open(true, "top-left", "galaxy");
+  expect(findView()!.value).toBe("galaxy");
+  expect(document.body.textContent).not.toContain("Show orbits");
+  expect(document.body.textContent).not.toContain("Show trails");
+  expect(findCountdown()!.value).toBe("top-left");
+  expect(readCorners()[0]).toBe("Top left: Christmas countdown");
 });

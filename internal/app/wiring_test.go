@@ -276,12 +276,15 @@ func TestThePlanCarriesThePlanetsLookAndTheDaysThatAreDressedUp(t *testing.T) {
 		t.Errorf("a display nobody has configured keeps %+v, want %+v", plan.Occasions, want)
 	}
 
-	chosen.Planets.ChristmasCountdown = "bottom-left"
+	chosen.Planets.ChristmasCountdown, chosen.Planets.View = "bottom-left", "galaxy"
 	chosen.SpecialDays.Birthday = &settings.Date{Time: time.Date(1996, time.February, 29, 0, 0, 0, 0, time.UTC)}
 	chosen.SpecialDays.ChristmasDecorations = false
 	plan = a.planOf(chosen)
 	if plan.Planets.CountdownCorner != 3 {
 		t.Errorf("the countdown at the bottom left is corner %d, want 3", plan.Planets.CountdownCorner)
+	}
+	if !plan.Planets.Galaxy {
+		t.Error("the galaxy was chosen, and the scene is given the planets")
 	}
 	want := occasion.Kept{Birthday: occasion.Day{Month: time.February, Day: 29}, BirthdayDecorations: true}
 	if plan.Occasions != want {

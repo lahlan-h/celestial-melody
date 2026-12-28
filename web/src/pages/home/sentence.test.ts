@@ -30,11 +30,13 @@ type Changes = Partial<Omit<HomeFacts, "display" | "settings">> & {
   place?: Place | null;
   isTwentyFourHour?: boolean;
   entries?: Settings["schedule"]["entries"];
+  view?: Settings["planets"]["view"];
 };
 
 /** The sentence as text, with what can be tapped in brackets and the sheet it opens. */
-const say = ({ display, place = HOBART, isTwentyFourHour = false, entries = [], ...facts }: Changes): string => {
+const say = ({ display, place = HOBART, isTwentyFourHour = false, entries = [], view, ...facts }: Changes): string => {
   const settings = {
+    planets: { view },
     clock: { twenty_four_hour: isTwentyFourHour },
     weather: { place, units: "celsius" },
     schedule: { enabled: true, entries },
@@ -66,6 +68,9 @@ const MUSIC = { showing: "now-playing", because: "music" } as const;
 test.each<[Changes, string]>([
   // Each layout, and what the schedule does next
   [{}, "Showing the [planets](planets)."],
+  [{ view: "planets" }, "Showing the [planets](planets)."],
+  [{ view: "galaxy" }, "Showing the [galaxy](planets)."],
+  [{ view: "galaxy", display: PHOTOS_AT_SEVEN }, "Showing the [galaxy](planets) until [7 am](schedule)."],
   [{ display: OFF_AT_NIGHT }, "Showing the [planets](planets). Off at [10:30 pm tomorrow](schedule)."],
   [{ display: OFF_SOON }, "Showing the [planets](planets). Off at [4:35 am](schedule)."],
   [{ display: PHOTOS_AT_SEVEN }, "Showing the [planets](planets) until [7 am](schedule)."],
@@ -105,6 +110,14 @@ test.each<[Changes, string]>([
   [
     { display: { because: "no-photos" }, albumNames: [] },
     "Showing the [planets](planets), because no [photos](albums) are chosen.",
+  ],
+  [
+    { view: "galaxy", display: { because: "no-photos" }, albumNames: [] },
+    "Showing the [galaxy](planets), because no [photos](albums) are chosen.",
+  ],
+  [
+    { view: "galaxy", display: { ...PHOTOS, between: "planets" } },
+    "Showing the [galaxy](planets) between [photos](photo-settings).",
   ],
   [
     { display: { because: "no-photos" }, albumNames: [], emptyAlbumNames: ["Summer"] },

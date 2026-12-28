@@ -25,28 +25,14 @@ import (
 const (
 	// previousVersion is what the devices in the field run. Its programs are built from its own source, which
 	// `make test-update` puts in previousSource.
-	previousVersion = "0.5.2"
+	previousVersion = "0.5.3"
 	previousSource  = "../../build/previous"
 
 	ownersPIN = "2468"
 )
 
 // The settings that the previous version does not know, as they are on a device that has just been updated.
-var newSettings = map[string]any{
-	"forest.background":     "fern-hollow",
-	"forest.clock_shown":    true,
-	"forest.clock_position": "bottom",
-	"forest.clock_size":     "medium",
-	"forest.clock_color":    "cream",
-	"forest.clock_seconds":  false,
-	"forest.clock_date":     false,
-}
-
-// What the previous version's app says at its start of an owner who has chosen the forest and put it in the schedule.
-// Only the journal has it: the dashboard says nothing.
-var forestComplaints = []string{
-	"stored layout must be one of", "stored schedule.entries has a mistake in number 3: show must be one of",
-}
+var newSettings = map[string]any{"planets.view": "planets"}
 
 // upgradePrograms are the previous version's programs and this source's, or a skipped test without the former.
 func upgradePrograms(t *testing.T) programs {
@@ -229,6 +215,13 @@ func (p *phone) chooseEverySetting() {
 		"brightness":                  35,
 		"layout":                      "photos",
 		"power":                       "off",
+		"forest.background":           "moon-ring",
+		"forest.clock_shown":          false,
+		"forest.clock_position":       "top-right",
+		"forest.clock_size":           "large",
+		"forest.clock_color":          "gold",
+		"forest.clock_seconds":        true,
+		"forest.clock_date":           true,
 		"planets.orbits":              false,
 		"planets.trails":              true,
 		"planets.corners":             []string{"high-low", "sunrise", "sunset", "none"},
@@ -285,24 +278,11 @@ func scheduled(t *testing.T, from, to int, show string, brightness float64) map[
 	return map[string]any{"from": in(from), "to": in(to), "show": show, "brightness": brightness}
 }
 
-// chooseTheForest makes the forest the owner's screen and gives it a time in the schedule, which is now, and moves
-// every setting of it away from its default. It returns all settings as they are to be from then on.
-func (p *phone) chooseTheForest(settings map[string]any) map[string]any {
+// chooseTheGalaxy puts the galaxy in the middle of the planets' screen and has the display show that screen. It
+// returns all settings as they are to be from then on.
+func (p *phone) chooseTheGalaxy(settings map[string]any) map[string]any {
 	p.t.Helper()
-	entries := slices.Clone(settings["schedule.entries"].([]any))
-	chosen := map[string]any{
-		"layout":                "forest",
-		"schedule.entries":      append(entries, scheduled(p.t, -1, 1, "forest", 45)),
-		"forest.background":     "moon-ring",
-		"forest.clock_shown":    false,
-		"forest.clock_position": "top-right",
-		"forest.clock_size":     "large",
-		"forest.clock_color":    "gold",
-		"forest.clock_seconds":  true,
-		"forest.clock_date":     true,
-		"brightness":            70.0,
-		"power":                 "on",
-	}
+	chosen := map[string]any{"planets.view": "galaxy", "layout": "planets", "brightness": 70.0, "power": "on"}
 	for path, byDefault := range newSettings {
 		if value, isChosen := chosen[path]; !isChosen || reflect.DeepEqual(value, byDefault) {
 			p.t.Fatalf("%s still has its default, so nothing would show that it was lost", path)
@@ -312,16 +292,6 @@ func (p *phone) chooseTheForest(settings map[string]any) map[string]any {
 	settings = maps.Clone(settings)
 	maps.Copy(settings, chosen)
 	return settings
-}
-
-// withoutTheForest returns the settings as the previous version has them, and writes them once it saves any change: it
-// falls back to the planets, and the forest's time is gone from the schedule.
-func withoutTheForest(settings map[string]any) map[string]any {
-	known := maps.Clone(settings)
-	known["layout"] = "planets"
-	known["schedule.entries"] = slices.DeleteFunc(slices.Clone(settings["schedule.entries"].([]any)),
-		func(entry any) bool { return entry.(map[string]any)["show"] == "forest" })
-	return known
 }
 
 // withoutNewSettings returns the settings that the previous version answers with. It keeps the others in the file.
@@ -586,19 +556,14 @@ func (p *phone) goBack(d *device) {
 
 // Proves the ordinary upgrade of a device in the field: the previous version's own app, updater and selector take in
 // this release, asked by the dashboard's buttons behind the PIN, and keep it after its healthy minute, although the
-// owner had switched the display off and the internet is gone. Every setting is as it was and the new ones have
-// their defaults; the PIN, the albums, the photos, the Spotify login and the stored forecast are there; and no file
-// on the card has changed at all.
+// owner had switched the display off and the internet is gone. Every setting is as it was and the new one has its
+// default; the PIN, the albums, the photos, the Spotify login and the stored forecast are there; and no file on the
+// card has changed at all.
 //
-// It then proves what going back by hand costs an owner who has chosen the forest, which the previous version does not
-// know. That one shows the planets, also at the forest's time in the schedule, which its dashboard is not told of. But
-// it only reads the file and leaves it as it is, even when the owner picks the planets there, which it takes for no
-// change. Coming forward again, the owner finds the forest as they left it.
-//
-// The choice of the screen and the forest's times in the schedule are lost once the previous version saves a change.
-// It does so without the owner as well: a display that was off is switched on at the schedule's next change, and that
-// is saved. The settings of the forest itself stay in the file.
-func TestUpgradingThePreviousVersionKeepsEverythingAndSoDoesGoingBackByHandUntilItSaves(t *testing.T) {
+// It then proves that going back by hand costs an owner who has chosen the galaxy nothing. The previous version does
+// not know the galaxy, so it shows the planets, and says nothing of the choice. But the choice stays in the file, also
+// when the previous version saves a change of its own, and the owner finds the galaxy again after coming forward.
+func TestUpgradingThePreviousVersionKeepsEverythingAndSoDoesGoingBackByHand(t *testing.T) {
 	t.Parallel()
 	programs := upgradePrograms(t)
 	d, owner, had := newOwnedDevice(t, programs)
@@ -615,53 +580,41 @@ func TestUpgradingThePreviousVersionKeepsEverythingAndSoDoesGoingBackByHandUntil
 		t.Error("the upgrade alone has rewritten settings.json")
 	}
 
-	settings = owner.chooseTheForest(settings)
+	settings = owner.chooseTheGalaxy(settings)
 	// It was noted for the time off that this change ended, and any change after that clears it
 	owner.change(map[string]any{"brightness": 65.0})
 	settings["brightness"], settings["switched_off_at"] = 65.0, nil
-	checkSettings(t, "after choosing the forest", owner.settings(), settings)
-	owner.awaitShowing("forest", "schedule")
+	checkSettings(t, "after choosing the galaxy", owner.settings(), settings)
+	owner.awaitShowing("planets", "chosen")
 	left := d.card()["settings.json"]
 
 	owner.goBack(d)
-	checkSettings(t, "after going back", owner.settings(), withoutNewSettings(withoutTheForest(settings)))
+	checkSettings(t, "after going back", owner.settings(), withoutNewSettings(settings))
 	owner.awaitShowing("planets", "chosen")
-	owner.change(map[string]any{"layout": "planets"})
 	if d.card()["settings.json"] != left {
-		t.Error("going back, and picking the planets that show anyway, has rewritten settings.json")
+		t.Error("going back alone has rewritten settings.json")
 	}
-	d.checkBelongings("after going back", owner, had, forestComplaints...)
+	d.checkBelongings("after going back", owner, had)
+
+	owner.change(map[string]any{"brightness": 50.0})
+	settings["brightness"] = 50.0
+	checkSettings(t, "on the card after a change by the previous version", d.settingsOnCard(), settings)
 
 	owner.install(d, release.ID)
 	d.awaitKept(release.ID)
 	checkSettings(t, "after coming forward again", owner.settings(), settings)
-	owner.awaitShowing("forest", "schedule")
-	d.checkBelongings("after coming forward again", owner, had, forestComplaints...)
-
-	owner.change(map[string]any{"power": "off"})
-	awaitThat(t, "the moment of switching off", func() bool { return owner.settings()["switched_off_at"] != nil })
-	// As if that had been two days ago, so that the schedule has changed since when the previous version starts
-	settings["switched_off_at"] = time.Now().UTC().AddDate(0, 0, -2).Format(time.RFC3339)
-	owner.change(map[string]any{"switched_off_at": settings["switched_off_at"]})
-
-	owner.goBack(d)
-	// The settings to compare with were taken while the power was on, which it is again
-	awaitThat(t, "the previous version to save by itself", func() bool { return d.settingsOnCard()["power"] == "on" })
-	checkSettings(t, "on the card after the previous version saved by itself", d.settingsOnCard(),
-		withoutTheForest(settings))
 	owner.awaitShowing("planets", "chosen")
-	d.checkBelongings("after going back a second time", owner, had, slices.Repeat(forestComplaints, 2)...)
+	d.checkBelongings("after coming forward again", owner, had)
 }
 
-// Proves that a failed upgrade costs the owner nothing that the previous version knows, not even what they changed
-// during it: this release's real app runs, but its panel never answers, so its updater gives it up and the previous
-// version comes back and says why. It leaves the file as it is.
+// Proves that a failed upgrade costs the owner nothing, not even what they changed during it: this release's real app
+// runs, but its panel never answers, so its updater gives it up and the previous version comes back and says why. It
+// leaves the file as it is.
 //
-// An owner who chose the forest during the trial gets the planets. The first change that the previous version saves,
-// here the brightness, writes that into the file: the planets as the screen, and a schedule without the forest's times.
-// The next good release therefore comes up with the planets and that schedule. The settings of the forest itself, such
-// as its background and its clock, have stayed in the file, and are there when the owner chooses the forest again.
-func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesOnlyTheChoiceOfTheForest(t *testing.T) {
+// An owner who chose the galaxy during the trial gets the planets from the previous version, which does not know the
+// galaxy. The choice holds in the file, also when the previous version saves a change of its own, and the next good
+// release comes up with the galaxy.
+func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesNoChangeMadeMeanwhile(t *testing.T) {
 	t.Parallel()
 	programs := upgradePrograms(t)
 	d, owner, had := newOwnedDevice(t, programs)
@@ -678,7 +631,7 @@ func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesOnlyTheChoiceOfTheFo
 
 	settings := maps.Clone(had.settings)
 	maps.Copy(settings, newSettings)
-	settings = owner.chooseTheForest(settings)
+	settings = owner.chooseTheGalaxy(settings)
 	checkSettings(t, "during the trial", owner.settings(), settings)
 	left := d.card()["settings.json"]
 
@@ -695,15 +648,14 @@ func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesOnlyTheChoiceOfTheFo
 		!strings.Contains(result.Reason, "the app was not ready") {
 		t.Errorf("the dashboard is told %+v about the rollback, want that the app was not ready", result)
 	}
-	checkSettings(t, "after the rollback", owner.settings(), withoutNewSettings(withoutTheForest(settings)))
+	checkSettings(t, "after the rollback", owner.settings(), withoutNewSettings(settings))
 	owner.awaitShowing("planets", "chosen")
 	if d.card()["settings.json"] != left {
 		t.Error("the rollback alone has rewritten settings.json")
 	}
-	d.checkBelongings("after the rollback", owner, had, forestComplaints...)
+	d.checkBelongings("after the rollback", owner, had)
 
 	owner.change(map[string]any{"brightness": 50.0})
-	settings = withoutTheForest(settings)
 	settings["brightness"] = 50.0
 	// It was noted for the time off that ended during the trial, and any change after that clears it
 	settings["switched_off_at"] = nil
@@ -714,5 +666,5 @@ func TestAFailedUpgradeRollsBackToThePreviousVersionAndLosesOnlyTheChoiceOfTheFo
 	d.awaitKept(good.ID)
 	checkSettings(t, "after the second upgrade", owner.settings(), settings)
 	owner.awaitShowing("planets", "chosen")
-	d.checkBelongings("after the second upgrade", owner, had, forestComplaints...)
+	d.checkBelongings("after the second upgrade", owner, had)
 }

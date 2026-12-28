@@ -7,6 +7,20 @@ From 0.5.2 on, displays show an entry to their owners word for word, before an u
 most 12 of at most 240 characters. What it says in the tagged commit is what displays show. `dev/release-notes` reads it
 and fails, and the release with it, when an entry cannot be shown.
 
+## 0.5.4
+
+- The planets screen can now show our galaxy instead: the Milky Way seen from above, turning slowly round its
+  bright core.
+- Choose it on the dashboard under Corners and orbits, where it says In the middle, and go back to the planets
+  whenever you like.
+- The time and whatever you keep in the four corners stay where they are, and the galaxy dims round them so that
+  they stay easy to read.
+- Every so often a star in one of the galaxy's arms flares up and fades away again.
+- On the hour the galaxy's core swells for a moment and the time turns gold.
+- On Christmas Day and on a birthday the snow and the confetti fall over the galaxy too, while the lights and the
+  bunting along the edges stay with the planets.
+- If you ever go back to 0.5.3 it shows the planets, and the galaxy is there again after you update.
+
 ## 0.5.3
 
 - A new screen, Forest: a clock over an enchanted forest that never stands still, where mushrooms glow, animals
