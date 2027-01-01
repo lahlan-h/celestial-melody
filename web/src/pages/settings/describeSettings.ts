@@ -1,19 +1,24 @@
 // What each row of the Settings page says it is set to now.
 import type { Settings, Spotify, Status } from "../../api/types";
 import { formatCount, formatInterval } from "../../display/format";
-import { nameForest, nameMiddle, WIDGET_NAMES } from "../../display/options";
+import { nameForest, nameMiddle, readCorners, WIDGET_NAMES } from "../../display/options";
 import { describeSpan } from "./schedule";
 import { readUpdateNews, readUpdateState } from "./updateState";
 
 const nameAll = (names: readonly string[]) => new Intl.ListFormat("en-GB").format(names);
 
 export const describeCorners = (planets: Settings["planets"]): string => {
-  const used = planets.corners.filter((widget) => widget !== "none").map((widget) => WIDGET_NAMES[widget].toLowerCase());
+  const used = readCorners(planets).filter((widget) => widget !== "none").map((widget) => WIDGET_NAMES[widget].toLowerCase());
   return used.length === 0 ? "All four corners are empty" : `Round the ${nameMiddle(planets)}: ${nameAll(used)}`;
 };
 
 export const describeForest = ({ background, clock_shown: isClockShown }: Settings["forest"]): string =>
   `${nameForest(background)}, ${isClockShown ? "with" : "without"} a clock`;
+
+export const describeGarden = ({ clock_shown: isClockShown, count_shown: isCountShown }: Settings["garden"]): string => {
+  const written = [isClockShown && "the time", isCountShown && "the number of books"].filter((each) => each !== false);
+  return written.length === 0 ? "The garden alone" : `With ${nameAll(written)}`;
+};
 
 export const describePhotos = ({ interval_seconds: seconds }: Settings["photos"]): string =>
   `A new one every ${formatInterval(seconds)}`;

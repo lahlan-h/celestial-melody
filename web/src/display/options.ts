@@ -2,6 +2,7 @@ import type {
   ClockColor,
   ClockPosition,
   ClockSize,
+  Corners,
   CountdownCorner,
   Layout,
   Piece,
@@ -18,6 +19,7 @@ export const LAYOUT_NAMES: Record<Layout, string> = {
   planets: "Planets",
   weather: "Weather",
   forest: "Forest",
+  garden: "Garden",
   photos: "Photos",
   "now-playing": "Music",
 };
@@ -27,6 +29,7 @@ export const LAYOUT_PHRASES: Record<Layout, string> = {
   planets: "the planets",
   weather: "the weather",
   forest: "the forest",
+  garden: "the garden",
   photos: "photos",
   "now-playing": "music",
 };
@@ -58,13 +61,32 @@ export const WIDGET_NAMES: Record<Widget, string> = {
   sunrise: "Sunrise",
   sunset: "Sunset",
   moon: "Moon phase",
+  "books-read": "Books read",
+  "books-target": "Target read",
+  "books-left": "Books to go",
   none: "Empty",
 };
 
 export const WIDGETS = Object.keys(WIDGET_NAMES) as Widget[];
 
 /** Whether something stays dark in its corner until the display knows where it is. */
-export const needsPlace = (widget: Widget): boolean => !["none", "date", "moon"].includes(widget);
+export const needsPlace = (widget: Widget): boolean => !["none", "date", "moon"].includes(widget) && !isOfBooks(widget);
+
+/** Whether something in a corner counts books. */
+export const isOfBooks = (widget: Widget): boolean => widget.startsWith("books-");
+
+/** Whether something stays dark in its corner until there is a target for the year. */
+export const needsTarget = (widget: Widget): boolean => isOfBooks(widget) && widget !== "books-read";
+
+/**
+ * What the four corners show, with the widgets that count books where they stand in place of another. A display of the
+ * version before says nothing of those.
+ */
+export const readCorners = ({ corners, book_corners: ofBooks }: Settings["planets"]): Corners =>
+  corners.map((widget, index) => {
+    const inPlace = ofBooks?.[index] ?? "none";
+    return inPlace === "none" ? widget : inPlace;
+  }) as unknown as Corners;
 
 /** The corners as Settings.planets.corners has them, for the middle of a sentence. */
 export const CORNER_NAMES = ["top left", "top right", "bottom left", "bottom right"] as const;

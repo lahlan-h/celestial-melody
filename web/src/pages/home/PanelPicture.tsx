@@ -9,7 +9,7 @@ interface PanelPictureProps {
   /** The line under it, read out when it changes. */
   words: string;
   /** What can be tapped on the picture, placed by itself in the frame. */
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 /** The panel at the head of a screen's sheet, which stays in view while the choices go under it. */

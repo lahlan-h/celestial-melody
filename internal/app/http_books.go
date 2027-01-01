@@ -111,12 +111,14 @@ func (a *App) serveGardenOfYear(response http.ResponseWriter, request *http.Requ
 	}
 	inputs := a.director.InputsNow(a.display.now(), a.display.clockSynced.Load())
 	inputs.Garden = scene.GardenLook{}
+	read, reading, target := a.books.Counts(year)
 	if year != a.readingYear() {
 		// What is being read now is no bud of another year's garden
-		read, _, target := a.books.Counts(year)
-		inputs.Books = scene.NewBooks(read, 0, target)
+		reading = 0
 		inputs.Now, inputs.ClockSynced = time.Date(year, time.December, 31, 21, 0, 0, 0, inputs.Now.Location()), true
 	}
+	// The panel's own is up to a second behind the book that was just finished
+	inputs.Books = scene.NewBooks(read, reading, target)
 	var picture frame.Frame
 	scene.DrawGarden(&picture, &inputs)
 	writePNG(response, "no-store", &picture, frame.Width, frame.Height, darkLED)

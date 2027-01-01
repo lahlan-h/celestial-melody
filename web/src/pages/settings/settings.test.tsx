@@ -22,7 +22,7 @@ const SETTINGS: AllSettings = {
   layout: "photos",
   power: "on",
   switched_off_at: null,
-  planets: { view: "planets", orbits: true, trails: false, corners: ["date", "temperature", "weather", "moon"], christmas_countdown: "none" },
+  planets: { view: "planets", orbits: true, trails: false, corners: ["date", "temperature", "weather", "moon"], book_corners: ["none", "none", "none", "none"], christmas_countdown: "none" },
   forest: {
     background: "moonlit-hollow",
     clock_shown: true,
@@ -32,6 +32,7 @@ const SETTINGS: AllSettings = {
     clock_seconds: false,
     clock_date: false,
   },
+  garden: { clock_shown: true, count_shown: true },
   photos: { overlay: "none", interval_seconds: 30, order: "ordered", transition: "crossfade", info_every: 5 },
   clock: { twenty_four_hour: true },
   weather: { place: null, units: "celsius" },

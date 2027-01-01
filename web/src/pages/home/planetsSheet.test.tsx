@@ -7,18 +7,24 @@ import type { CountdownCorner, PlanetsView, Settings, SettingsPatch } from "../.
 import { clearResources } from "../../api/useResource";
 import SheetHost from "../../components/SheetHost";
 import { closeSheets, openSheet } from "../../router/sheets";
-import { fakeDisplay, render, settle } from "../../test/setup";
+import { click, fakeDisplay, render, settle } from "../../test/setup";
 import PlanetsSheet from "./sheets/planets";
 
-const open = async (isOffered: boolean, countdown: CountdownCorner = "none", view: PlanetsView = "planets") => {
+const open = async (
+  isOffered: boolean,
+  countdown: CountdownCorner = "none",
+  view: PlanetsView = "planets",
+  target: number | null = null,
+) => {
   let settings = {
-    planets: { view, orbits: true, trails: false, corners: ["date", "none", "weather", "none"], christmas_countdown: countdown },
+    planets: { view, orbits: true, trails: false, corners: ["date", "none", "weather", "none"], book_corners: ["none", "none", "none", "none"], christmas_countdown: countdown },
     weather: { place: { name: "Hobart" }, units: "celsius" },
   } as unknown as Settings;
   const requests = fakeDisplay(({ method, path, body }) => {
     if (path === "/api/status") {
       return { body: { time: { now: "2026-12-10T12:00:00+11:00" }, display: { christmas_countdown_offered: isOffered } } };
     }
+    if (path === "/api/books") return { body: { target } };
     if (method === "PATCH") settings = applyPatch(settings, body as SettingsPatch);
     return { body: settings };
   });
@@ -114,4 +120,25 @@ test("round the galaxy there are corners and the countdown, and neither orbits n
   expect(document.body.textContent).not.toContain("Show trails");
   expect(findCountdown()!.value).toBe("top-left");
   expect(readCorners()[0]).toBe("Top left: Christmas countdown");
+});
+
+const findWidget = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[aria-label="What the top left shows"] button')].find(
+    ({ textContent }) => textContent === name,
+  )!;
+
+test("a corner can count the books, and keeps what it held for when it does not", async () => {
+  const sent = await open(false, "none", "planets", 24);
+  await click("Books to go");
+  await settle();
+  expect(sent()).toEqual([
+    { planets: { corners: ["date", "none", "weather", "none"], book_corners: ["books-left", "none", "none", "none"] } },
+  ]);
+  expect(readCorners()[0]).toBe("Top left: Books to go");
+});
+
+test("without a target only the number of books can be counted, and the way to a target is there", async () => {
+  await open(false);
+  expect(["Books read", "Target read", "Books to go"].map((name) => findWidget(name).disabled)).toEqual([false, true, true]);
+  expect(document.body.textContent).toContain("stay blank until the year has a target.");
 });

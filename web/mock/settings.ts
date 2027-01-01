@@ -61,6 +61,7 @@ const DEFAULTS: Settings = {
     orbits: true,
     trails: false,
     corners: ["date", "temperature", "weather", "moon"],
+    book_corners: ["none", "none", "none", "none"],
     christmas_countdown: "none",
   },
   forest: {
@@ -72,6 +73,7 @@ const DEFAULTS: Settings = {
     clock_seconds: false,
     clock_date: false,
   },
+  garden: { clock_shown: true, count_shown: true },
   photos: { overlay: "none", interval_seconds: 30, order: "ordered", transition: "crossfade", info_every: 0 },
   clock: { twenty_four_hour: false },
   weather: { place: null, units: "celsius" },
@@ -219,8 +221,9 @@ const requireIdle = (world: World) => {
   if (readPhase(world) !== "idle") throw new Refusal(409, "the updater is busy");
 };
 
-const LAYOUTS = ["planets", "weather", "forest", "photos", "now-playing"];
+const LAYOUTS = ["planets", "weather", "forest", "garden", "photos", "now-playing"];
 const WIDGETS = ["none", "date", "temperature", "weather", "high-low", "sunrise", "sunset", "moon"];
+const BOOK_WIDGETS = ["none", "books-read", "books-target", "books-left"];
 const COUNTDOWN_CORNERS = ["none", "top-left", "top-right", "bottom-left", "bottom-right"];
 const CLOCK_POSITIONS = [
   "top-left", "top", "top-right", "left", "middle", "right", "bottom-left", "bottom", "bottom-right",
@@ -242,6 +245,9 @@ const findWrongField = (settings: Settings): string | null => {
   if (!["planets", "galaxy"].includes(planets.view)) return "planets.view is not one of its choices";
   if (planets.corners.length !== 4 || !planets.corners.every((widget) => WIDGETS.includes(widget))) {
     return "planets.corners must be four of the widgets there are";
+  }
+  if (planets.book_corners.length !== 4 || !planets.book_corners.every((widget) => BOOK_WIDGETS.includes(widget))) {
+    return "planets.book_corners must be four of the widgets that count books";
   }
   if (!COUNTDOWN_CORNERS.includes(planets.christmas_countdown)) {
     return "planets.christmas_countdown is not one of its choices";

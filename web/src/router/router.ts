@@ -2,11 +2,12 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { expectNoSheet, goBackThen, readAddress, readSheets, subscribeToHistory, whenStill, writeStep } from "./history";
 
-export const PAGES = ["home", "photos", "weather", "settings"] as const;
+export const PAGES = ["home", "books", "photos", "weather", "settings"] as const;
 export type PageName = (typeof PAGES)[number];
 
 export const PAGE_NAMES: Record<PageName, string> = {
   home: "Home",
+  books: "Books",
   photos: "Photos",
   weather: "Weather",
   settings: "Settings",

@@ -63,6 +63,8 @@ const PictureAction = ({
       );
     case "forest":
       return <TextButton text="Forest and clock" action={() => openSheet("forest")} />;
+    case "garden":
+      return <TextButton text="See your books" action={() => navigate("books")} />;
     case "photos":
       if (hasPhotos) return <SlideshowControls isPaused={display.paused} steer={steerSlideshow} disabled={!isOn} />;
       return hasEmptyAlbums ? (

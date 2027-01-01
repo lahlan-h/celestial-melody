@@ -54,8 +54,13 @@ test.each([
   );
 });
 
-test.each([true, false])("the forest shows dashes only with its clock: %s", (isClockShown) => {
-  const status = { ...WELL, time: { synced: false }, display: { showing: "forest", between: "" } } as unknown as Status;
-  const settings = { schedule: { enabled: false, entries: [] }, forest: { clock_shown: isClockShown } } as unknown as Settings;
+test.each([
+  ["forest", true],
+  ["forest", false],
+  ["garden", true],
+  ["garden", false],
+])("the %s shows dashes only with its clock: %s", (screen, isClockShown) => {
+  const status = { ...WELL, time: { synced: false }, display: { showing: screen, between: "" } } as unknown as Status;
+  const settings = { schedule: { enabled: false, entries: [] }, [screen]: { clock_shown: isClockShown } } as unknown as Settings;
   expect(describeTrouble(status, settings)?.includes("dashes")).toBe(isClockShown);
 });

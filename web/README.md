@@ -160,7 +160,7 @@ const albums = useResource<Album[]>("/api/albums");
 - `useStatus()` is the display's status, polled for everybody: never poll `/api/status` yourself. Call its
   `refresh()` after a change that alters what is showing.
 - Success that can be seen needs no message. `notify("Summer deleted", undo)` is for when the thing is gone. There is
-  one message at a time; with an Undo it waits behind a sheet, and it goes when another of the four pages is opened.
+  one message at a time; with an Undo it waits behind a sheet, and it goes when another page of the dial is opened.
 
 `useGate()` has what only some pages need: `session` (`dev`, `pin_set`, `version`), `checkSession()` after the PIN
 was set or changed, `expectRestart()` before asking for something that restarts the display, and `deviceWasReset()`

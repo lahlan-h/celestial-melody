@@ -270,13 +270,23 @@ test("the Moon has the brightness that the schedule asks for, and one set by han
   expect(moon().value).toBe("60");
 });
 
-test("the forest is one of five screens, and leads to its background and its clock", async () => {
+test("the forest is one of six screens, and leads to its background and its clock", async () => {
   const { told } = await open({});
   const screens = document.querySelectorAll('[aria-label="What the display shows"] button');
-  expect([...screens].map(({ textContent }) => textContent)).toEqual(["Planets", "Weather", "Forest", "Photos", "Music"]);
+  expect([...screens].map(({ textContent }) => textContent)).toEqual(["Planets", "Weather", "Forest", "Garden", "Photos", "Music"]);
   await click("Forest");
   await followPanel();
   expect(told()).toEqual([["/api/display", { layout: "forest" }]]);
   expect(readSentence()).toBe("Showing the forest.");
   expect([...document.querySelectorAll("button")].some(({ textContent }) => textContent === "Forest and clock")).toBe(true);
+});
+
+test("the garden leads to the books that it grows from", async () => {
+  const { told } = await open({});
+  await click("Garden");
+  await followPanel();
+  expect(told()).toEqual([["/api/display", { layout: "garden" }]]);
+  expect(readSentence()).toBe("Showing the garden.");
+  await click("See your books");
+  expect(window.location.hash).toBe("#/books");
 });

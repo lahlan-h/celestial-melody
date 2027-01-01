@@ -4,6 +4,7 @@
 // one for all of its requests, since each names the page that made it in its Referer header.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
+import { booksRoutes } from "../src/pages/books/mock.ts";
 import { photosRoutes } from "../src/pages/photos/mock.ts";
 import { weatherRoutes } from "../src/pages/weather/mock.ts";
 import { accessRoutes, isLocked, OPEN_PATHS } from "./access.ts";
@@ -18,7 +19,9 @@ const PORT = Number(process.env.PORT ?? 5190);
 const FRAME_MS = 1000 / 15;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
-const ROUTES = [...accessRoutes, ...statusRoutes, ...photosRoutes, ...weatherRoutes, ...settingsRoutes, ...artRoutes];
+const ROUTES = [
+  ...accessRoutes, ...statusRoutes, ...booksRoutes, ...photosRoutes, ...weatherRoutes, ...settingsRoutes, ...artRoutes,
+];
 const worlds = new Map<string, World>();
 
 const findWorld = (name: string): World => {

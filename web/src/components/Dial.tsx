@@ -65,7 +65,7 @@ const drawScale = (canvas: HTMLCanvasElement, place: number, stir: number) => {
   pen.stroke();
 };
 
-/** The way between the four pages, at the foot of the screen: a radio's dial with a star for each of them. */
+/** The way between the pages, at the foot of the screen: a radio's dial with a star for each of them. */
 const Dial = ({ hasUpdate }: { hasUpdate: boolean }) => {
   const { page, detail } = useRoute();
   const { isDarkMode } = useTheme();

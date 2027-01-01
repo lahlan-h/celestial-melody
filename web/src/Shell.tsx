@@ -7,6 +7,7 @@ import Frame from "./components/Frame";
 import SheetHost from "./components/SheetHost";
 import { useGate } from "./gateActions";
 import PageStage from "./motion/PageStage";
+import Books from "./pages/books";
 import Home from "./pages/home";
 import Photos from "./pages/photos";
 import Settings from "./pages/settings";
@@ -20,6 +21,7 @@ export type PageProps = Pick<Route, "detail" | "mode" | "query">;
 
 const PAGE_COMPONENTS: Record<PageName, (props: PageProps) => React.ReactNode> = {
   home: Home,
+  books: Books,
   photos: Photos,
   weather: Weather,
   settings: Settings,

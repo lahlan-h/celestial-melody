@@ -55,6 +55,10 @@ export const toScreenPicture = (layout: Layout, version: string | number): strin
 /** The picture of a forest without its clock. No setting shows in it, so it needs no version. */
 export const toForestPicture = (background: string): string => `/api/art/forests/${encodeURIComponent(background)}`;
 
+/** The picture of the garden of a year, without its clock. The version is anything that changes with the books. */
+export const toGardenPicture = (year: number, version: string): string =>
+  `/api/art/gardens/${year}?version=${encodeURIComponent(version)}`;
+
 /** The picture of what a corner can hold, drawn alone. The version is as for a screen. */
 export const toWidgetPicture = (widget: Widget, version: string | number): string =>
   `/api/art/widgets/${widget}?version=${encodeURIComponent(version)}`;

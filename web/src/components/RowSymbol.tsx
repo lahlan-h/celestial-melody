@@ -28,6 +28,13 @@ const SYMBOLS = {
       <circle className={styles.star} cx="15.2" cy="9.2" r="1.5" />
     </>
   ),
+  garden: (
+    <>
+      <path d="M12 21.5v-9M12 18.5c-3.6.3-5.6-1.3-6.3-4.3 3.6-.3 5.6 1.3 6.3 4.3zM12 20c3 .1 4.8-1.2 5.5-3.8-3-.1-4.8 1.2-5.5 3.8z" />
+      <circle cx="12" cy="7.5" r="4.9" />
+      <circle className={styles.star} cx="12" cy="7.5" r="2.3" />
+    </>
+  ),
   photos: (
     <>
       <rect x="3" y="4.5" width="18" height="15" rx="3" />

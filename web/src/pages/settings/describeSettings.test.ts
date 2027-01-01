@@ -1,13 +1,29 @@
 import { expect, test } from "vitest";
 
 import type { ScheduleEntry, Settings } from "../../api/types";
-import { describeCorners, describeForest, describeSchedule, describeSpecialDays, describeSpotify } from "./describeSettings";
+import { describeCorners, describeForest, describeGarden, describeSchedule, describeSpecialDays, describeSpotify } from "./describeSettings";
 
 test("the corners are named without the empty ones", () => {
   const planets = { view: "planets", corners: ["date", "none", "high-low", "moon"] } as unknown as Settings["planets"];
   expect(describeCorners(planets)).toBe("Round the planets: date, high and low and moon phase");
   expect(describeCorners({ ...planets, view: "galaxy" })).toBe("Round the galaxy: date, high and low and moon phase");
   expect(describeCorners({ ...planets, corners: ["none", "none", "none", "none"] })).toBe("All four corners are empty");
+});
+
+test("a corner that counts books is named by what it counts", () => {
+  const planets = {
+    view: "planets", corners: ["date", "none", "none", "moon"], book_corners: ["none", "none", "none", "books-left"],
+  } as unknown as Settings["planets"];
+  expect(describeCorners(planets)).toBe("Round the planets: date and books to go");
+});
+
+test.each([
+  [true, true, "With the time and the number of books"],
+  [true, false, "With the time"],
+  [false, true, "With the number of books"],
+  [false, false, "The garden alone"],
+])("a garden with its time %s and its number %s is described", (clock_shown, count_shown, words) => {
+  expect(describeGarden({ clock_shown, count_shown })).toBe(words);
 });
 
 test("the forest is named, with its clock or without", () => {

@@ -1,4 +1,5 @@
 import type { ClockColor, Layout, Widget } from "../src/api/types.ts";
+import { countBooks } from "../src/pages/books/mock.ts";
 import { image, Refusal, type Route } from "./http.ts";
 import { mix, paintCover, paintLandscape, toPNG, toSeeThroughPNG, type Color, type Painting } from "./picture.ts";
 import { displayTime, isCountdownOffered } from "./schedule.ts";
@@ -173,7 +174,28 @@ const drawForestClock = (world: World): Pixels => {
   return (x, y) => (texts.some((text) => isInText(text, x, y)) ? CLOCK_COLORS[forest.clock_color] : behind(x, y));
 };
 
-const isLayout = (name: string): name is Layout => ["planets", "weather", "forest", "photos", "now-playing"].includes(name);
+const FLOWERS: readonly Color[] = [[196, 186, 230], [230, 214, 190], [150, 190, 220], [214, 160, 190]];
+
+/** Stands in for a garden at night: a flower in the grass for every book, and a star above it. */
+const drawGarden = (read: number): Pixels => (x, y) => {
+  const book = (x * 7 + Math.floor(y / 4) * 13) % 47;
+  if (y > 44) return x % 4 === 1 && y % 4 === 1 && book < read ? FLOWERS[book % 4]! : [10, 30, 26];
+  if (Math.hypot(x - 50, y - 12) < 5) return [220, 220, 200];
+  return x % 5 === 2 && y % 4 === 2 && book < read ? [170, 180, 220] : [8, 12, 30];
+};
+
+/** Stands in for the Garden screen: the time above the garden, and the number of books below it. */
+const drawGardenScreen = (world: World): Pixels => {
+  const { clock_shown, count_shown } = world.settings.settings.garden;
+  const { read } = countBooks(world);
+  const time = { text: displayTime(world).slice(11, 16), left: 3, top: 3, scale: 1 };
+  const count = { text: String(read), left: 3, top: 56, scale: 1 };
+  const behind = drawGarden(read);
+  return (x, y) =>
+    (clock_shown && isInText(time, x, y)) || (count_shown && isInText(count, x, y)) ? [230, 220, 200] : behind(x, y);
+};
+
+const isLayout = (name: string): name is Layout => ["planets", "weather", "forest", "garden", "photos", "now-playing"].includes(name);
 
 /** Stands in for the screen a layout has now. */
 const drawLayout = (world: World, layout: Layout, now: number): Pixels => {
@@ -184,6 +206,8 @@ const drawLayout = (world: World, layout: Layout, now: number): Pixels => {
       return drawWeather(world);
     case "forest":
       return drawForestClock(world);
+    case "garden":
+      return drawGardenScreen(world);
     case "photos":
       return drawSlideshow(world, now);
     case "now-playing":
@@ -265,6 +289,9 @@ const WIDGETS: Record<Widget, Pixels> = {
   sunrise: halfSun([255, 210, 90]),
   sunset: halfSun([240, 110, 60]),
   moon: (x, y) => (Math.hypot(x - 4, y - 4) < 4.4 && Math.hypot(x - 1, y - 4) > 4.4 ? [225, 230, 240] : BLACK),
+  "books-read": number("7", 4, [214, 196, 240]),
+  "books-target": number("58", 0, [214, 196, 240]),
+  "books-left": number("5", 4, [214, 196, 240]),
 };
 
 const isWidget = (name: string): name is Widget => name in WIDGETS;
@@ -285,6 +312,10 @@ export const artRoutes: Route[] = [
     const background = params.background!;
     if (!FORESTS.includes(background)) throw new Refusal(404, "The display has no such forest.");
     return { type: "image/png", bytes: toPNG(toPainting(drawForest(background), SIZE, SIZE), SIZE, SIZE) };
+  }),
+  image("/api/art/gardens/:year", ({ world, params }) => {
+    const { read } = countBooks(world, Number(params.year));
+    return { type: "image/png", bytes: toPNG(toPainting(drawGarden(read), SIZE, SIZE), SIZE, SIZE) };
   }),
   image("/api/art/widgets/:widget", ({ params }) => {
     const widget = params.widget!;
