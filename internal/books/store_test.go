@@ -260,6 +260,51 @@ func TestAnyFileOpensAndNoWarningRepeatsWhatIsInIt(t *testing.T) {
 	}
 }
 
+// A card that will not give the file has not lost it: it is neither moved aside nor written over, and the books are
+// there again once it can be read.
+func TestAFileThatCannotBeReadStaysAsItIsUntilItCanBe(t *testing.T) {
+	directory := t.TempDir()
+	add(t, Open(directory), Book{Details: titled("Emma"), State: Planned})
+	path := filepath.Join(directory, FileName)
+	// A directory in its place opens and then refuses to be read, as a failing card does
+	if err := errors.Join(os.Rename(path, path+".kept"), os.Mkdir(path, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+
+	store := Open(directory)
+	if store.KeepsChanges() || len(store.Planned()) != 0 {
+		t.Error("it shows books or would take changes")
+	}
+	if _, err := store.Add(Book{Details: titled("Walden"), State: Planned}, today); !errors.Is(err, ErrCannotSave) {
+		t.Errorf("a change gives %v", err)
+	}
+	if _, err := os.Stat(path + ".unusable-1"); err == nil {
+		t.Error("it was moved aside")
+	}
+
+	if err := errors.Join(os.Remove(path), os.Rename(path+".kept", path)); err != nil {
+		t.Fatal(err)
+	}
+	if again := Open(directory); !again.KeepsChanges() || len(again.Planned()) != 1 {
+		t.Error("the books are not back once the card gives them")
+	}
+}
+
+func TestWhatAPowerCutLeftOfAChangeIsClearedAway(t *testing.T) {
+	directory := t.TempDir()
+	left, ofAnother := filepath.Join(directory, "."+FileName+".tmp-123"), filepath.Join(directory, ".settings.json.tmp-123")
+	if err := errors.Join(os.WriteFile(left, []byte("{"), 0o600), os.WriteFile(ofAnother, []byte("{"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	Open(directory)
+	if _, err := os.Stat(left); err == nil {
+		t.Error("the half-written file is still there")
+	}
+	if _, err := os.Stat(ofAnother); err != nil {
+		t.Error("a file that is not the books' is gone")
+	}
+}
+
 func TestAChangeThatCannotBeSavedIsNotMade(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "gone")
 	store := Open(directory)

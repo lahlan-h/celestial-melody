@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -24,8 +25,8 @@ const (
 	// FileName is the file inside the data directory.
 	FileName = "books.json"
 
-	// As many books as there can be take under 8 MB with the longest titles. The limit keeps a file that damage has
-	// made enormous from being read into the little memory the device has.
+	// As many books as there can be take 10.3 MB with the longest titles of signs that are written as six bytes each.
+	// The limit keeps a file that damage has made enormous from being read into the little memory the device has.
 	maximumFileBytes = 16 << 20
 )
 
@@ -61,8 +62,19 @@ type document map[string]json.RawMessage
 // understood is moved aside, and a single bad entry is passed over. Warnings says what had to be put right.
 func Open(directory string) *Store {
 	store := &Store{path: filepath.Join(directory, FileName)}
+	// A power cut in the middle of a change leaves what was being written
+	unfinished, _ := filepath.Glob(filepath.Join(directory, "."+FileName+".tmp-*"))
+	for _, path := range unfinished {
+		os.Remove(path)
+	}
+
 	found, err := store.read()
-	if err != nil {
+	switch {
+	case errors.Is(err, errNotRead):
+		// The file may well be whole, so it stays where it is, and nothing is changed that would be written over it
+		store.warn("%s could not be read, so no books are shown or changed until the next start: %v", store.path, err)
+		found, store.kept, store.unusable = &shelf{}, kept{}, err
+	case err != nil:
 		store.warn("%s is unusable, so there are no books: %v", store.path, err)
 		found, store.kept = &shelf{}, kept{}
 		store.moveAside()
@@ -70,6 +82,9 @@ func Open(directory string) *Store {
 	store.current.Store(found)
 	return store
 }
+
+// KeepsChanges is false when every change is refused, because the card would not give the books or take them.
+func (store *Store) KeepsChanges() bool { return store.unusable == nil }
 
 // Warnings lists what Open had to put right or could not do, for the log.
 func (store *Store) Warnings() []string { return store.warnings }
@@ -207,6 +222,10 @@ func (store *Store) change(alter func(next *shelf) error) error {
 	maps.Copy(next.targets, previous.targets)
 	if err := alter(next); err != nil {
 		return err
+	}
+	// Saving what is already saved would only wear the SD card
+	if reflect.DeepEqual(next.books, previous.books) && maps.Equal(next.targets, previous.targets) {
+		return nil
 	}
 	if store.unusable != nil {
 		return fmt.Errorf("%w (%w)", ErrCannotSave, store.unusable)
@@ -388,17 +407,23 @@ func positionOnly(err error) error {
 	return errors.New("it is of another shape")
 }
 
+// errNotRead is a file that the card would not give, which says nothing about what is in it.
+var errNotRead = errors.New("it could not be read")
+
 func readLimited(path string) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errNotRead, err)
 	}
 	defer file.Close()
 	content, err := io.ReadAll(io.LimitReader(file, maximumFileBytes+1))
-	if err == nil && len(content) > maximumFileBytes {
-		err = fmt.Errorf("it is larger than %d bytes", maximumFileBytes)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("%w: %w", errNotRead, err)
+	case len(content) > maximumFileBytes:
+		return nil, fmt.Errorf("it is larger than %d bytes", maximumFileBytes)
 	}
-	return content, err
+	return content, nil
 }
 
 // moveAside renames an unusable file to books.json.unusable-<n>, so that nothing overwrites it. Where that fails

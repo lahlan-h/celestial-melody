@@ -235,7 +235,7 @@ func (a *App) storageStatus(disk device.Reading[device.Disk]) storageStatus {
 // keepsChanges is false when what is changed is refused, or accepted and gone at the next start.
 func (a *App) keepsChanges() bool {
 	// Started without the card's data filesystem, the app has a directory in memory, which all of /run is
-	if a.settings.ReadOnly() || strings.HasPrefix(a.config.DataDirectory, "/run/") {
+	if a.settings.ReadOnly() || !a.books.KeepsChanges() || strings.HasPrefix(a.config.DataDirectory, "/run/") {
 		return false
 	}
 	// The filesystem can stop taking writes later on
