@@ -155,9 +155,13 @@ const request = async <T>(
   }
 };
 
+// The display refuses a change, and a search that sends it to the internet, without this header: a page on another
+// site cannot send it
+const OWN_HEADER = { "X-Celestial": "1" };
+
 /** Reads something from the display. */
 export const get = <T>(path: string, { signal }: RequestOptions = {}): Promise<T> =>
-  request<T>(path, {}, REQUEST_LIMIT_MS, signal);
+  request<T>(path, { headers: OWN_HEADER }, REQUEST_LIMIT_MS, signal);
 
 /** Changes something on the display. The header says "Saving…" meanwhile, unless the change is quiet. */
 export const send = <T>(
@@ -171,8 +175,7 @@ export const send = <T>(
     path,
     {
       method,
-      // The display refuses a change without the first header: a page on another site cannot send it
-      headers: { "X-Celestial": "1", "Content-Type": isImage ? body.type : "application/json" },
+      headers: { ...OWN_HEADER, "Content-Type": isImage ? body.type : "application/json" },
       body: isImage ? body : JSON.stringify(body),
       keepalive,
     },

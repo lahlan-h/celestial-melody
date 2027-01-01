@@ -45,6 +45,7 @@ test.each([
   ["photos", "weather", "clock", false],
   ["weather", "", "clock", false],
   ["now-playing", "", "clock", false],
+  ["garden", "", "clock", false],
   ["off", "", "clock", false],
 ])("without a schedule, a clock that isn't set is said to show as dashes only where there is a time: %s %s %s", (showing, between, overlay, hasTime) => {
   const status = { ...WELL, time: { synced: false }, display: { showing, between } } as unknown as Status;

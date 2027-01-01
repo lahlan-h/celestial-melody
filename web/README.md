@@ -111,8 +111,9 @@ const EditAlbum = ({ details }: SheetProps) => <Sheet title="Edit album">…{det
 | One of the panel's screens, forests or corner widgets | `PictureButton` |
 | Any number of several | `StarButton` |
 | The brightness | `MoonSlider`. It calls `setValue` when let go, so each call can be a save |
-| Typing | `Field`: `text`, `password`, `pin`, `search`, `time`, `date`, two in a `FieldPair`. Wrap them in a `form` |
+| Typing | `Field`: `text`, `digits`, `password`, `pin`, `search`, `time`, `date`, two in a `FieldPair`. Wrap them in a `form` |
 | A date that is a setting | `DateField`, which keeps it when the box is left; `hasTime` for a time of day with it |
+| A date in a form | `DateBox` |
 | The one main thing to do | `PrimaryButton`; without an `action` it submits its form |
 | Anything else to do | `TextButton`, `isDanger` for what takes something away. Several stand in `Actions` |
 | Anything hard to take back | A sheet that is a `ConfirmSheet`. It shows the wait and the failure itself |
@@ -160,7 +161,7 @@ const albums = useResource<Album[]>("/api/albums");
 - `useStatus()` is the display's status, polled for everybody: never poll `/api/status` yourself. Call its
   `refresh()` after a change that alters what is showing.
 - Success that can be seen needs no message. `notify("Summer deleted", undo)` is for when the thing is gone. There is
-  one message at a time; with an Undo it waits behind a sheet, and it goes when another of the four pages is opened.
+  one message at a time; with an Undo it waits behind a sheet, and it goes when another page of the dial is opened.
 
 `useGate()` has what only some pages need: `session` (`dev`, `pin_set`, `version`), `checkSession()` after the PIN
 was set or changed, `expectRestart()` before asking for something that restarts the display, and `deviceWasReset()`

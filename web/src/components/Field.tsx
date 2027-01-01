@@ -1,7 +1,8 @@
 import styles from "./Field.module.css";
 
 export interface FieldProps {
-  type: "text" | "pin" | "password" | "search" | "time" | "date" | "datetime-local";
+  /** "digits" is for a whole number. */
+  type: "text" | "digits" | "pin" | "password" | "search" | "time" | "date" | "datetime-local";
   label: string;
   value: string;
   setValue: (value: string) => void;
@@ -35,19 +36,20 @@ const Field = ({
   autoFocus,
 }: FieldProps) => {
   const isPin = type === "pin";
+  const isOfDigits = isPin || type === "digits";
 
   return (
     <label className={styles.field}>
       {label}
       <input
         className={isPin ? `${styles.box} ${styles.pin}` : styles.box}
-        type={isPin ? "password" : type}
-        inputMode={isPin ? "numeric" : undefined}
+        type={isPin ? "password" : isOfDigits ? "text" : type}
+        inputMode={isOfDigits ? "numeric" : undefined}
         maxLength={isPin ? PIN_LENGTH : maxLength}
         max={latest}
         value={value}
         placeholder={placeholder}
-        onChange={(event) => setValue(isPin ? event.target.value.replace(/\D/g, "") : event.target.value)}
+        onChange={(event) => setValue(isOfDigits ? event.target.value.replace(/\D/g, "") : event.target.value)}
         onBlur={onLeave}
         autoCapitalize={type === "text" && !isExact ? "sentences" : "none"}
         // A password manager must not offer the home Wi-Fi's password as the PIN, or keep either

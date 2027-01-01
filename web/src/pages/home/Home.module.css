@@ -89,6 +89,19 @@
   }
 }
 
+/* Six names side by side */
+@media (max-width: 420px) {
+  .screens {
+    --screen-name: var(--text-tiny);
+  }
+}
+
+@media (max-width: 370px) {
+  .screens {
+    --screen-name: 12px;
+  }
+}
+
 @media (max-width: 350px) {
   .controls {
     gap: 16px;

@@ -1,4 +1,5 @@
-import type { Corners, Widget } from "../../api/types";
+import type { Corners, Settings, Widget } from "../../api/types";
+import { isOfBooks, readCorners } from "../../display/options";
 
 interface Placed {
   corners: Corners;
@@ -15,4 +16,23 @@ export const placeWidget = (corners: Corners, corner: number, widget: Widget): P
     return index === swappedWith ? corners[corner]! : each;
   });
   return { corners: placed as unknown as Corners, swappedWith };
+};
+
+interface Filled extends Pick<Settings["planets"], "corners" | "book_corners"> {
+  swappedWith: number | null;
+}
+
+/**
+ * Puts something in a corner, as placeWidget does, and writes it as the settings keep it: what counts books stands in
+ * a list of its own, and the corner remembers what it held before. A version without books then still fills all four.
+ */
+export const fillCorner = (planets: Settings["planets"], corner: number, widget: Widget): Filled => {
+  const placed = placeWidget(readCorners(planets), corner, widget);
+  return {
+    corners: placed.corners.map((each, index) =>
+      isOfBooks(each) ? planets.corners[index]! : each,
+    ) as unknown as Corners,
+    book_corners: placed.corners.map((each) => (isOfBooks(each) ? each : "none")) as unknown as Corners,
+    swappedWith: placed.swappedWith,
+  };
 };

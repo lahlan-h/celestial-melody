@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { Corners } from "../../api/types";
-import { placeWidget } from "./corners";
+import type { Corners, Settings } from "../../api/types";
+import { fillCorner, placeWidget } from "./corners";
 
 const CORNERS: Corners = ["date", "temperature", "none", "moon"];
 
@@ -26,4 +26,24 @@ test("a corner is emptied without a swap, whichever others are empty", () => {
 
 test("choosing what is there already changes nothing", () => {
   expect(placeWidget(CORNERS, 3, "moon")).toEqual({ corners: CORNERS, swappedWith: null });
+});
+
+const NO_BOOKS: Corners = ["none", "none", "none", "none"];
+const PLANETS = { corners: CORNERS, book_corners: NO_BOOKS } as Settings["planets"];
+
+test("what counts books is kept apart, and its corner remembers what it held", () => {
+  const filled = fillCorner(PLANETS, 3, "books-read");
+  expect(filled).toEqual({ corners: CORNERS, book_corners: ["none", "none", "none", "books-read"], swappedWith: null });
+  expect(fillCorner({ ...PLANETS, ...filled }, 3, "sunset")).toEqual({
+    corners: ["date", "temperature", "none", "sunset"], book_corners: NO_BOOKS, swappedWith: null,
+  });
+});
+
+test("what counts books swaps with another corner as anything else does", () => {
+  const withBooks = { ...PLANETS, book_corners: ["books-left", "none", "none", "none"] } as Settings["planets"];
+  expect(fillCorner(withBooks, 1, "books-left")).toEqual({
+    corners: ["temperature", "temperature", "none", "moon"],
+    book_corners: ["none", "books-left", "none", "none"],
+    swappedWith: 0,
+  });
 });

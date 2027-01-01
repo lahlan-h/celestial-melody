@@ -10,6 +10,13 @@ test("the corners are named without the empty ones", () => {
   expect(describeCorners({ ...planets, corners: ["none", "none", "none", "none"] })).toBe("All four corners are empty");
 });
 
+test("a corner that counts books is named by what it counts", () => {
+  const planets = {
+    view: "planets", corners: ["date", "none", "none", "moon"], book_corners: ["none", "none", "none", "books-left"],
+  } as unknown as Settings["planets"];
+  expect(describeCorners(planets)).toBe("Round the planets: date and books to go");
+});
+
 test("the forest is named, with its clock or without", () => {
   const forest = { background: "moonlit-hollow", clock_shown: true } as Settings["forest"];
   expect(describeForest(forest)).toBe("Moonlit hollow, with a clock");

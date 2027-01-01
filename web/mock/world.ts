@@ -1,3 +1,4 @@
+import { createBooks, type BooksWorld } from "../src/pages/books/mock.ts";
 import { createPhotos, type PhotosWorld } from "../src/pages/photos/mock.ts";
 import { createWeather, type WeatherWorld } from "../src/pages/weather/mock.ts";
 import { createAccess, type AccessWorld } from "./access.ts";
@@ -9,6 +10,7 @@ export interface World {
   scenario: Scenario;
   startedAt: number;
   access: AccessWorld;
+  books: BooksWorld;
   photos: PhotosWorld;
   weather: WeatherWorld;
   settings: SettingsWorld;
@@ -20,6 +22,7 @@ export const createWorld = (scenario: Scenario): World => ({
   scenario,
   startedAt: Date.now(),
   access: createAccess(scenario),
+  books: createBooks(scenario),
   photos: createPhotos(scenario),
   weather: createWeather(scenario),
   settings: createSettings(scenario),

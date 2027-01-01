@@ -226,6 +226,13 @@ func changing(t *testing.T, method, address, body string) *http.Request {
 	return request
 }
 
+// asking is a question that passes the guard, as the dashboard puts one.
+func asking(path string) *http.Request {
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	request.Header.Set("X-Celestial", "1")
+	return request
+}
+
 // ask puts a request to the app as it arrives from a phone, which unlike this machine has to unlock.
 func (r *running) ask(request *http.Request) *httptest.ResponseRecorder {
 	request.RemoteAddr = "192.168.1.50:40000"

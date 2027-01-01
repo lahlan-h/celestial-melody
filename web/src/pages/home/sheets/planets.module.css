@@ -103,7 +103,7 @@
 }
 
 @media (max-height: 760px) {
-  /* Closer than rows are elsewhere, so that this sheet needs no scrolling */
+  /* Closer than rows are elsewhere, so that this sheet needs little scrolling */
   .switches {
     --row-height: 52px;
     --row-padding: 1px;

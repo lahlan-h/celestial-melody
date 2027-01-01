@@ -31,6 +31,7 @@ const (
 	planetsScene    = "planets"
 	earthScene      = "earth"
 	forestScene     = "forest"
+	gardenScene     = "garden"
 	photoScene      = "photo"
 	nowPlayingScene = "now-playing"
 	restScene       = "rest"
@@ -131,6 +132,7 @@ type Director struct {
 	// Handed in by other goroutines
 	plan    atomic.Pointer[Plan]
 	weather atomic.Pointer[scene.Weather]
+	books   atomic.Pointer[scene.Books]
 	playing atomic.Pointer[scene.Track]
 	notice  atomic.Pointer[Notice]
 	mark    atomic.Pointer[markOrder]
@@ -206,8 +208,8 @@ type Director struct {
 // New prepares a director that opens with the startup scene and then shows the planets until it is given
 // another plan. It fails when a scene it depends on does not exist.
 func New(config Config) (*Director, error) {
-	for _, name := range []string{startupScene, planetsScene, earthScene, forestScene, photoScene, nowPlayingScene,
-		restScene, noticeScene} {
+	for _, name := range []string{startupScene, planetsScene, earthScene, forestScene, gardenScene, photoScene,
+		nowPlayingScene, restScene, noticeScene} {
 		if _, err := config.NewScene(name); err != nil {
 			return nil, fmt.Errorf("the display cannot run: %w", err)
 		}
@@ -255,6 +257,10 @@ func (d *Director) SetPlaylist(photoIDs []string) {
 
 // SetWeather sets the weather, nil when there is none worth showing.
 func (d *Director) SetWeather(weather *scene.Weather) { d.weather.Store(weather) }
+
+// SetBooks sets how the year of reading stands. Another pointer has the garden open anew, so the same books must keep
+// the same one.
+func (d *Director) SetBooks(books *scene.Books) { d.books.Store(books) }
 
 // SetTrack sets what is playing, nil when nothing is. A track whose Cover is another pointer is shown as
 // another cover, so the same art must keep the same one.
@@ -334,7 +340,7 @@ func (d *Director) Picture(layout string, photo *frame.Frame, now time.Time, clo
 // InputsNow is what a scene is told about this moment, for a picture that is drawn apart from the display.
 func (d *Director) InputsNow(now time.Time, clockSynced bool) scene.Inputs {
 	inputs := scene.Inputs{TicksPerSecond: 1, Now: now, ClockSynced: clockSynced,
-		Weather: d.weather.Load(), Track: d.playing.Load()}
+		Weather: d.weather.Load(), Books: d.books.Load(), Track: d.playing.Load()}
 	d.plan.Load().fill(&inputs)
 	return inputs
 }
@@ -566,6 +572,7 @@ func (d *Director) takeInputs(plan *Plan, now time.Time, clockSynced bool, ticks
 	d.inputs.Now = now
 	d.inputs.ClockSynced = clockSynced
 	d.inputs.Weather = d.weather.Load()
+	d.inputs.Books = d.books.Load()
 	d.inputs.Track = d.track
 	plan.fill(&d.inputs)
 }
@@ -599,6 +606,8 @@ func sceneOf(layout string, track *scene.Track) string {
 		return earthScene
 	case Forest:
 		return forestScene
+	case Garden:
+		return gardenScene
 	case Photos:
 		return photoScene
 	case NowPlaying:

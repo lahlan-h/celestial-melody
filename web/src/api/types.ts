@@ -12,11 +12,22 @@ export interface Session {
   pin_set: boolean;
 }
 
-export type Layout = "planets" | "weather" | "forest" | "photos" | "now-playing";
+export type Layout = "planets" | "weather" | "forest" | "garden" | "photos" | "now-playing";
 /** What the Planets screen has in its middle: the sun and its planets, or the Milky Way from above. */
 export type PlanetsView = "planets" | "galaxy";
+/** The widgets that count books: how many were read this year, their share of the target, and how many it still takes. */
+export type BookWidget = "books-read" | "books-target" | "books-left";
 /** What a corner of the Planets screen can hold. */
-export type Widget = "none" | "date" | "temperature" | "weather" | "high-low" | "sunrise" | "sunset" | "moon";
+export type Widget =
+  | "none"
+  | "date"
+  | "temperature"
+  | "weather"
+  | "high-low"
+  | "sunrise"
+  | "sunset"
+  | "moon"
+  | BookWidget;
 /** The four corners: top left, top right, bottom left, bottom right. */
 export type Corners = readonly [Widget, Widget, Widget, Widget];
 /** The corner of the Planets screen that counts the days until Christmas. */
@@ -209,7 +220,10 @@ export interface Settings {
     /** Neither orbits nor trails are drawn round the galaxy. */
     orbits: boolean;
     trails: boolean;
+    /** Never a widget that counts books. Those are in book_corners. */
     corners: Corners;
+    /** Each stands in place of what the same corner holds otherwise. Only "none" and the widgets that count books. */
+    book_corners: Corners;
     /** While it is offered it stands in place of what that corner holds, and otherwise it does nothing. */
     christmas_countdown: CountdownCorner;
   };
@@ -257,6 +271,45 @@ export type SettingsPatch = {
   /** `was` is the list that the new one was made from. If the display holds another by now, it answers 409. */
   schedule?: { was?: readonly ScheduleEntry[] };
 };
+
+export type BookState = "read" | "reading" | "planned";
+
+export interface Book {
+  id: string;
+  title: string;
+  /** Empty when nobody knows it. */
+  author: string;
+  /** The year it came out, below zero for one before our era, or null when it is not known. */
+  first_published: number | null;
+  state: BookState;
+  /** "YYYY-MM-DD", of a book that is read. It decides the year that the book counts for. */
+  finished_on: string | null;
+  added_at: string;
+}
+
+/** What the search finds of a book. */
+export type FoundBook = Pick<Book, "title" | "author" | "first_published">;
+
+/** The answer of /api/books. */
+export interface Books {
+  /** This year at the display. While its clock is not set the last year with anything in it, or null for none. */
+  year: number | null;
+  /** How many books are to be read in that year, or null for no target. */
+  target: number | null;
+  /** Those finished in that year, the latest first. */
+  read: Book[];
+  reading: Book[];
+  planned: Book[];
+  /** The other years, the latest first. */
+  years: { year: number; target: number | null; read: number }[];
+}
+
+/** The answer of /api/books/years/<year>. */
+export interface YearOfBooks {
+  year: number;
+  target: number | null;
+  books: Book[];
+}
 
 /** The forests there are, by their names in kebab case, in the order they are offered. */
 export interface Forests {

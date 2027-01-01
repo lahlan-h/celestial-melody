@@ -1,8 +1,8 @@
 <h1 align="center">celestial-melody</h1>
 
 <p align="center">
-  A wall-mounted 64×64 LED display for the planets, the weather, a living forest, your photos<br>
-  and whatever is playing on Spotify.
+  A wall-mounted 64×64 LED display for the planets, the weather, a living forest, a garden that grows<br>
+  with the books you read, your photos and whatever is playing on Spotify.
 </p>
 
 <p align="center">
@@ -20,9 +20,9 @@
 
 <div align="center">
 
-| Planets | Weather | Forest | Photos | Music |
-| :---: | :---: | :---: | :---: | :---: |
-| <img src=".github/readme/planets.png" alt="The solar system with the date, temperature and time" width="160"> | <img src=".github/readme/weather.png" alt="Australia from space under a fair sky" width="160"> | <img src=".github/readme/forest.png" alt="A misty green forest with the time over it" width="160"> | <img src=".github/readme/photos.png" alt="A photo of a sunset with the time and weather on top" width="160"> | <img src=".github/readme/music.png" alt="A turning record wearing an album cover" width="160"> |
+| Planets | Weather | Forest | Garden | Photos | Music |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| <img src=".github/readme/planets.png" alt="The solar system with the date, temperature and time" width="160"> | <img src=".github/readme/weather.png" alt="Australia from space under a fair sky" width="160"> | <img src=".github/readme/forest.png" alt="A misty green forest with the time over it" width="160"> | <img src=".github/readme/garden.png" alt="A garden of pale flowers round a pond at night, under the moon and three figures of stars" width="160"> | <img src=".github/readme/photos.png" alt="A photo of a sunset with the time and weather on top" width="160"> | <img src=".github/readme/music.png" alt="A turning record wearing an album cover" width="160"> |
 
 </div>
 
@@ -30,6 +30,9 @@
   the Milky Way from above, turning slowly.
 - **Weather.** The weather over Australia, seen from space.
 - **Forest.** An enchanted forest that never stands still, with a clock over it or without one.
+- **Garden.** A garden at night, under the moon as it is tonight. Every book finished this year opens a flower and
+  lights a star, and at twice the year's target all of it is in flower. The books are looked up in Open Library or
+  typed in.
 - **Photos.** Albums added from a phone, shown as a slideshow.
 - **Music.** What is playing on Spotify, as a turning record.
 - **A schedule.** A different screen, or none, at set times of day, each at its own brightness.

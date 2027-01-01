@@ -1,7 +1,6 @@
 import { useState } from "react";
 
-import { isIos } from "../isIos";
-import DateMenus from "./DateMenus";
+import DateBox, { FIRST_YEAR } from "./DateBox";
 import Field from "./Field";
 import styles from "./Field.module.css";
 import Problem from "./Problem";
@@ -17,9 +16,6 @@ interface DateFieldProps {
   /** Asks for the time of day as well: the date is then "YYYY-MM-DDTHH:MM". */
   hasTime?: boolean;
 }
-
-/** The display knows none before it. */
-const FIRST_YEAR = "1900";
 
 /**
  * A date that can be left empty. It is kept once the box is left, because it is not whole until its last digit.
@@ -52,24 +48,22 @@ const DateField = ({ label, date, setDate, latest, hasTime = false }: DateFieldP
           keep(draft);
         }}
       >
-        {isIos() && !hasTime ? (
-          <DateMenus
-            label={label}
-            value={draft ?? date ?? ""}
-            setValue={(chosen) => {
-              setDraft(chosen);
-              keep(chosen);
-            }}
-            firstYear={Number(FIRST_YEAR)}
-            lastYear={latest ? Number(latest.slice(0, 4)) : new Date().getFullYear()}
-          />
-        ) : (
+        {hasTime ? (
           <Field
-            type={hasTime ? "datetime-local" : "date"}
+            type="datetime-local"
             label={label}
             latest={latest}
             value={draft ?? date ?? ""}
             setValue={replaceDraft}
+            onLeave={() => keep(draft)}
+          />
+        ) : (
+          <DateBox
+            label={label}
+            latest={latest}
+            value={draft ?? date ?? ""}
+            setValue={replaceDraft}
+            onWhole={keep}
             onLeave={() => keep(draft)}
           />
         )}

@@ -77,3 +77,28 @@ func TestUploadsTakeAPhotoAndNothingElse(t *testing.T) {
 		}
 	}
 }
+
+func TestAskingTakesTheHeaderAndNoBody(t *testing.T) {
+	handler := Asking(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	for _, test := range []struct {
+		host, header string
+		wantStatus   int
+	}{
+		{"192.168.1.20", "1", http.StatusOK},
+		{"celestial.local", "1", http.StatusOK},
+		{"192.168.1.20", "", http.StatusForbidden},
+		{"192.168.1.20", "0", http.StatusForbidden},
+		{"celestial.example.com", "1", http.StatusForbidden},
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/?q=anything", nil)
+		request.Host = test.host
+		if test.header != "" {
+			request.Header.Set(HeaderName, test.header)
+		}
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		if recorder.Code != test.wantStatus {
+			t.Errorf("host %q with header %q answered %d, want %d", test.host, test.header, recorder.Code, test.wantStatus)
+		}
+	}
+}

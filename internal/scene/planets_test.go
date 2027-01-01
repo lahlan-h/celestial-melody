@@ -80,7 +80,7 @@ var planetsRuns = func() []planetsRun {
 	// At the time that takes the most room
 	for _, widget := range Widgets()[1:] {
 		inputs := evening(everywhere(widget))
-		inputs.Now = at(22, 48)
+		inputs.Now, inputs.Books = at(22, 48), NewBooks(42, 1, 100)
 		runs = append(runs, planetsRun{name: "every-corner-" + widget.String(), inputs: inputs, golden: still})
 	}
 	return runs

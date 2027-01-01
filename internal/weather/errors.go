@@ -33,6 +33,9 @@ var reasons = map[ErrorKind]string{
 	Malformed:   "The weather service sent an answer the display couldn't read.",
 }
 
+// ServiceIsBusy is what is said of a request that the service, or the display before it, has no place for.
+var ServiceIsBusy = reasons[RateLimited]
+
 // Error is every failure of a request. Its text is a sentence for the dashboard; Cause is for the log.
 type Error struct {
 	Kind  ErrorKind

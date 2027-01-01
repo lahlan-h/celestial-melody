@@ -42,7 +42,7 @@ const (
 type Settings struct {
 	// Brightness is the panel brightness in percent, 1 to 100.
 	Brightness int `json:"brightness"`
-	// Layout is what the display shows: "planets", "weather", "forest", "photos" or "now-playing".
+	// Layout is what the display shows: "planets", "weather", "forest", "garden", "photos" or "now-playing".
 	Layout string `json:"layout"`
 	// Power is "on", or "off" for a panel that was switched off by hand. The app switches it back on at the
 	// schedule's next change.
@@ -74,6 +74,9 @@ type Planets struct {
 	// ChristmasCountdown is the corner that counts the days until Christmas from 30 November to 24 December, one
 	// of CountdownCorners. It is kept apart from Corners, which a version that knows no countdown could not read.
 	ChristmasCountdown string `json:"christmas_countdown"`
+	// BookCorners are the widgets of the books, each in place of the one that Corners has in the same corner. They are
+	// kept apart for the same reason: 0.5.4 would lose all four corners over one widget that it does not know.
+	BookCorners [4]scene.Widget `json:"book_corners"`
 }
 
 // PlanetsViews are what the solar-system clock can show in its middle: the sun and its planets as they stand

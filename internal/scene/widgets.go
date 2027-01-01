@@ -62,6 +62,16 @@ var (
 	settingSun = newStamp(horizonInks, "hhhhh", ".....", "ooooo", ".ooo.", "..o..")
 )
 
+var (
+	bookInks = map[byte]frame.Color{'p': {R: 196, G: 176, B: 255}, 'c': {R: 255, G: 190, B: 72}, 'g': {R: 28, G: 130, B: 72},
+		'b': {R: 196, G: 172, B: 128}}
+	// An open flower for the books that were read, the book itself for how far they have come, and a bud for those
+	// that are still to open
+	widgetBloom = newStamp(bookInks, ".p.p.", "ppppp", ".pcp.", "ppppp", ".p.p.")
+	widgetBook  = newStamp(bookInks, "bbb.bbb", "b..b..b", "b..b..b", "bb.b.bb", "..bbb..")
+	widgetBud   = newStamp(bookInks, "..p..", ".ppp.", ".gpg.", "g.g.g", ".ggg.")
+)
+
 // DrawWidget draws a widget alone, in the box of WidgetWidth by WidgetHeight at the frame's top left. One that
 // has nothing true to say draws nothing.
 func DrawWidget(f *frame.Frame, widget Widget, in *Inputs) { drawWidget(f, topLeft, widget, in) }
@@ -105,6 +115,19 @@ func drawWidget(f *frame.Frame, place corner, widget Widget, in *Inputs) {
 		if in.Weather != nil {
 			place.drawSunTime(f, in.Weather.Sunset, settingSun, in)
 		}
+	case WidgetBooksRead:
+		if in.Books != nil {
+			place.drawBooks(f, in.Books.Read, "", widgetBloom)
+		}
+	case WidgetBooksTarget:
+		if in.Books != nil && in.Books.Target > 0 {
+			// Once the target is met all of it is read, and 200% would not keep clear of the time
+			place.drawBooks(f, min(in.Books.Read*100/in.Books.Target, 100), "%", widgetBook)
+		}
+	case WidgetBooksLeft:
+		if in.Books != nil && in.Books.Target > 0 {
+			place.drawBooks(f, max(0, in.Books.Target-in.Books.Read), "", widgetBud)
+		}
 	}
 }
 
@@ -125,6 +148,16 @@ func (c corner) drawSunTime(f *frame.Frame, when time.Time, picture *stamp, in *
 	written := writeTime(when.Hour(), when.Minute(), in.TwentyFourHour)
 	figures, top := written.figures.text(), c.top(WidgetHeight)
 	compactFace.draw(f, c.left(compactFace.width(figures)), top, figures, widgetColor)
+	picture.draw(f, c.left(picture.width), top+secondLine)
+}
+
+// drawBooks writes a number of the year's reading over a picture of what it counts.
+func (c corner) drawBooks(f *frame.Frame, number int, unit string, picture *stamp) {
+	var written phrase
+	written.addNumber(number)
+	written.add(unit)
+	top := c.top(WidgetHeight)
+	compactFace.draw(f, c.left(compactFace.width(written.text())), top, written.text(), widgetColor)
 	picture.draw(f, c.left(picture.width), top+secondLine)
 }
 

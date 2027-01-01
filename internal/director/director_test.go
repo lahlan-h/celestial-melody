@@ -339,7 +339,8 @@ func TestTheSceneIsGivenTheForestLook(t *testing.T) {
 
 func TestEachLayoutHasItsScene(t *testing.T) {
 	for layout, want := range map[string]string{
-		Planets: planetsScene, Weather: earthScene, Forest: forestScene, Photos: photoScene, NowPlaying: restScene,
+		Planets: planetsScene, Weather: earthScene, Forest: forestScene, Garden: gardenScene, Photos: photoScene,
+		NowPlaying: restScene,
 	} {
 		plan := basicPlan()
 		plan.Layout = layout
@@ -666,6 +667,7 @@ func TestRenderDoesNotAllocateInAnySteadyState(t *testing.T) {
 		{"the planets", Planets, quiet, planetsScene},
 		{"the weather", Weather, quiet, earthScene},
 		{"the forest", Forest, quiet, forestScene},
+		{"the garden", Garden, quiet, gardenScene},
 		{"the planets for want of photos", Photos, func(r *rig) { r.SetPlaylist(nil) }, planetsScene},
 		{"music", Photos, func(r *rig) { r.SetTrack(track(true)) }, nowPlayingScene},
 		{"music that has stopped", Photos, func(r *rig) {
@@ -721,14 +723,20 @@ func TestAPictureOfAnyLayoutIsDrawnApartFromTheDisplay(t *testing.T) {
 	plan := basicPlan()
 	plan.Fahrenheit = true
 	inBubble(t, plan, []string{"a"}, func(t *testing.T, r *rig) {
+		books := scene.NewBooks(3, 1, 24)
 		r.SetWeather(&scene.Weather{Temperature: 21})
+		r.SetBooks(books)
 		r.frames(20)
+		if r.given.Books != books {
+			t.Error("the display does not draw from the books it was handed")
+		}
 		shown := r.picture
 		for _, test := range []struct {
 			layout, drawn string
 			track         *scene.Track
 		}{
 			{Planets, planetsScene, nil}, {Weather, earthScene, nil}, {Forest, forestScene, nil},
+			{Garden, gardenScene, nil},
 			{Photos, photoScene, nil}, {NowPlaying, restScene, nil}, {NowPlaying, nowPlayingScene, track(false)},
 		} {
 			r.SetTrack(test.track)
@@ -743,7 +751,7 @@ func TestAPictureOfAnyLayoutIsDrawnApartFromTheDisplay(t *testing.T) {
 			if r.drawn != test.drawn || picture.At(0, 0) != want {
 				t.Errorf("%s is drawn by %q", test.layout, r.drawn)
 			}
-			if in := r.given; in.Weather == nil || in.Weather.Temperature != 21 || !in.Fahrenheit || in.ClockSynced {
+			if in := r.given; in.Weather == nil || in.Books != books || in.Weather.Temperature != 21 || !in.Fahrenheit || in.ClockSynced {
 				t.Errorf("%s was given %+v", test.layout, in)
 			}
 		}

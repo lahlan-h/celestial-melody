@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -8,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -456,5 +459,66 @@ func TestAResetDoesNotKeepTheSetupsCodeWaitingForAPiece(t *testing.T) {
 	r.shows("setup", "setup")
 	if waited := time.Since(began); waited > 5*time.Second {
 		t.Errorf("the code came after %v", waited)
+	}
+}
+
+// A link or an image on any website can send a GET to the display from a browser at home, but not the dashboard's
+// header with it.
+func TestAnotherWebsiteCannotMakeTheDisplaySearchNorManyPhonesAtOnce(t *testing.T) {
+	for _, search := range []struct {
+		name, path, service, nothingFound string
+		atOnce                            int32
+	}{
+		{"for a book", "/api/books/search?q=anything", "openlibrary.org", `{"docs":[]}`, simultaneousBookSearches},
+		{"for a place", "/api/weather/places?q=anything", "geocoding-api.open-meteo.com", `{}`,
+			simultaneousPlaceSearches},
+	} {
+		t.Run(search.name, func(t *testing.T) {
+			var now, most, asked atomic.Int32
+			r := startConfigured(t, Config{DataDirectory: t.TempDir(), Transport: roundTripper(
+				func(request *http.Request) (*http.Response, error) {
+					if request.URL.Host != search.service {
+						return noInternet(request)
+					}
+					asked.Add(1)
+					if at := now.Add(1); at > most.Load() {
+						most.Store(at)
+					}
+					defer now.Add(-1)
+					select {
+					case <-time.After(300 * time.Millisecond):
+					case <-request.Context().Done():
+						return nil, request.Context().Err()
+					}
+					return answerWith(http.StatusOK, []byte(search.nothingFound))
+				})}, nil)
+
+			foreign := r.ask(httptest.NewRequest(http.MethodGet, search.path, nil))
+			if foreign.Code != http.StatusForbidden || asked.Load() != 0 {
+				t.Errorf("another website's request answered %d and made the display ask the service %d times",
+					foreign.Code, asked.Load())
+			}
+
+			var phones sync.WaitGroup
+			for range 60 {
+				phones.Go(func() { r.ask(asking(search.path)) })
+			}
+			phones.Wait()
+			if most.Load() > search.atOnce {
+				t.Errorf("%d searches were under way at the service at once", most.Load())
+			}
+			if asked.Load() == 0 {
+				t.Error("no phone's search reached the service")
+			}
+
+			// A phone that hangs up ends its search
+			ctx, hangUp := context.WithTimeout(t.Context(), 20*time.Millisecond)
+			defer hangUp()
+			began := time.Now()
+			r.ask(asking(search.path).WithContext(ctx))
+			if time.Since(began) > 200*time.Millisecond {
+				t.Error("a search went on without its phone")
+			}
+		})
 	}
 }

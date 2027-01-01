@@ -261,6 +261,19 @@ func TestThePlanCarriesTheForestLook(t *testing.T) {
 	}
 }
 
+func TestThePlanPutsTheWidgetsOfTheBooksInTheirCornersRoundThePlanetsAndTheGalaxy(t *testing.T) {
+	a := &App{settings: settings.Load(t.TempDir())}
+	for _, view := range settings.PlanetsViews {
+		chosen := settings.Defaults()
+		chosen.Planets.View = view
+		chosen.Planets.BookCorners = [4]scene.Widget{1: scene.WidgetBooksRead, 2: scene.WidgetBooksTarget}
+		want := [4]scene.Widget{scene.WidgetDate, scene.WidgetBooksRead, scene.WidgetBooksTarget, scene.WidgetMoon}
+		if got := a.planOf(chosen).Planets.Corners; got != want {
+			t.Errorf("the corners round the %s are %v, want %v", view, got, want)
+		}
+	}
+}
+
 func TestThePlanCarriesThePlanetsLookAndTheDaysThatAreDressedUp(t *testing.T) {
 	a := &App{settings: settings.Load(t.TempDir())}
 	chosen := settings.Defaults()

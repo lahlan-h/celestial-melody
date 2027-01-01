@@ -7,6 +7,28 @@ From 0.5.2 on, displays show an entry to their owners word for word, before an u
 most 12 of at most 240 characters. What it says in the tagged commit is what displays show. `dev/release-notes` reads it
 and fails, and the release with it, when an entry cannot be shown.
 
+## 0.6.0
+
+- A new screen, Garden: a walled garden at night that grows with the books you read this year, under the moon as it
+  is tonight.
+- Every book you finish adds to it, a flower and a star at first, and the number you have read stands in the top
+  right corner.
+- The new Books page of the dashboard keeps what you have read, what you are reading and what you plan to read,
+  and a book can be moved or removed at any time.
+- Adding a book looks it up in Open Library and fills in the rest, and you can always type it in yourself, also
+  without the internet.
+- You can set a target for the year: at each quarter of the way the newest stars join into a figure, and at the
+  target the great lily on the pond opens.
+- Read on to twice your target and the whole garden stands in flower under a sky full of stars, where each book
+  after that lights one more.
+- Three new widgets for the corners of the planets screen say how many books you have read, how much of your
+  target that is and how many are left.
+- On 1 January the garden begins again, and earlier years stay on the Books page with their books and their
+  gardens.
+- The garden needs no internet, and only what you type into the search is sent to Open Library.
+- If you ever go back to 0.5.4 it shows the planets instead of the garden and keeps every book, and after updating
+  again you may have to choose the garden and its times in the schedule once more.
+
 ## 0.5.4
 
 - The planets screen can now show our galaxy instead: the Milky Way seen from above, turning slowly round its

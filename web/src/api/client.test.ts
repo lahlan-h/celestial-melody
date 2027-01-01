@@ -13,13 +13,13 @@ const failureOf = async (request: Promise<unknown>): Promise<ApiError> => {
   throw new Error("the request did not fail");
 };
 
-test("every change carries the display's own header, and a question does not", async () => {
+test("every request carries the display's own header", async () => {
   const requests = fakeDisplay(() => ({}));
   await get("/api/albums");
   await send("DELETE", "/api/albums/1");
   await send("POST", "/api/albums/1/photos", new Blob(["photo"], { type: "image/jpeg" }));
 
-  expect(requests[0]!.headers).not.toHaveProperty("X-Celestial");
+  expect(requests[0]!.headers).toEqual({ "X-Celestial": "1" });
   expect(requests[1]!.headers).toEqual({ "X-Celestial": "1", "Content-Type": "application/json" });
   expect(requests[2]!.headers).toEqual({ "X-Celestial": "1", "Content-Type": "image/jpeg" });
 });

@@ -1,0 +1,5 @@
+/* Three screen pixels for each lamp */
+.picture {
+  width: 192px;
+  margin: 0 auto 12px;
+}

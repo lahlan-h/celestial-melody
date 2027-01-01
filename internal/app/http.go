@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/netip"
 
+	"github.com/lahlan-h/celestial-melody/internal/books"
 	"github.com/lahlan-h/celestial-melody/internal/httpguard"
+	"github.com/lahlan-h/celestial-melody/internal/weather"
 	"github.com/lahlan-h/celestial-melody/internal/webui"
 )
 
@@ -37,6 +39,10 @@ func (a *App) Handler() http.Handler {
 	}
 	openChanging := func(pattern string, handler http.HandlerFunc) {
 		mux.Handle(pattern, httpguard.StateChanging(handler))
+	}
+	// A search sends the display to the internet for whoever asks: only the dashboard may, so many at a time
+	searching := func(pattern string, places chan struct{}, busy string, handler http.HandlerFunc) {
+		mux.Handle(pattern, a.behindPIN(httpguard.Asking(inTurn(places, busy, handler))))
 	}
 
 	mux.Handle("/", webui.Handler())
@@ -68,14 +74,24 @@ func (a *App) Handler() http.Handler {
 	locked("GET /api/albums/{album}", a.serveAlbum)
 	changing("PATCH /api/albums/{album}", a.saving(a.changeAlbum))
 	changing("DELETE /api/albums/{album}", a.deleteAlbum)
-	mux.Handle("POST /api/albums/{album}/photos", a.behindPIN(httpguard.Upload(http.HandlerFunc(a.addPhoto))))
+	mux.Handle("POST /api/albums/{album}/photos",
+		a.behindPIN(httpguard.Upload(inTurn(a.uploads, busySentence, a.addPhoto))))
 	changing("DELETE /api/albums/{album}/photos/{photo}", a.removePhoto)
 	changing("PUT /api/albums/{album}/order", a.saving(a.reorderAlbum))
 	locked("GET /api/photos/{photo}/image", a.servePhoto(a.library.OpenImage))
 	locked("GET /api/photos/{photo}/thumb", a.servePhoto(a.library.OpenThumbnail))
 
+	locked("GET /api/books", inTurn(a.bookLists, busyWithBooks, a.serveBooks))
+	changing("POST /api/books", a.saving(a.addBook))
+	changing("PATCH /api/books/{book}", a.saving(a.changeBook))
+	changing("DELETE /api/books/{book}", a.removeBook)
+	changing("PUT /api/books/target", a.saving(a.setReadingTarget))
+	searching("GET /api/books/search", a.bookSearches, books.SearchIsBusy, a.searchBooks)
+	locked("GET /api/books/years/{year}", inTurn(a.bookLists, busyWithBooks, a.serveYearOfBooks))
+	locked("GET /api/art/gardens/{year}", a.serveGardenOfYear)
+
 	locked("GET /api/weather", a.serveWeather)
-	locked("GET /api/weather/places", a.searchPlaces)
+	searching("GET /api/weather/places", a.placeSearches, weather.ServiceIsBusy, a.searchPlaces)
 	locked("GET /api/art/weather/{picture}", serveWeatherArt)
 	locked("GET /api/art/screens/{layout}", a.serveScreenArt)
 	locked("GET /api/art/widgets/{widget}", a.serveWidgetArt)
@@ -177,6 +193,23 @@ func (a *App) servePreview(response http.ResponseWriter, request *http.Request) 
 		}
 	}()
 	a.hub.ServeHTTP(response, request.WithContext(ctx))
+}
+
+// inTurn stands before a handler of which the device can do only so many at once: as many as there are places. The
+// others wait for one, and are told that the display is busy when none comes free in time.
+func inTurn(places chan struct{}, busy string, next http.HandlerFunc) http.HandlerFunc {
+	return func(response http.ResponseWriter, request *http.Request) {
+		waiting, stopWaiting := context.WithTimeout(request.Context(), placeLimit)
+		defer stopWaiting()
+		select {
+		case places <- struct{}{}:
+			defer func() { <-places }()
+		case <-waiting.Done():
+			writeError(response, http.StatusServiceUnavailable, busy)
+			return
+		}
+		next(response, request)
+	}
 }
 
 // saving stands before a handler that writes to the card, for the preview's switch that makes that fail.

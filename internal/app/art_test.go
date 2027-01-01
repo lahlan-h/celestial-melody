@@ -99,7 +99,7 @@ func TestScreenArtIsWhatTheLayoutWouldShow(t *testing.T) {
 	}).SubImage(image.Rect(0, 0, scene.WidgetWidth-4, scene.WidgetHeight))
 	wantPicture(t, "the corner with the date", marked, &date, color.NRGBA{A: 255})
 
-	for _, screen := range []string{"weather", "forest", "now-playing"} {
+	for _, screen := range []string{"weather", "forest", "garden", "now-playing"} {
 		picture := r.art("screens/"+screen, 64, 64)
 		if lit := litIn(picture); lit < 20 {
 			t.Errorf("%s has %d lit LEDs", screen, lit)
@@ -175,8 +175,8 @@ func TestWidgetArtIsTheWidgetAlone(t *testing.T) {
 	r.statusBecomes("a set clock", "time", func(time map[string]any) bool { return time["synced"] == true })
 	for _, widget := range scene.Widgets() {
 		picture := r.art("widgets/"+widget.String(), scene.WidgetWidth, scene.WidgetHeight)
-		// Without weather only these two have something true to say
-		wantLit := widget == scene.WidgetDate || widget == scene.WidgetMoon
+		// Without weather and without a target only these three have something true to say
+		wantLit := widget == scene.WidgetDate || widget == scene.WidgetMoon || widget == scene.WidgetBooksRead
 		if lit := litIn(picture); (lit > 0) != wantLit {
 			t.Errorf("%s has %d lit LEDs", widget, lit)
 		}

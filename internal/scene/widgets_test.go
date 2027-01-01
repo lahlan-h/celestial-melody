@@ -12,7 +12,8 @@ import (
 
 func TestEveryWidgetHasANameThatParsesBack(t *testing.T) {
 	names, err := json.Marshal(Widgets())
-	const want = `["none","date","temperature","weather","high-low","sunrise","sunset","moon"]`
+	const want = `["none","date","temperature","weather","high-low","sunrise","sunset","moon",` +
+		`"books-read","books-target","books-left"]`
 	if err != nil || string(names) != want {
 		t.Fatalf("the widgets are %s (%v), want %s", names, err, want)
 	}
@@ -31,11 +32,14 @@ func TestEveryWidgetHasANameThatParsesBack(t *testing.T) {
 }
 
 var widgetMoments = []fixture{
-	{"evening", Inputs{Now: at(21, 41), ClockSynced: true, Southern: true, Weather: weatherOf(sky.Clear, false, 18.4, 27, 14)}},
+	{"evening", Inputs{Now: at(21, 41), ClockSynced: true, Southern: true, Weather: weatherOf(sky.Clear, false, 18.4, 27, 14),
+		Books: NewBooks(9, 2, 24)}},
 	{"twenty-four-hour", Inputs{Now: at(23, 58), ClockSynced: true, Southern: true, TwentyFourHour: true,
-		Weather: weatherOf(sky.Rain, false, 9.6, 17, 8)}},
-	{"freezing", Inputs{Now: at(7, 11), ClockSynced: true, Southern: true, Weather: weatherOf(sky.Snow, true, -12.2, -4, -28)}},
-	{"heat", Inputs{Now: at(12, 30), ClockSynced: true, Fahrenheit: true, Weather: weatherOf(sky.PartlyCloudy, true, 42.2, 43, 24)}},
+		Weather: weatherOf(sky.Rain, false, 9.6, 17, 8), Books: NewBooks(31, 0, 24)}},
+	{"freezing", Inputs{Now: at(7, 11), ClockSynced: true, Southern: true, Weather: weatherOf(sky.Snow, true, -12.2, -4, -28),
+		Books: NewBooks(0, 0, 0)}},
+	{"heat", Inputs{Now: at(12, 30), ClockSynced: true, Fahrenheit: true, Weather: weatherOf(sky.PartlyCloudy, true, 42.2, 43, 24),
+		Books: NewBooks(142, 1, 500)}},
 }
 
 // widgetsOf shows every widget but none, two to a row with one against each edge.
@@ -47,7 +51,7 @@ func widgetsOf(moment fixture) *frame.Frame {
 		DrawWidget(&alone, widget, inputs)
 		for y := range WidgetHeight {
 			for x := range WidgetWidth {
-				picture.Set(2+index%2*32+x, 2+index/2*15+y, alone.At(x, y))
+				picture.Set(2+index%2*32+x, 1+index/2*13+y, alone.At(x, y))
 			}
 		}
 	}
@@ -65,6 +69,8 @@ func TestTheWidgetsAreTheirGoldenPictures(t *testing.T) {
 // extremes are the moments that make the widgets as wide as they get.
 func extremes() []*Inputs {
 	var all []*Inputs
+	// The most that can be read, a target nobody has begun on and the most that can be left of one
+	years := []*Books{NewBooks(999, 0, 1), NewBooks(0, 0, 500), NewBooks(499, 0, 500), NewBooks(500, 0, 500), NewBooks(888, 0, 888)}
 	for _, celsius := range []float64{-40, -28.4, -12, -0.4, 0, 9, 18, 42.2, 53} {
 		for _, fahrenheit := range []bool{false, true} {
 			for _, twentyFourHour := range []bool{false, true} {
@@ -73,7 +79,7 @@ func extremes() []*Inputs {
 					weather := weatherOf(sky.Condition(day%10), day%2 == 0, celsius, celsius, celsius)
 					weather.Sunrise, weather.Sunset = at(4+day%4, 28+day).UTC(), at(16+day%6, 28+day).UTC()
 					all = append(all, &Inputs{Now: now, ClockSynced: true, Southern: day%3 > 0, Fahrenheit: fahrenheit,
-						TwentyFourHour: twentyFourHour, Weather: weather})
+						TwentyFourHour: twentyFourHour, Weather: weather, Books: years[day%len(years)]})
 				}
 			}
 		}
@@ -126,11 +132,13 @@ func TestAWidgetWithNothingTrueToSayStaysDark(t *testing.T) {
 		inputs Inputs
 		lit    []Widget
 	}{
-		"no weather":          {noWeather.inputs, []Widget{WidgetDate, WidgetMoon}},
-		"clock not set":       {notSynced.inputs, []Widget{WidgetTemperature, WidgetWeather, WidgetHighLow}},
-		"neither":             {notSyncedNoWeather.inputs, nil},
-		"the sun stays up":    {Inputs{Weather: &Weather{}, Now: at(9, 0), ClockSynced: true}, []Widget{WidgetDate, WidgetTemperature, WidgetWeather, WidgetHighLow, WidgetMoon}},
-		"everything is there": {morningClear.inputs, Widgets()[1:]},
+		"no weather":               {noWeather.inputs, []Widget{WidgetDate, WidgetMoon}},
+		"clock not set":            {notSynced.inputs, []Widget{WidgetTemperature, WidgetWeather, WidgetHighLow}},
+		"neither":                  {notSyncedNoWeather.inputs, nil},
+		"the sun stays up":         {Inputs{Weather: &Weather{}, Now: at(9, 0), ClockSynced: true}, []Widget{WidgetDate, WidgetTemperature, WidgetWeather, WidgetHighLow, WidgetMoon}},
+		"everything but the books": {morningClear.inputs, Widgets()[1:WidgetBooksRead]},
+		"no books and no target":   {Inputs{Books: NewBooks(0, 0, 0)}, []Widget{WidgetBooksRead}},
+		"a target":                 {Inputs{Books: NewBooks(0, 0, 24)}, []Widget{WidgetBooksRead, WidgetBooksTarget, WidgetBooksLeft}},
 	}
 	for name, moment := range known {
 		var lit []Widget
@@ -148,6 +156,28 @@ func TestAWidgetWithNothingTrueToSayStaysDark(t *testing.T) {
 			if lit[index] != moment.lit[index] {
 				t.Errorf("%s: %v show, want %v", name, lit, moment.lit)
 			}
+		}
+	}
+}
+
+func TestTheBookWidgetsCountTowardsTheTarget(t *testing.T) {
+	for _, year := range []struct {
+		read, target int
+		widget       Widget
+		want         string
+	}{
+		{9, 24, WidgetBooksRead, "9"}, {9, 24, WidgetBooksTarget, "37%"}, {9, 24, WidgetBooksLeft, "15"},
+		{24, 24, WidgetBooksTarget, "100%"}, {24, 24, WidgetBooksLeft, "0"},
+		{31, 24, WidgetBooksTarget, "100%"}, {31, 24, WidgetBooksLeft, "0"},
+		// It is not all of it until it is
+		{499, 500, WidgetBooksTarget, "99%"},
+	} {
+		var drawn, written frame.Frame
+		DrawWidget(&drawn, year.widget, &Inputs{Books: NewBooks(year.read, 0, year.target)})
+		DrawText(&written, 0, 0, year.want, widgetColor)
+		drawn.FillRect(0, secondLine, WidgetWidth, TextHeight, frame.Color{})
+		if !drawn.Equal(&written) {
+			t.Errorf("%v after %d of %d is not %s", year.widget, year.read, year.target, year.want)
 		}
 	}
 }
@@ -182,7 +212,7 @@ func TestDrawingLetteringSignsAndWidgetsDoesNotAllocate(t *testing.T) {
 			inputs := moments[index]
 			index++
 			for place := topLeft; place <= bottomRight; place++ {
-				for widget := WidgetNone; widget <= WidgetMoon; widget++ {
+				for widget := WidgetNone; widget <= WidgetBooksLeft; widget++ {
 					drawWidget(&picture, place, widget, inputs)
 				}
 			}

@@ -161,7 +161,7 @@ func (served *uploadsOnly) phone(size int, sent []byte) net.Conn {
 	served.t.Cleanup(func() { phone.Close() })
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/albums/{album}/photos", served.app.addPhoto)
+	mux.Handle("POST /api/albums/{album}/photos", inTurn(served.app.uploads, busySentence, served.app.addPhoto))
 	// The limits of the app's own server
 	server := &http.Server{Handler: mux, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second}
 	listener := &oneConnection{connection: end, closed: make(chan struct{})}

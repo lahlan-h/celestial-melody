@@ -1,7 +1,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { booksRoutes } from "../src/pages/books/mock.ts";
 import { weatherRoutes } from "../src/pages/weather/mock.ts";
-import type { DevSwitches, DisplayStatus, Forests, ReleaseNotes, Settings, Status, Weather } from "../src/api/types.ts";
+import type { Book, Books, DevSwitches, DisplayStatus, Forests, ReleaseNotes, Settings, Status, Weather } from "../src/api/types.ts";
 import { accessRoutes, isLocked } from "./access.ts";
 import { artRoutes } from "./frames.ts";
 import { matchPath, type MockRequest, type Refusal } from "./http.ts";
@@ -16,7 +17,7 @@ let world: World;
 
 /** Asks the simulated display. A refusal is thrown. */
 const ask = <T>(method: string, path: string, body: Record<string, unknown> = {}): T => {
-  for (const route of [...accessRoutes, ...statusRoutes, ...weatherRoutes, ...settingsRoutes, ...artRoutes]) {
+  for (const route of [...accessRoutes, ...statusRoutes, ...booksRoutes, ...weatherRoutes, ...settingsRoutes, ...artRoutes]) {
     const params = route.method === method ? matchPath(route.path, path) : null;
     if (params) return route.answer({ world, params, body } as unknown as MockRequest).body as T;
   }
@@ -280,4 +281,38 @@ test("a display without the internet previews the forecast it still has", () => 
   expect(stale).toBe(true);
   ask("PUT", PREVIEW, { hour: hourly[5]!.time });
   expect(readShowing()).toEqual(["weather", "forecast"]);
+});
+
+test("a book moves between the lists, and is finished today unless its day is given", () => {
+  open({ isEmpty: true });
+  const book = ask<Book>("POST", "/api/books", { title: " Emma ", author: "Jane Austen", state: "reading" });
+  expect(book).toMatchObject({ title: "Emma", state: "reading", finished_on: null });
+  expect(ask<Book>("PATCH", `/api/books/${book.id}`, { state: "read" }).finished_on).toBe("2026-06-10");
+  ask("PATCH", `/api/books/${book.id}`, { finished_on: "2025-12-31" });
+  expect(ask<Books>("GET", "/api/books")).toMatchObject({ year: 2026, read: [], years: [{ year: 2025, target: null, read: 1 }] });
+  expect(ask<Book>("PATCH", `/api/books/${book.id}`, { state: "planned" }).finished_on).toBeNull();
+  expect(() => ask("PATCH", `/api/books/${book.id}`, { state: "read", finished_on: "2026-06-11" })).toThrow("in the future");
+  ask("DELETE", `/api/books/${book.id}`);
+  expect(() => ask("DELETE", `/api/books/${book.id}`)).toThrow("no longer on the display");
+});
+
+test("the target is this year's, and can be taken away", () => {
+  open({ isEmpty: true });
+  ask("PUT", "/api/books/target", { target: 24 });
+  expect(ask<Books>("GET", "/api/books").target).toBe(24);
+  ask("PUT", "/api/books/target", { target: null });
+  expect(ask<Books>("GET", "/api/books").target).toBeNull();
+  for (const target of [0, 501, 2.5, "24"]) {
+    expect(() => ask("PUT", "/api/books/target", { target })).toThrow("from 1 to 500");
+  }
+  ask("PATCH", "/api/dev", { clock_synced: false });
+  expect(() => ask("PUT", "/api/books/target", { target: 24 })).toThrow("clock isn't set");
+});
+
+test("what counts books is no ordinary corner, and nothing else can stand in place of one", () => {
+  const change = (planets: object) => ask<Settings>("PATCH", "/api/settings", { planets }).planets;
+  const book_corners = ["none", "books-read", "none", "none"];
+  expect(change({ book_corners }).book_corners).toEqual(book_corners);
+  expect(() => change({ book_corners: ["date", "none", "none", "none"] })).toThrow("planets.book_corners");
+  expect(() => change({ corners: ["books-read", "none", "none", "none"] })).toThrow("planets.corners");
 });
