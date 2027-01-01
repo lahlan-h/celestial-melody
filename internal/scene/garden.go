@@ -34,7 +34,9 @@ func newGardenMist() *veil {
 }
 
 // unreadGarden is the garden before anything is known of the books.
-var unreadGarden = sync.OnceValue(func() *Books { return NewBooks(0, 0, 0) })
+var unreadGarden = sync.OnceValue(newUnreadGarden)
+
+func newUnreadGarden() *Books { return NewBooks(0, 0, 0) }
 
 func paintGarden(growth gardenGrowth) *gardenPicture {
 	made := &gardenPicture{lily: growth.lily, motes: growth.motes, mist: gardenMist(), stars: starsOf(growth),
@@ -121,7 +123,11 @@ type moonlitGarden struct {
 	picture frame.Frame
 }
 
-func newGarden() Scene { return &garden{isCounted: true} }
+// newGarden paints the garden of no books as well, which the render loop would otherwise do in its first frame.
+func newGarden() Scene {
+	unreadGarden()
+	return &garden{isCounted: true}
+}
 
 // DrawGarden draws one moment of the garden without the count, for a picture of it apart from the display.
 func DrawGarden(f *frame.Frame, in *Inputs) { new(garden).Draw(f, in) }

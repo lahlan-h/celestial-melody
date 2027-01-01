@@ -334,7 +334,7 @@ func TestDrawingTheGardenDoesNotAllocate(t *testing.T) {
 func TestTheFirstFrameOfAGardenDoesNotAllocate(t *testing.T) {
 	var picture frame.Frame
 	frametest.NoAllocations(t, 1, func() func() {
-		gardenMist = sync.OnceValue(newGardenMist)
+		gardenMist, unreadGarden = sync.OnceValue(newGardenMist), sync.OnceValue(newUnreadGarden)
 		scene, in := newGarden(), gardenInputs(31, 4, 24)
 		return func() { scene.Draw(&picture, &in) }
 	})
