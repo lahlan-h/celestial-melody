@@ -37,7 +37,7 @@ type field struct {
 	value   func(settings *Settings) any
 }
 
-var layouts = []string{"planets", "weather", "forest", "photos", "now-playing"}
+var layouts = []string{"planets", "weather", "forest", "garden", "photos", "now-playing"}
 
 // renamedLayouts are the names that files of earlier versions hold, and what took their place. A change has to
 // use the new names.
@@ -52,7 +52,10 @@ var fields = []field{
 	choice("planets.view", PlanetsViews, func(s *Settings) *string { return &s.Planets.View }),
 	toggle("planets.orbits", func(s *Settings) *bool { return &s.Planets.Orbits }),
 	toggle("planets.trails", func(s *Settings) *bool { return &s.Planets.Trails }),
-	whole("planets.corners", func(s *Settings) *[4]scene.Widget { return &s.Planets.Corners }, readCorners),
+	whole("planets.corners", func(s *Settings) *[4]scene.Widget { return &s.Planets.Corners },
+		readCorners(func(widget scene.Widget) bool { return !widget.IsOfBooks() })),
+	whole("planets.book_corners", func(s *Settings) *[4]scene.Widget { return &s.Planets.BookCorners },
+		readCorners(func(widget scene.Widget) bool { return widget == scene.WidgetNone || widget.IsOfBooks() })),
 	choice("planets.christmas_countdown", CountdownCorners,
 		func(s *Settings) *string { return &s.Planets.ChristmasCountdown }),
 	choice("forest.background", scene.ForestBackgrounds(), func(s *Settings) *string { return &s.Forest.Background }),
@@ -63,6 +66,8 @@ var fields = []field{
 	named("forest.clock_color", scene.ClockColors(), func(s *Settings) *scene.ClockColor { return &s.Forest.ClockColor }),
 	toggle("forest.clock_seconds", func(s *Settings) *bool { return &s.Forest.ClockSeconds }),
 	toggle("forest.clock_date", func(s *Settings) *bool { return &s.Forest.ClockDate }),
+	toggle("garden.clock_shown", func(s *Settings) *bool { return &s.Garden.ClockShown }),
+	toggle("garden.count_shown", func(s *Settings) *bool { return &s.Garden.CountShown }),
 	choice("photos.overlay", []string{"none", "clock", "clock-weather"},
 		func(s *Settings) *string { return &s.Photos.Overlay }),
 	number("photos.interval_seconds", 5, 3600, func(s *Settings) *int { return &s.Photos.IntervalSeconds }),
@@ -176,27 +181,30 @@ func layout() field {
 	return setting
 }
 
-// errNoCorners is made from the list of widgets, so that it cannot leave one out.
-var errNoCorners = func() error {
+// readCorners reads four widgets, each of which has to be one that may stand there.
+func readCorners(mayStand func(widget scene.Widget) bool) func(raw json.RawMessage) ([4]scene.Widget, error) {
+	// Made from the list of widgets, so that it cannot leave one out
 	var names []string
 	for _, widget := range scene.Widgets() {
-		names = append(names, widget.String())
-	}
-	return fmt.Errorf("must be a list of four, each one of %s", quoted(names))
-}()
-
-func readCorners(raw json.RawMessage) (corners [4]scene.Widget, err error) {
-	// Read straight into the four, a list that is too short or too long would pass
-	given, err := parse[[]json.RawMessage](raw)
-	if err != nil || len(given) != len(corners) {
-		return corners, errNoCorners
-	}
-	for index, raw := range given {
-		if corners[index], err = parse[scene.Widget](raw); err != nil {
-			return corners, errNoCorners
+		if mayStand(widget) {
+			names = append(names, widget.String())
 		}
 	}
-	return corners, nil
+	errNoCorners := fmt.Errorf("must be a list of four, each one of %s", quoted(names))
+
+	return func(raw json.RawMessage) (corners [4]scene.Widget, err error) {
+		// Read straight into the four, a list that is too short or too long would pass
+		given, err := parse[[]json.RawMessage](raw)
+		if err != nil || len(given) != len(corners) {
+			return corners, errNoCorners
+		}
+		for index, raw := range given {
+			if corners[index], err = parse[scene.Widget](raw); err != nil || !mayStand(corners[index]) {
+				return corners, errNoCorners
+			}
+		}
+		return corners, nil
+	}
 }
 
 func quoted(options []string) string {

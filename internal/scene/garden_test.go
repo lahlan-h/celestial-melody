@@ -2,6 +2,7 @@ package scene
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -289,6 +290,16 @@ func TestDrawingTheGardenDoesNotAllocate(t *testing.T) {
 			in.Books = fullest.Books
 			in.Tick++
 		}
+	})
+}
+
+// The render loop is handed a garden that is painted already, and its first frame is to cost no more than any other.
+func TestTheFirstFrameOfAGardenDoesNotAllocate(t *testing.T) {
+	var picture frame.Frame
+	frametest.NoAllocations(t, 1, func() func() {
+		gardenMist = sync.OnceValue(newGardenMist)
+		scene, in := newGarden(), gardenInputs(31, 4, 24, gardenWriting)
+		return func() { scene.Draw(&picture, &in) }
 	})
 }
 

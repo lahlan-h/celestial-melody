@@ -120,6 +120,9 @@ func Widgets() []Widget {
 	return all
 }
 
+// IsOfBooks is whether the widget says how the year of reading stands.
+func (widget Widget) IsOfBooks() bool { return widget >= WidgetBooksRead }
+
 // String returns the name used in the API and in the settings file, such as "high-low".
 func (widget Widget) String() string {
 	if int(widget) < len(widgetNames) {

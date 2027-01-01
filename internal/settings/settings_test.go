@@ -88,9 +88,10 @@ var everything = `{
 	"power": "off",
 	"switched_off_at": "2026-06-01T21:00:00Z",
 	"planets": {"view": "galaxy", "orbits": false, "trails": true, "corners": ["high-low", "none", "sunrise", "sunrise"],
-		"christmas_countdown": "bottom-right"},
+		"christmas_countdown": "bottom-right", "book_corners": ["none", "books-left", "none", "books-target"]},
 	"forest": {"background": "` + lastForest + `", "clock_shown": false, "clock_position": "top-left",
 		"clock_size": "large", "clock_color": "aqua", "clock_seconds": true, "clock_date": true},
+	"garden": {"clock_shown": false, "count_shown": false},
 	"photos": {"overlay": "clock", "interval_seconds": 5, "order": "shuffled", "transition": "fade", "info_every": 2},
 	"clock": {"twenty_four_hour": true},
 	"weather": {"place": {"name": "Melbourne", "region": "Victoria", "country": "Australia", "latitude": -37.81,
@@ -111,7 +112,8 @@ func everythingChanged() Settings {
 	return Settings{
 		Brightness: 35, Layout: "weather", Power: "off", SwitchedOffAt: &switchedOffAt,
 		Planets: Planets{View: "galaxy", Trails: true, ChristmasCountdown: "bottom-right", Corners: [4]scene.Widget{
-			scene.WidgetHighLow, scene.WidgetNone, scene.WidgetSunrise, scene.WidgetSunrise}},
+			scene.WidgetHighLow, scene.WidgetNone, scene.WidgetSunrise, scene.WidgetSunrise},
+			BookCorners: [4]scene.Widget{1: scene.WidgetBooksLeft, 3: scene.WidgetBooksTarget}},
 		Forest: Forest{Background: lastForest, ClockPosition: scene.ClockTopLeft, ClockSize: scene.ClockLarge,
 			ClockColor: scene.ClockAqua, ClockSeconds: true, ClockDate: true},
 		Photos: Photos{Overlay: "clock", IntervalSeconds: 5, Order: "shuffled", Transition: "fade", InfoEvery: 2},
@@ -130,9 +132,10 @@ func TestAMissingFileGivesTheDefaultsAndWritesNothing(t *testing.T) {
 	content, err := json.Marshal(store.Current())
 	want := `{"brightness":60,"layout":"planets","power":"on","switched_off_at":null,` +
 		`"planets":{"view":"planets","orbits":true,"trails":false,"corners":["date","temperature","weather","moon"],` +
-		`"christmas_countdown":"none"},` +
+		`"christmas_countdown":"none","book_corners":["none","none","none","none"]},` +
 		`"forest":{"background":"` + scene.ForestBackgrounds()[0] + `","clock_shown":true,"clock_position":"bottom",` +
 		`"clock_size":"medium","clock_color":"cream","clock_seconds":false,"clock_date":false},` +
+		`"garden":{"clock_shown":true,"count_shown":true},` +
 		`"photos":{"overlay":"none","interval_seconds":30,"order":"ordered","transition":"crossfade","info_every":0},` +
 		`"clock":{"twenty_four_hour":false},"weather":{"place":null,"units":"celsius"},` +
 		`"music":{"takes_over":true},"schedule":{"enabled":false,"entries":[]},` +
@@ -622,6 +625,11 @@ func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
 		{"photos before the other screens above 100", `{"photos": {"info_every": 101}}`, "photos.info_every"},
 		{"three corners", `{"planets": {"corners": ["date", "none", "none"]}}`, "planets.corners"},
 		{"five corners", `{"planets": {"corners": ["date", "none", "none", "none", "none"]}}`, "planets.corners"},
+		{"a widget of the books that 0.5.4 would trip over", `{"planets": {"corners": ["date", "books-read", "none", "none"]}}`,
+			"planets.corners"},
+		{"another widget among those of the books", `{"planets": {"book_corners": ["date", "books-read", "none", "none"]}}`,
+			"planets.book_corners"},
+		{"a count that is not a yes or a no", `{"garden": {"count_shown": 12}}`, "garden.count_shown"},
 		{"corners of null", `{"planets": {"corners": null}}`, "planets.corners"},
 		{"a corner of null", `{"planets": {"corners": ["date", null, "none", "none"]}}`, "planets.corners"},
 		{"a corner by number", `{"planets": {"corners": [1, 2, 3, 4]}}`, "planets.corners"},

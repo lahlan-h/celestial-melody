@@ -8,12 +8,13 @@ import (
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 )
 
-// What the display can be showing. The first five are the layouts the owner chooses from; the names are
+// What the display can be showing. The first six are the layouts the owner chooses from; the names are
 // the ones the settings and the API use.
 const (
 	Planets    = "planets"
 	Weather    = "weather"
 	Forest     = "forest"
+	Garden     = "garden"
 	Photos     = "photos"
 	NowPlaying = "now-playing"
 
@@ -43,7 +44,7 @@ type Plan struct {
 	SwitchedOff bool
 	// StaysLit puts SwitchedOff off until later: the panel has to be lit for now.
 	StaysLit bool
-	// Layout is Planets, Weather, Forest, Photos or NowPlaying.
+	// Layout is Planets, Weather, Forest, Garden, Photos or NowPlaying.
 	Layout string
 
 	PhotoOverlay scene.Overlay
@@ -63,6 +64,7 @@ type Plan struct {
 	Fahrenheit     bool
 	Planets        scene.PlanetsLook
 	Forest         scene.ForestLook
+	Garden         scene.GardenLook
 	// Southern is whether the place lies south of the equator.
 	Southern bool
 	// Occasions are the days on which every layout is dressed up.
@@ -110,7 +112,7 @@ func (plan *Plan) LayoutAt(now time.Time) string {
 }
 
 func isLayout(name string) bool {
-	return name == Planets || name == Weather || name == Forest || name == Photos || name == NowPlaying
+	return name == Planets || name == Weather || name == Forest || name == Garden || name == Photos || name == NowPlaying
 }
 
 // understood returns the plan without what this version cannot show. Settings written by a newer version
@@ -138,5 +140,6 @@ func (plan *Plan) fill(in *scene.Inputs) {
 	in.PhotoOverlay = plan.PhotoOverlay
 	in.Planets = plan.Planets
 	in.Forest = plan.Forest
+	in.Garden = plan.Garden
 	in.Southern = plan.Southern
 }

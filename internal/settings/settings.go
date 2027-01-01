@@ -42,7 +42,7 @@ const (
 type Settings struct {
 	// Brightness is the panel brightness in percent, 1 to 100.
 	Brightness int `json:"brightness"`
-	// Layout is what the display shows: "planets", "weather", "forest", "photos" or "now-playing".
+	// Layout is what the display shows: "planets", "weather", "forest", "garden", "photos" or "now-playing".
 	Layout string `json:"layout"`
 	// Power is "on", or "off" for a panel that was switched off by hand. The app switches it back on at the
 	// schedule's next change.
@@ -53,6 +53,7 @@ type Settings struct {
 
 	Planets     Planets     `json:"planets"`
 	Forest      Forest      `json:"forest"`
+	Garden      Garden      `json:"garden"`
 	Photos      Photos      `json:"photos"`
 	Clock       Clock       `json:"clock"`
 	Weather     Weather     `json:"weather"`
@@ -74,6 +75,9 @@ type Planets struct {
 	// ChristmasCountdown is the corner that counts the days until Christmas from 30 November to 24 December, one
 	// of CountdownCorners. It is kept apart from Corners, which a version that knows no countdown could not read.
 	ChristmasCountdown string `json:"christmas_countdown"`
+	// BookCorners are the widgets of the books, each in place of the one that Corners has in the same corner. They are
+	// kept apart for the same reason: 0.5.4 would lose all four corners over one widget that it does not know.
+	BookCorners [4]scene.Widget `json:"book_corners"`
 }
 
 // PlanetsViews are what the solar-system clock can show in its middle: the sun and its planets as they stand
@@ -95,6 +99,13 @@ type Forest struct {
 	ClockColor    scene.ClockColor    `json:"clock_color"`
 	ClockSeconds  bool                `json:"clock_seconds"`
 	ClockDate     bool                `json:"clock_date"`
+}
+
+// Garden is what is written over the garden of the books. The books themselves are in a file of their own.
+type Garden struct {
+	ClockShown bool `json:"clock_shown"`
+	// CountShown writes how many books were finished this year.
+	CountShown bool `json:"count_shown"`
 }
 
 // Photos is how the slideshow runs.
@@ -179,6 +190,7 @@ func Defaults() Settings {
 		}},
 		Forest: Forest{Background: scene.ForestBackgrounds()[0], ClockShown: true, ClockPosition: scene.ClockBottom,
 			ClockSize: scene.ClockMedium, ClockColor: scene.ClockCream},
+		Garden:   Garden{ClockShown: true, CountShown: true},
 		Photos:   Photos{Overlay: "none", IntervalSeconds: 30, Order: "ordered", Transition: "crossfade"},
 		Weather:  Weather{Units: "celsius"},
 		Music:    Music{TakesOver: true},

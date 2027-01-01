@@ -27,20 +27,23 @@ type gardenPicture struct {
 	blooms []bloom
 	lily   lilyStage
 	motes  int
+	mist   *veil
 }
 
 // gardenMist lies over the far beds and the water, and is the same for every garden.
-var gardenMist = sync.OnceValue(func() *veil {
+var gardenMist = sync.OnceValue(newGardenMist)
+
+func newGardenMist() *veil {
 	return newVeil(frame.Color{R: 40, G: 70, B: 130}, 104, 3, func(x, y int) float32 {
 		return 120 - 20*float32(max(y-43, 43-y))
 	}, asMist)
-})
+}
 
 // unreadGarden is the garden before anything is known of the books.
 var unreadGarden = sync.OnceValue(func() *Books { return NewBooks(0, 0, 0) })
 
 func paintGarden(growth gardenGrowth) *gardenPicture {
-	made := &gardenPicture{lily: growth.lily, motes: growth.motes, stars: starsOf(growth),
+	made := &gardenPicture{lily: growth.lily, motes: growth.motes, mist: gardenMist(), stars: starsOf(growth),
 		blooms: gardenBlooms(gardenPlaces(), growth.blooms, growth.buds)}
 	paintGardenGround(&made.still)
 	paintFigures(&made.still, growth.figureStars)
@@ -124,6 +127,9 @@ type moonlitGarden struct {
 
 func newGarden() Scene { return &garden{} }
 
+// DrawGarden draws one moment of the garden, for a picture of it apart from the display.
+func DrawGarden(f *frame.Frame, in *Inputs) { newGarden().Draw(f, in) }
+
 func (s *garden) Draw(f *frame.Frame, in *Inputs) {
 	books := in.Books
 	if books == nil {
@@ -163,7 +169,7 @@ func (g *moonlitGarden) draw(f *frame.Frame, picture *gardenPicture, in *Inputs)
 	if g.moon.isUp {
 		drawMoonOnWater(f, now, g.moon.litShare())
 	}
-	gardenMist().draw(f, cloudColumns*now.share(1, 0))
+	picture.mist.draw(f, cloudColumns*now.share(1, 0))
 	paintLily(f, picture.lily)
 	for index := range picture.blooms {
 		picture.blooms[index].draw(f, now)

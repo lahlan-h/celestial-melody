@@ -27,7 +27,7 @@ func BenchmarkRender(b *testing.B) {
 		name, layout string
 		isPreviewed  bool
 	}{{"planets", Planets, false}, {"weather", Weather, false}, {"forest", Forest, false},
-		{"music", NowPlaying, false}, {"forecast-preview", Planets, true}}
+		{"garden", Garden, false}, {"music", NowPlaying, false}, {"forecast-preview", Planets, true}}
 	days := []struct {
 		name   string
 		begins time.Time
@@ -46,6 +46,7 @@ func BenchmarkRender(b *testing.B) {
 					Forest: scene.ForestLook{Background: "giants-at-dawn", Clock: scene.ForestClock{Shown: true,
 						Position: scene.ClockBottom, Size: scene.ClockMedium}}}))
 				d.SetWeather(rain)
+				d.SetBooks(scene.NewBooks(200, 4, 24))
 				d.SetTrack(&scene.Track{Title: "Song", Playing: true, Cover: cover})
 				// The reading of the monotonic clock, which the end of a preview is judged by, as the app's has
 				now := time.Now().Add(time.Until(day.begins.Add(9 * time.Hour))).In(summerTime)
