@@ -21,11 +21,13 @@ const YEAR_DIGITS = 4;
 
 /** What the display says of such a day itself, once it knows which day it is. */
 const FINISHED_AHEAD = "The day you finished a book can't be in the future.";
+const DAY_MISSING = "Choose the day you finished it.";
 
 /** The day by the phone's own calendar, "YYYY-MM-DD". */
 const readDayOfPhone = () => {
   const now = new Date();
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+  const parts = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+  return parts.map((part) => String(part).padStart(2, "0")).join("-");
 };
 
 /** Everything about one book: a new one, found or typed in, or one that is on the display already. */
@@ -74,9 +76,11 @@ const BookForm = ({ details }: SheetProps) => {
       author: draft.author.trim(),
       finished_on: draft.state === "read" ? finishedOn || null : null,
     };
+    // A box for a date is empty as well while a part of the date is missing
+    if (draft.state === "read" && book.finished_on === null) return setProblem(DAY_MISSING);
     if (book.finished_on !== null && book.finished_on > latest) return setProblem(FINISHED_AHEAD);
     if (id === undefined) void run("save", () => addBook(book), closeSheets);
-    else void run("save", () => changeBook(id, book), leave);
+    else void run("save", () => changeBook(id, readDraft(details), book), leave);
   };
 
   const remove = (bookId: string) => {

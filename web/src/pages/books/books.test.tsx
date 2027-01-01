@@ -206,7 +206,7 @@ test("a book without a title cannot be sent, and a refusal stays beside the form
   expect(findBox("Title")!.value).toBe("Emma, again");
 });
 
-test("a book's details, its list and its day can be put right", async () => {
+test("a book's details, its list and its day can be put right, and only what was changed is sent", async () => {
   const { told } = await open();
   await click("EmmaJane Austen, finished 3 March");
   await arrive();
@@ -221,8 +221,8 @@ test("a book's details, its list and its day can be put right", async () => {
   await arrive();
   const details = { title: "Emma", author: "Jane Austen", first_published: 1815 };
   expect(told()).toEqual([
-    ["PATCH", "/api/books/b1", { details: { ...details, author: "" }, state: "read", finished_on: "2026-02-01" }],
-    ["PATCH", "/api/books/b1", { details, state: "reading" }],
+    ["PATCH", "/api/books/b1", { details: { ...details, author: "" }, finished_on: "2026-02-01" }],
+    ["PATCH", "/api/books/b1", { state: "reading" }],
   ]);
 });
 

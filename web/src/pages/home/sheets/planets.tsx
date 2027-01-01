@@ -64,8 +64,9 @@ const PlanetsForm = ({ settings, answered, change }: PlanetsFormProps) => {
   // The first choice is no corner
   const countingCorner = isCountdownOffered ? COUNTDOWN_CHOICES.findIndex(({ value }) => value === countdown) - 1 : -1;
   const hasPlace = settings.weather.place !== null;
-  const isWithoutTarget = useBooks().data?.target === null;
-  const version = usePictureVersion(answered, status?.time);
+  const books = useBooks().data;
+  const isWithoutTarget = books?.target === null;
+  const version = usePictureVersion(answered, status?.time, books);
   const [corner, setCorner] = useState(0);
   const [swappedWith, setSwappedWith] = useState<number | null>(null);
   const cornerName = CORNER_NAMES[corner]!;

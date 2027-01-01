@@ -52,10 +52,10 @@ export const useDisplayActions = (): DisplayActions => {
 export const toScreenPicture = (layout: Layout, version: string | number): string =>
   `/api/art/screens/${layout}?version=${encodeURIComponent(version)}`;
 
-/** The picture of a forest without the number of books. No setting shows in it, so it needs no version. */
+/** The picture of a forest without its clock. No setting shows in it, so it needs no version. */
 export const toForestPicture = (background: string): string => `/api/art/forests/${encodeURIComponent(background)}`;
 
-/** The picture of the garden of a year, without its clock. The version is anything that changes with the books. */
+/** The picture of a year's garden, without the number of books. The version is anything that changes with them. */
 export const toGardenPicture = (year: number, version: string): string =>
   `/api/art/gardens/${year}?version=${encodeURIComponent(version)}`;
 

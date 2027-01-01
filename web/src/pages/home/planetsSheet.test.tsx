@@ -24,7 +24,7 @@ const open = async (
     if (path === "/api/status") {
       return { body: { time: { now: "2026-12-10T12:00:00+11:00" }, display: { christmas_countdown_offered: isOffered } } };
     }
-    if (path === "/api/books") return { body: { target } };
+    if (path === "/api/books") return { body: { year: 2026, target, read: [], reading: [], planned: [], years: [] } };
     if (method === "PATCH") settings = applyPatch(settings, body as SettingsPatch);
     return { body: settings };
   });
