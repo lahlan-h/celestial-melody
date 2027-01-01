@@ -173,10 +173,15 @@ func (book Book) settled(today Date) (Book, error) {
 		book.FinishedOn = &today
 	case book.State == Read && (book.FinishedOn.Year() < earliestFinished || book.FinishedOn.Year() > latestFinished):
 		return book, ErrFinished
-	case book.State == Read && !today.IsZero() && book.FinishedOn.After(today.Time):
-		return book, ErrFinishedAhead
 	}
 	return book, nil
+}
+
+// isAhead reports whether a day that is being given for a book lies after today, which nobody can tell while the
+// display does not know today. A day that a book has already is not asked about again: today goes back by one when
+// the display is moved to the west, and the book's title is still to be put right then.
+func isAhead(given *Date, today Date) bool {
+	return given != nil && !today.IsZero() && given.After(today.Time)
 }
 
 // latestFirst orders books by the day they were finished, and those of one day or of none by when they were added.

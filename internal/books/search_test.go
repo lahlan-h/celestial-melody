@@ -187,3 +187,20 @@ func TestASearchGivesUpWhenItsPhoneHasOrTimeIsUp(t *testing.T) {
 		t.Errorf("a service that does not answer gives %v", err)
 	}
 }
+
+// The entries are as Open Library gave them for "jane eyre" on 1 January 2027: most say 1847, and two that nobody
+// dated say 1800.
+func TestOneEntryWithAWrongYearDoesNotDateTheBook(t *testing.T) {
+	entry := func(year string) string {
+		return `{"title":"Jane Eyre","author_name":["Charlotte Brontë"],"first_publish_year":` + year + `}`
+	}
+	client := searching(t, answering(`{"docs":[`+entry("1847")+","+entry("1847")+","+entry("1847")+","+entry("1963")+","+
+		entry("1847")+","+entry("1800")+","+entry("1857")+","+entry("1800")+","+entry("1847")+`]}`))
+	found, err := client.Search(t.Context(), "jane eyre")
+	if err != nil || len(found) != 1 {
+		t.Fatalf("found %+v, %v", found, err)
+	}
+	if year := *found[0].FirstPublished; year != 1847 {
+		t.Errorf("Jane Eyre came out in %d, want 1847", year)
+	}
+}

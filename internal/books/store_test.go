@@ -330,3 +330,17 @@ func TestTextFromOutsideBecomesOneCleanLine(t *testing.T) {
 		}
 	}
 }
+
+// The display's today goes back by a day when it is moved to a place further west.
+func TestATitleCanBePutRightWhenTheDayOfTheBookIsAheadOfToday(t *testing.T) {
+	store := Open(t.TempDir())
+	newYear := DateOf(time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC))
+	book, err := store.Add(Book{Details: Details{Title: "Ema"}, State: Read}, newYear)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dayBefore := DateOf(newYear.AddDate(0, 0, -1))
+	if _, err := store.Update(book.ID, Change{Details: &Details{Title: "Emma"}}, dayBefore); err != nil {
+		t.Errorf("a change of the title alone is refused: %v", err)
+	}
+}

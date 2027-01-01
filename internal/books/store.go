@@ -141,6 +141,9 @@ func (store *Store) Add(book Book, today Date) (Book, error) {
 	if book.Details, err = book.Details.cleaned(); err != nil {
 		return Book{}, err
 	}
+	if isAhead(book.FinishedOn, today) {
+		return Book{}, ErrFinishedAhead
+	}
 	if book, err = book.settled(today); err != nil {
 		return Book{}, err
 	}
@@ -179,6 +182,9 @@ func (store *Store) Update(id string, change Change, today Date) (updated Book, 
 		}
 		if updated, err = updated.settled(today); err != nil {
 			return err
+		}
+		if updated.State == Read && isAhead(change.FinishedOn, today) {
+			return ErrFinishedAhead
 		}
 		next.books[position] = updated
 		return next.checkYearOf(updated)
