@@ -9,9 +9,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -21,10 +23,13 @@ const (
 
 	// The dashboard waits fifteen seconds for the display, which is to answer first
 	searchTimeout = 12 * time.Second
-	// Ten books are 3 KB
+	// A hundred entries are 11 KB
 	maximumAnswerBytes = 256 << 10
 
-	maximumFound = 10
+	// The service lists every edition that somebody entered by itself, so that the first fifty answers can be one
+	// book. Ten different ones are picked out of as many entries as this
+	maximumEntries = 100
+	maximumFound   = 10
 	// The service refuses anything shorter than three characters
 	minimumQueryCharacters = 3
 	maximumQueryCharacters = 100
@@ -83,7 +88,7 @@ func NewSearchClient(address string, transport http.RoundTripper) *SearchClient 
 	}}
 }
 
-// Search finds up to ten books by their title, their author or both. A query that is too short or too long finds
+// Search finds up to ten different books by their title, their author or both. A query that is too short or too long finds
 // nothing, as one that fits no book does.
 func (client *SearchClient) Search(ctx context.Context, query string) ([]Details, error) {
 	found := []Details{}
@@ -93,7 +98,7 @@ func (client *SearchClient) Search(ctx context.Context, query string) ([]Details
 	}
 
 	content, err := client.get(ctx, url.Values{
-		"q": {query}, "fields": {searchFields}, "limit": {strconv.Itoa(maximumFound)},
+		"q": {query}, "fields": {searchFields}, "limit": {strconv.Itoa(maximumEntries)},
 	})
 	if err != nil {
 		return nil, err
@@ -108,7 +113,8 @@ func (client *SearchClient) Search(ctx context.Context, query string) ([]Details
 	if err := json.Unmarshal(content, &answer); err != nil {
 		return nil, &SearchError{Unreadable}
 	}
-	for _, book := range answer.Books[:min(len(answer.Books), maximumFound)] {
+	places := map[string]int{}
+	for _, book := range answer.Books[:min(len(answer.Books), maximumEntries)] {
 		details, err := Details{
 			Title:          shortened(cleanText(book.Title), maximumTitleCharacters),
 			Author:         nameAuthors(book.Authors),
@@ -118,11 +124,79 @@ func (client *SearchClient) Search(ctx context.Context, query string) ([]Details
 			// A wrong year is no reason to keep the book from the owner
 			details.FirstPublished, err = nil, nil
 		}
-		if err == nil {
+		if err != nil {
+			continue
+		}
+		name := nameOfWork(details.Title, book.Authors)
+		if place, isKnown := places[name]; isKnown {
+			found[place] = foldedInto(found[place], details)
+		} else if len(found) < maximumFound {
+			places[name] = len(found)
 			found = append(found, details)
 		}
 	}
 	return found, nil
+}
+
+// foldedInto adds what another entry knows of the same book: an earlier year, and its title without an addition.
+func foldedInto(book, other Details) Details {
+	if len(plainWords(other.Title)) < len(plainWords(book.Title)) {
+		book.Title = other.Title
+	}
+	if year := other.FirstPublished; year != nil && (book.FirstPublished == nil || *year < *book.FirstPublished) {
+		book.FirstPublished = year
+	}
+	return book
+}
+
+// plainLetters writes the accented letters of Europe's languages without their accents, and "&" as the word it is.
+var plainLetters = strings.NewReplacer(slices.Collect(func(yield func(string) bool) {
+	for plain, accented := range map[string]string{
+		"a": "àáâãäåāăą", "c": "çćĉċč", "d": "ďđ", "e": "èéêëēĕėęě", "g": "ĝğġģ", "h": "ĥħ", "i": "ìíîïĩīĭįı",
+		"j": "ĵ", "k": "ķ", "l": "ĺļľŀł", "n": "ñńņň", "o": "òóôõöøōŏő", "r": "ŕŗř", "s": "śŝşšș", "t": "ţťŧț",
+		"u": "ùúûüũūŭůűų", "w": "ŵ", "y": "ýÿŷ", "z": "źżž", "ae": "æ", "oe": "œ", "ss": "ß", " and ": "&",
+	} {
+		for _, letter := range accented {
+			if !yield(string(letter)) || !yield(plain) {
+				return
+			}
+		}
+	}
+})...)
+
+// plainWords are the words of a text without case, accents and punctuation.
+func plainWords(text string) []string {
+	return strings.Fields(strings.Map(func(character rune) rune {
+		switch {
+		case unicode.IsLetter(character), unicode.IsNumber(character):
+			return character
+		case unicode.IsMark(character), character == '\'', character == '’':
+			// An accent written by itself, or an apostrophe, stands within its word
+			return -1
+		}
+		return ' '
+	}, plainLetters.Replace(strings.ToLower(text))))
+}
+
+// editionWords are what publishers put behind the title of a book that is otherwise the same.
+var editionWords = []string{"annotated", "edition", "illustrated"}
+
+// nameOfWork is the same for all entries of one book: those with the same title and the same first author, for the
+// others are often an edition's own editor or illustrator.
+func nameOfWork(title string, authors []string) string {
+	words := plainWords(title)
+	for len(words) > 1 && slices.Contains(editionWords, words[len(words)-1]) {
+		words = words[:len(words)-1]
+	}
+	if len(words) == 0 {
+		// A title of nothing but signs is compared as it is
+		words = []string{title}
+	}
+	var author []string
+	if len(authors) > 0 {
+		author = plainWords(authors[0])
+	}
+	return strings.Join(words, " ") + "\n" + strings.Join(author, " ")
 }
 
 // nameAuthors writes the first few of a book's authors.

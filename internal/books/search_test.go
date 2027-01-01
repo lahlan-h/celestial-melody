@@ -3,9 +3,11 @@ package books
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +36,7 @@ func TestTheSearchAsksOnlyForWhatItUses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := asked.URL.RawQuery, "fields=title%2Cauthor_name%2Cfirst_publish_year&limit=10&q=pride+%26+prejudice"; got != want {
+	if got, want := asked.URL.RawQuery, "fields=title%2Cauthor_name%2Cfirst_publish_year&limit=100&q=pride+%26+prejudice"; got != want {
 		t.Errorf("asked %s, want %s", got, want)
 	}
 	if agent := asked.UserAgent(); agent != "celestial-melody" {
@@ -58,17 +60,21 @@ func TestAQueryThatCannotFindAnythingIsNotSent(t *testing.T) {
 // Everything that is found can be added as it is, whatever the service sends.
 func TestWhatTheSearchFindsIsCleanedAndCut(t *testing.T) {
 	long := strings.Repeat("戦", 500)
+	var numbered []string
+	for number := range 20 {
+		numbered = append(numbered, fmt.Sprintf(`{"title":"Volume %d"}`, number))
+	}
 	client := searching(t, answering(`{"docs":[
 		{"title":"`+long+`","author_name":["`+long+`"],"first_publish_year":99999},
 		{"title":"  \u0000\u202e ","author_name":["Nobody"]},
 		{"title":"<script>alert(1)</script>\n","author_name":["","\u200b","A. Author"]},
-		`+strings.Repeat(`{"title":"Another"},`, 20)+`{"title":"Last"}]}`))
+		`+strings.Join(numbered, ",")+`]}`))
 	found, err := client.Search(t.Context(), "anything")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(found) != 9 {
-		t.Errorf("found %d books, want the ten that were asked for without the one that has no title", len(found))
+	if len(found) != maximumFound {
+		t.Errorf("found %d books, want %d", len(found), maximumFound)
 	}
 	store := Open(t.TempDir())
 	for _, details := range found {
@@ -81,6 +87,49 @@ func TestWhatTheSearchFindsIsCleanedAndCut(t *testing.T) {
 	}
 	if found[1].Title != "<script>alert(1)</script>" || found[1].Author != "A. Author" {
 		t.Errorf("the second book is %+v", found[1])
+	}
+}
+
+func TestABookWithManyEntriesIsFoundOnce(t *testing.T) {
+	client := searching(t, answering(`{"docs":[
+		{"title":"Les Misérables Illustrated","author_name":["Victor Hugo"],"first_publish_year":2021},
+		{"title":"Les Misérables","author_name":["Victor Hugo"],"first_publish_year":1862},
+		{"title":"LES MISE\u0301RABLES","author_name":["Víctor Hugo","An Illustrator"]},
+		{"title":"Les Misérables (Annotated)","author_name":["Hugo, Victor"],"first_publish_year":1900},
+		{"title":"Les Misérables","author_name":["Another Hugo"],"first_publish_year":1950},
+		{"title":"Pride & Prejudice","author_name":["Jane Austen"]},
+		{"title":"Pride and Prejudice (Illustrated Edition)","author_name":["Jane Austen"],"first_publish_year":1813},
+		{"title":"Jane's Illustrated"},{"title":"Janes, Annotated"},
+		{"title":"Annotated"},{"title":"Illustrated"},
+		{"title":"?!"},{"title":"…"},
+		{"title":"Volume 1"},{"title":"Volume 2"}]}`))
+	found, err := client.Search(t.Context(), "anything")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, book := range found {
+		year := 0
+		if book.FirstPublished != nil {
+			year = *book.FirstPublished
+		}
+		got = append(got, fmt.Sprintf("%s|%s|%d", book.Title, book.Author, year))
+	}
+	want := []string{"Les Misérables|Victor Hugo|1862", "Les Misérables (Annotated)|Hugo, Victor|1900",
+		"Les Misérables|Another Hugo|1950", "Pride & Prejudice|Jane Austen|1813", "Jane's Illustrated||0", "Annotated||0",
+		"Illustrated||0", "?!||0", "…||0", "Volume 1||0"}
+	if !slices.Equal(got, want) {
+		t.Errorf("found\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// The first answers can all be one book, and what comes after them is still to be found.
+func TestOtherBooksAreFoundBehindTheManyEntriesOfOne(t *testing.T) {
+	client := searching(t, answering(`{"docs":[`+strings.Repeat(`{"title":"One"},`, maximumEntries-1)+
+		`{"title":"Another"},{"title":"Too late"}]}`))
+	found, err := client.Search(t.Context(), "anything")
+	if err != nil || len(found) != 2 || found[1].Title != "Another" {
+		t.Errorf("found %+v, %v", found, err)
 	}
 }
 
