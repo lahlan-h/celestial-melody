@@ -14,12 +14,6 @@ const (
 	gardenOpeningSteps = 150
 )
 
-// GardenLook is what the owner chooses about the garden.
-type GardenLook struct {
-	// Clock writes the time in the upper left corner, and Count how many books were finished in the upper right.
-	Clock, Count bool
-}
-
 // gardenPicture is a garden as it is painted once, and the things in it that move.
 type gardenPicture struct {
 	still  frame.Frame
@@ -109,6 +103,8 @@ var gardenPlaces = sync.OnceValue(func() []bedPlace {
 // garden is the page of the books: a garden at night that has a flower and a star for every one finished this year,
 // with the moon over it as it is tonight.
 type garden struct {
+	// isCounted writes the number of books over it.
+	isCounted     bool
 	shown, before *Books
 	// opensAt is the tick at which shown took the place of before.
 	opensAt uint64
@@ -125,10 +121,10 @@ type moonlitGarden struct {
 	picture frame.Frame
 }
 
-func newGarden() Scene { return &garden{} }
+func newGarden() Scene { return &garden{isCounted: true} }
 
-// DrawGarden draws one moment of the garden, for a picture of it apart from the display.
-func DrawGarden(f *frame.Frame, in *Inputs) { newGarden().Draw(f, in) }
+// DrawGarden draws one moment of the garden without the count, for a picture of it apart from the display.
+func DrawGarden(f *frame.Frame, in *Inputs) { new(garden).Draw(f, in) }
 
 func (s *garden) Draw(f *frame.Frame, in *Inputs) {
 	books := in.Books
@@ -143,17 +139,18 @@ func (s *garden) Draw(f *frame.Frame, in *Inputs) {
 	}
 
 	s.shownUnderMoon.draw(f, s.shown.garden, in)
+	s.writeCount(f, s.shown, in)
 	if s.before != nil && opened < gardenOpeningSteps {
 		// What another book brings opens slowly out of the garden as it was
 		s.beforeUnderMoon.draw(&s.from, s.before.garden, in)
+		s.writeCount(&s.from, s.before, in)
 		f.Blend(&s.from, f, uint8(255*ease(float32(opened)/gardenOpeningSteps)))
 	} else {
 		s.before = nil
 	}
-	writeOnGarden(f, in)
 }
 
-// draw paints the whole frame but the writing.
+// draw paints the whole frame but the count.
 func (g *moonlitGarden) draw(f *frame.Frame, picture *gardenPicture, in *Inputs) {
 	if moon := gardenMoonNow(in); g.of != picture || g.moon != moon {
 		g.of, g.moon, g.picture = picture, moon, picture.still
@@ -195,17 +192,15 @@ func drawMoonOnWater(f *frame.Frame, now moonlitMoment, share float32) {
 	}
 }
 
-// writeOnGarden writes what the owner wants written, in the corners that the stars keep clear of.
-func writeOnGarden(f *frame.Frame, in *Inputs) {
-	if in.Garden.Clock {
-		now := timeNow(in)
-		compactFace.draw(f, 1, 1, now.figures.text(), widgetColor)
+// writeCount writes how many books were finished in the upper right corner, which the stars keep clear of. Nothing
+// is written before the books are known, or where a mark stands already.
+func (s *garden) writeCount(f *frame.Frame, books *Books, in *Inputs) {
+	if !s.isCounted || books == unreadGarden() || in.HasMark {
+		return
 	}
-	if in.Garden.Count && in.Books != nil && !in.HasMark {
-		var count phrase
-		count.addNumber(in.Books.Read)
-		width := compactFace.width(count.text())
-		compactFace.draw(f, frame.Width-1-width, 1, count.text(), widgetColor)
-		widgetBook.draw(f, frame.Width-1-width-2-widgetBook.width, 1)
-	}
+	var count phrase
+	count.addNumber(books.Read)
+	width := compactFace.width(count.text())
+	compactFace.draw(f, frame.Width-1-width, 1, count.text(), widgetColor)
+	widgetBook.draw(f, frame.Width-1-width-2-widgetBook.width, 1)
 }

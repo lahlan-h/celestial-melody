@@ -1,7 +1,7 @@
 import type { Settings, Status } from "../../api/types";
 import { findTrouble, type Trouble } from "../../display/trouble";
 
-type ShownSettings = Pick<Settings, "schedule" | "forest" | "garden" | "photos">;
+type ShownSettings = Pick<Settings, "schedule" | "forest" | "photos">;
 
 const SENTENCES: Record<Trouble, string> = {
   panel: "The panel isn't answering. Unplug the display, wait ten seconds and plug it in again.",
@@ -11,13 +11,12 @@ const SENTENCES: Record<Trouble, string> = {
 };
 
 /** What follows from a clock that isn't set, where something does that can be noticed. */
-const describeEffect = ({ display }: Status, { schedule, forest, garden, photos }: ShownSettings): string => {
+const describeEffect = ({ display }: Status, { schedule, forest, photos }: ShownSettings): string => {
   if (schedule.enabled) return ", so the display doesn't follow its schedule";
   const screen = display.between || display.showing;
   const hasTime =
     screen === "planets" ||
     (screen === "forest" && forest.clock_shown) ||
-    (screen === "garden" && garden.clock_shown) ||
     (screen === "photos" && photos.overlay !== "none");
   return hasTime ? ", so the display shows dashes for the time" : "";
 };

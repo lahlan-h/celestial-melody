@@ -91,7 +91,6 @@ var everything = `{
 		"christmas_countdown": "bottom-right", "book_corners": ["none", "books-left", "none", "books-target"]},
 	"forest": {"background": "` + lastForest + `", "clock_shown": false, "clock_position": "top-left",
 		"clock_size": "large", "clock_color": "aqua", "clock_seconds": true, "clock_date": true},
-	"garden": {"clock_shown": false, "count_shown": false},
 	"photos": {"overlay": "clock", "interval_seconds": 5, "order": "shuffled", "transition": "fade", "info_every": 2},
 	"clock": {"twenty_four_hour": true},
 	"weather": {"place": {"name": "Melbourne", "region": "Victoria", "country": "Australia", "latitude": -37.81,
@@ -135,7 +134,6 @@ func TestAMissingFileGivesTheDefaultsAndWritesNothing(t *testing.T) {
 		`"christmas_countdown":"none","book_corners":["none","none","none","none"]},` +
 		`"forest":{"background":"` + scene.ForestBackgrounds()[0] + `","clock_shown":true,"clock_position":"bottom",` +
 		`"clock_size":"medium","clock_color":"cream","clock_seconds":false,"clock_date":false},` +
-		`"garden":{"clock_shown":true,"count_shown":true},` +
 		`"photos":{"overlay":"none","interval_seconds":30,"order":"ordered","transition":"crossfade","info_every":0},` +
 		`"clock":{"twenty_four_hour":false},"weather":{"place":null,"units":"celsius"},` +
 		`"music":{"takes_over":true},"schedule":{"enabled":false,"entries":[]},` +
@@ -629,7 +627,6 @@ func TestAnInvalidPatchIsRefusedNamingTheFieldAndChangesNothing(t *testing.T) {
 			"planets.corners"},
 		{"another widget among those of the books", `{"planets": {"book_corners": ["date", "books-read", "none", "none"]}}`,
 			"planets.book_corners"},
-		{"a count that is not a yes or a no", `{"garden": {"count_shown": 12}}`, "garden.count_shown"},
 		{"corners of null", `{"planets": {"corners": null}}`, "planets.corners"},
 		{"a corner of null", `{"planets": {"corners": ["date", null, "none", "none"]}}`, "planets.corners"},
 		{"a corner by number", `{"planets": {"corners": [1, 2, 3, 4]}}`, "planets.corners"},

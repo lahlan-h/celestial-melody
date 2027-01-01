@@ -248,6 +248,23 @@ func TestTheBooksAreBehindThePINAndOnlyForThisPage(t *testing.T) {
 	}
 }
 
+// The widgets are told of the books whatever is on show: this display has never shown its garden.
+func TestTheWidgetsRoundTheGalaxyCountTheBooksWithoutTheGarden(t *testing.T) {
+	r := startApp(t, false, clockIsSet)
+	r.statusBecomes("a set clock", "time", func(time map[string]any) bool { return time["synced"] == true })
+	r.set(`{"planets":{"view":"galaxy","book_corners":["books-read","books-target","books-left","none"]}}`)
+	r.showsBooks(0, 0, 0)
+	r.jsonFrom(http.MethodPut, "/api/books/target", `{"target":24}`, nil)
+	r.addBook(`{"title":"Emma","state":"read"}`)
+	r.showsBooks(1, 0, 24)
+
+	want := scene.PlanetsLook{Galaxy: true, Orbits: true, Corners: [4]scene.Widget{scene.WidgetBooksRead,
+		scene.WidgetBooksTarget, scene.WidgetBooksLeft, scene.WidgetMoon}}
+	if got := r.app.director.InputsNow(time.Now(), true).Planets; got != want {
+		t.Errorf("the scene is given %+v, want %+v", got, want)
+	}
+}
+
 func TestAPastGardenIsDrawnAsItStoodOnItsLastNight(t *testing.T) {
 	r := startApp(t, false, pretendingItIs(time.Date(2027, time.May, 1, 12, 0, 0, 0, time.Local)))
 	r.statusBecomes("a set clock", "time", func(time map[string]any) bool { return time["synced"] == true })
@@ -256,7 +273,7 @@ func TestAPastGardenIsDrawnAsItStoodOnItsLastNight(t *testing.T) {
 	r.showsBooks(0, 1, 0)
 
 	inputs := r.app.director.InputsNow(time.Date(2026, time.December, 31, 21, 0, 0, 0, time.Local), true)
-	inputs.Garden, inputs.Books = scene.GardenLook{}, scene.NewBooks(1, 0, 0)
+	inputs.Books = scene.NewBooks(1, 0, 0)
 	var want frame.Frame
 	scene.DrawGarden(&want, &inputs)
 	wantPicture(t, "the garden of 2026", r.art("gardens/2026", 64, 64), &want, darkLED)

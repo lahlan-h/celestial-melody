@@ -220,7 +220,6 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 				Color: chosen.Forest.ClockColor, Seconds: chosen.Forest.ClockSeconds, Date: chosen.Forest.ClockDate,
 			},
 		},
-		Garden:    scene.GardenLook{Clock: chosen.Garden.ClockShown, Count: chosen.Garden.CountShown},
 		Southern:  chosen.Weather.Place != nil && chosen.Weather.Place.Latitude < 0,
 		Occasions: occasionsOf(chosen.SpecialDays),
 	}

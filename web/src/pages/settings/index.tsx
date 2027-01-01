@@ -22,7 +22,6 @@ import { describeHealth } from "./describeHealth";
 import {
   describeCorners,
   describeForest,
-  describeGarden,
   describePhotos,
   describePlaceAndUnits,
   describeSchedule,
@@ -94,15 +93,6 @@ const Rows = ({ settings, status }: { settings: AllSettings; status: Status }) =
           picture={<RowSymbol name="forest" />}
           action={() => openSheet("forest")}
         />
-        {/* A page can meet the version before, which has none, when the display goes back to it */}
-        {settings.garden && (
-          <OpenRow
-            name="Garden"
-            note={describeGarden(settings.garden)}
-            picture={<RowSymbol name="garden" />}
-            action={() => openSheet("garden")}
-          />
-        )}
         <OpenRow
           name="Photos"
           note={describePhotos(settings.photos)}
@@ -198,12 +188,12 @@ const Settings = (props: PageProps) => {
     <WhenLoaded
       resource={status}
       failure="The settings couldn't be loaded."
-      placeholder={<Placeholder kind="rows" count={9} />}
+      placeholder={<Placeholder kind="rows" count={8} />}
     >
       {(loaded) => (
         <>
           <Health status={loaded} />
-          <WithSettings rows={9}>{(settings) => <Rows settings={settings} status={loaded} />}</WithSettings>
+          <WithSettings rows={8}>{(settings) => <Rows settings={settings} status={loaded} />}</WithSettings>
         </>
       )}
     </WhenLoaded>

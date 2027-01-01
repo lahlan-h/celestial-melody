@@ -69,7 +69,10 @@ const TargetForm = ({ target, years }: Books) => {
         maxLength={String(LARGEST_TARGET).length}
         disabled={isBusy}
       />
-      <Note isSmall>At the target the great lily on the pond opens. The garden goes on growing after it.</Note>
+      <Note isSmall>
+        At the target the great lily on the pond opens. At twice the target the whole garden is in flower under a sky
+        full of stars.
+      </Note>
       <Problem text={problem} />
       <Actions>
         <PrimaryButton text="Save" busyText="Saving…" isBusy={underWay === "save"} disabled={isBusy || typed === ""} />

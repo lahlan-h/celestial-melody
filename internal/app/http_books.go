@@ -110,7 +110,6 @@ func (a *App) serveGardenOfYear(response http.ResponseWriter, request *http.Requ
 		return
 	}
 	inputs := a.director.InputsNow(a.display.now(), a.display.clockSynced.Load())
-	inputs.Garden = scene.GardenLook{}
 	read, reading, target := a.books.Counts(year)
 	if year != a.readingYear() {
 		// What is being read now is no bud of another year's garden

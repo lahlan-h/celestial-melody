@@ -238,12 +238,6 @@ export interface Settings {
     clock_seconds: boolean;
     clock_date: boolean;
   };
-  /** What is written over the garden of the books. */
-  garden: {
-    clock_shown: boolean;
-    /** How many books were finished this year. */
-    count_shown: boolean;
-  };
   photos: {
     overlay: "none" | "clock" | "clock-weather";
     interval_seconds: number;

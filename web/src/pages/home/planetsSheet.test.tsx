@@ -127,14 +127,21 @@ const findWidget = (name: string) =>
     ({ textContent }) => textContent === name,
   )!;
 
-test("a corner can count the books, and keeps what it held for when it does not", async () => {
-  const sent = await open(false, "none", "planets", 24);
-  await click("Books to go");
+test.each([
+  ["planets", "Books read", "books-read"],
+  ["planets", "Target read", "books-target"],
+  ["planets", "Books to go", "books-left"],
+  ["galaxy", "Books read", "books-read"],
+  ["galaxy", "Target read", "books-target"],
+  ["galaxy", "Books to go", "books-left"],
+] as const)("round the %s a corner can show %s, and keeps what it held for when it does not", async (view, name, widget) => {
+  const sent = await open(false, "none", view, 24);
+  await click(name);
   await settle();
   expect(sent()).toEqual([
-    { planets: { corners: ["date", "none", "weather", "none"], book_corners: ["books-left", "none", "none", "none"] } },
+    { planets: { corners: ["date", "none", "weather", "none"], book_corners: [widget, "none", "none", "none"] } },
   ]);
-  expect(readCorners()[0]).toBe("Top left: Books to go");
+  expect(readCorners()[0]).toBe(`Top left: ${name}`);
 });
 
 test("without a target only the number of books can be counted, and the way to a target is there", async () => {

@@ -66,8 +66,6 @@ var fields = []field{
 	named("forest.clock_color", scene.ClockColors(), func(s *Settings) *scene.ClockColor { return &s.Forest.ClockColor }),
 	toggle("forest.clock_seconds", func(s *Settings) *bool { return &s.Forest.ClockSeconds }),
 	toggle("forest.clock_date", func(s *Settings) *bool { return &s.Forest.ClockDate }),
-	toggle("garden.clock_shown", func(s *Settings) *bool { return &s.Garden.ClockShown }),
-	toggle("garden.count_shown", func(s *Settings) *bool { return &s.Garden.CountShown }),
 	choice("photos.overlay", []string{"none", "clock", "clock-weather"},
 		func(s *Settings) *string { return &s.Photos.Overlay }),
 	number("photos.interval_seconds", 5, 3600, func(s *Settings) *int { return &s.Photos.IntervalSeconds }),

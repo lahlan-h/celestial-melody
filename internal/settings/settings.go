@@ -53,7 +53,6 @@ type Settings struct {
 
 	Planets     Planets     `json:"planets"`
 	Forest      Forest      `json:"forest"`
-	Garden      Garden      `json:"garden"`
 	Photos      Photos      `json:"photos"`
 	Clock       Clock       `json:"clock"`
 	Weather     Weather     `json:"weather"`
@@ -99,13 +98,6 @@ type Forest struct {
 	ClockColor    scene.ClockColor    `json:"clock_color"`
 	ClockSeconds  bool                `json:"clock_seconds"`
 	ClockDate     bool                `json:"clock_date"`
-}
-
-// Garden is what is written over the garden of the books. The books themselves are in a file of their own.
-type Garden struct {
-	ClockShown bool `json:"clock_shown"`
-	// CountShown writes how many books were finished this year.
-	CountShown bool `json:"count_shown"`
 }
 
 // Photos is how the slideshow runs.
@@ -190,7 +182,6 @@ func Defaults() Settings {
 		}},
 		Forest: Forest{Background: scene.ForestBackgrounds()[0], ClockShown: true, ClockPosition: scene.ClockBottom,
 			ClockSize: scene.ClockMedium, ClockColor: scene.ClockCream},
-		Garden:   Garden{ClockShown: true, CountShown: true},
 		Photos:   Photos{Overlay: "none", IntervalSeconds: 30, Order: "ordered", Transition: "crossfade"},
 		Weather:  Weather{Units: "celsius"},
 		Music:    Music{TakesOver: true},

@@ -1,8 +1,9 @@
 package scene
 
 // The garden's year. Every book finished opens a bloom and lights a star, and every quarter of the way to the
-// target joins six of the stars into a figure. What grows is worked out from four numbers and nothing else, so
-// that the same books are always the same garden.
+// target joins six of the stars into a figure. Past the target a book brings several of each, until at twice the
+// target all the ground is in flower under a sky full of stars. What grows is worked out from three numbers and
+// nothing else, so that the same books are always the same garden.
 
 const (
 	// figureStars is how many stars each figure of the sky has, and figureCount how many figures a year has.
@@ -11,10 +12,15 @@ const (
 	// fullGarden is how many blooms and how many stars of the figures the garden has when the target is met. A
 	// smaller target has a book open several at once, so that whoever aims for five still has a whole garden.
 	fullGarden = figureStars * figureCount
+	// lavishGarden is how many blooms the garden has at twice the target, of which the figures have fullGarden stars
+	// and the rest of the sky the others. gardenPlaces has no room for more flowers, and the sky has for a few stars.
+	lavishGarden = 200
+	// usualTarget is the target that a garden without one grows by.
+	usualTarget = 24
 
 	// mostBudsShown is how many of the books being read stand in the garden as buds.
 	mostBudsShown = 4
-	// mostMotesShown is how many lights rise from the great lily, one for each book after the target.
+	// mostMotesShown is how many lights rise from the great lily at twice the target.
 	mostMotesShown = 12
 )
 
@@ -49,14 +55,22 @@ type gardenGrowth struct {
 
 // growthOf decides what a year of reading has grown. For one target, another book never takes anything away.
 func growthOf(read, reading, target int) gardenGrowth {
-	growth := gardenGrowth{blooms: read, figureStars: min(read, fullGarden), buds: min(reading, mostBudsShown)}
-	if target > 0 {
-		towards := min(read, target)
-		growth.figureStars = towards * fullGarden / target
-		growth.blooms = max(towards, growth.figureStars) + read - towards
-		growth.lily = lilyBud + lilyStage(growth.figureStars/figureStars)
-		growth.motes = min(read-towards, mostMotesShown)
+	hasTarget := target > 0
+	if !hasTarget {
+		target = usualTarget
 	}
+	towards, past := min(read, target), max(0, read-target)
+	// How far past the target it is, up to as far again
+	further := min(past, target)
+
+	growth := gardenGrowth{figureStars: towards * fullGarden / target, buds: min(reading, mostBudsShown)}
+	growth.blooms = max(towards, growth.figureStars)
+	growth.blooms += max(past, (lavishGarden-growth.blooms)*further/target+past-further)
 	growth.strayStars = growth.blooms - growth.figureStars
+	if hasTarget {
+		growth.lily = lilyBud + lilyStage(growth.figureStars/figureStars)
+		// Rounded up, so that the first rises with the first book past the target
+		growth.motes = (mostMotesShown*further + target - 1) / target
+	}
 	return growth
 }

@@ -15,11 +15,6 @@ export const describeCorners = (planets: Settings["planets"]): string => {
 export const describeForest = ({ background, clock_shown: isClockShown }: Settings["forest"]): string =>
   `${nameForest(background)}, ${isClockShown ? "with" : "without"} a clock`;
 
-export const describeGarden = ({ clock_shown: isClockShown, count_shown: isCountShown }: Settings["garden"]): string => {
-  const written = [isClockShown && "the time", isCountShown && "the number of books"].filter((each) => each !== false);
-  return written.length === 0 ? "The garden alone" : `With ${nameAll(written)}`;
-};
-
 export const describePhotos = ({ interval_seconds: seconds }: Settings["photos"]): string =>
   `A new one every ${formatInterval(seconds)}`;
 

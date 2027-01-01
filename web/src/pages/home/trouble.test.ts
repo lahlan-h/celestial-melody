@@ -45,6 +45,7 @@ test.each([
   ["photos", "weather", "clock", false],
   ["weather", "", "clock", false],
   ["now-playing", "", "clock", false],
+  ["garden", "", "clock", false],
   ["off", "", "clock", false],
 ])("without a schedule, a clock that isn't set is said to show as dashes only where there is a time: %s %s %s", (showing, between, overlay, hasTime) => {
   const status = { ...WELL, time: { synced: false }, display: { showing, between } } as unknown as Status;
@@ -54,13 +55,8 @@ test.each([
   );
 });
 
-test.each([
-  ["forest", true],
-  ["forest", false],
-  ["garden", true],
-  ["garden", false],
-])("the %s shows dashes only with its clock: %s", (screen, isClockShown) => {
-  const status = { ...WELL, time: { synced: false }, display: { showing: screen, between: "" } } as unknown as Status;
-  const settings = { schedule: { enabled: false, entries: [] }, [screen]: { clock_shown: isClockShown } } as unknown as Settings;
+test.each([true, false])("the forest shows dashes only with its clock: %s", (isClockShown) => {
+  const status = { ...WELL, time: { synced: false }, display: { showing: "forest", between: "" } } as unknown as Status;
+  const settings = { schedule: { enabled: false, entries: [] }, forest: { clock_shown: isClockShown } } as unknown as Settings;
   expect(describeTrouble(status, settings)?.includes("dashes")).toBe(isClockShown);
 });

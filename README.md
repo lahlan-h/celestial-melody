@@ -31,7 +31,8 @@
 - **Weather.** The weather over Australia, seen from space.
 - **Forest.** An enchanted forest that never stands still, with a clock over it or without one.
 - **Garden.** A garden at night, under the moon as it is tonight. Every book finished this year opens a flower and
-  lights a star. The books are looked up in Open Library or typed in, with a target for the year or without one.
+  lights a star, and at twice the year's target all of it is in flower. The books are looked up in Open Library or
+  typed in.
 - **Photos.** Albums added from a phone, shown as a slideshow.
 - **Music.** What is playing on Spotify, as a turning record.
 - **A schedule.** A different screen, or none, at set times of day, each at its own brightness.

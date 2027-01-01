@@ -43,6 +43,10 @@ var galaxyWatches = []struct {
 	{"clock-not-set", func(in *Inputs) { in.ClockSynced, in.Now = false, time.Unix(0, 0).In(melbourne) }, []uint64{90}},
 	{"no-widgets", func(in *Inputs) { in.Planets.Corners = [4]Widget{} }, []uint64{90}},
 	{"mark", func(in *Inputs) { in.HasMark = true }, []uint64{90}},
+	{"books", func(in *Inputs) {
+		in.Planets.Corners = [4]Widget{WidgetBooksRead, WidgetBooksTarget, WidgetBooksLeft, WidgetMoon}
+		in.Books = NewBooks(31, 1, 52)
+	}, []uint64{90}},
 	{"countdown", func(in *Inputs) { in.Now, in.Planets.CountdownCorner = in.Now.AddDate(0, 0, -12), 3 }, []uint64{90}},
 	{"twenty-four-hour", func(in *Inputs) { in.TwentyFourHour, in.Now = true, in.Now.Add(12*time.Hour) }, []uint64{90}},
 }

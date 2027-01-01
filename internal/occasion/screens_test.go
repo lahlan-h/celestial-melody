@@ -72,7 +72,7 @@ var screens = []screen{
 	{"earth", "earth", scene.Inputs{Weather: weatherOf(sky.PartlyCloudy, true)}, false},
 	{"earth-storm", "earth", scene.Inputs{Weather: weatherOf(sky.Thunderstorm, false)}, false},
 	{"earth-snow", "earth", scene.Inputs{Weather: weatherOf(sky.Snow, true)}, false},
-	{"garden", "garden", scene.Inputs{Books: scene.NewBooks(31, 2, 24), Garden: scene.GardenLook{Clock: true, Count: true}}, true},
+	{"garden", "garden", scene.Inputs{Books: scene.NewBooks(31, 2, 24)}, true},
 	{"photo", "photo", scene.Inputs{Photo: sunset()}, true},
 	{"photo-letterboxed", "photo", scene.Inputs{Photo: letterboxed()}, false},
 	{"photo-clock", "photo", scene.Inputs{Photo: sunset(), PhotoOverlay: scene.OverlayClockWeather,

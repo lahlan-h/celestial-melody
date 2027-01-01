@@ -48,8 +48,8 @@ const (
 	gardenMoonHaloReach      = 19
 	// skyLowest is the row under which no star stands, because the wall does.
 	skyLowest = 31
-	// writingWidth and writingHeight are the boxes in the upper corners that are kept clear for writing.
-	writingWidth, writingHeight = 22, 8
+	// countWidth and countHeight are the box in the upper right corner that is kept clear for the number of books.
+	countWidth, countHeight = 22, 8
 )
 
 // strayStars are the places of the stars that belong to no figure, in the order they are lit. The first lie far
@@ -77,7 +77,7 @@ func scatterStrayStars() []skyPoint {
 
 func isFreeSky(point skyPoint, placed []skyPoint, apart float64) bool {
 	away := func(x, y float64) float64 { return math.Hypot(float64(point.x)-x, float64(point.y)-y) }
-	if point.y < writingHeight && (point.x < writingWidth || point.x >= frame.Width-writingWidth) ||
+	if point.y < countHeight && point.x >= frame.Width-countWidth ||
 		away(gardenMoonX, gardenMoonY) < gardenMoonRadius+2 || away(gateX, gateY) < gateRadius+4 {
 		return false
 	}

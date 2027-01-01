@@ -184,15 +184,13 @@ const drawGarden = (read: number): Pixels => (x, y) => {
   return x % 5 === 2 && y % 4 === 2 && book < read ? [170, 180, 220] : [8, 12, 30];
 };
 
-/** Stands in for the Garden screen: the time above the garden, and the number of books below it. */
+/** Stands in for the Garden screen: the garden with the number of books in its corner. */
 const drawGardenScreen = (world: World): Pixels => {
-  const { clock_shown, count_shown } = world.settings.settings.garden;
   const { read } = countBooks(world);
-  const time = { text: displayTime(world).slice(11, 16), left: 3, top: 3, scale: 1 };
-  const count = { text: String(read), left: 3, top: 56, scale: 1 };
+  const text = String(read);
+  const count = { text, left: SIZE - CLOCK_MARGIN - measureText(text, 1), top: CLOCK_MARGIN, scale: 1 };
   const behind = drawGarden(read);
-  return (x, y) =>
-    (clock_shown && isInText(time, x, y)) || (count_shown && isInText(count, x, y)) ? [230, 220, 200] : behind(x, y);
+  return (x, y) => (isInText(count, x, y) ? [230, 220, 200] : behind(x, y));
 };
 
 const isLayout = (name: string): name is Layout => ["planets", "weather", "forest", "garden", "photos", "now-playing"].includes(name);

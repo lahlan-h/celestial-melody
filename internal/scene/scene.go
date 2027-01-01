@@ -33,10 +33,8 @@ type Inputs struct {
 	// Forest is how the owner wants the forest clock to look.
 	Forest ForestLook
 
-	// Garden is how the owner wants the garden to look, and Books the year of reading that it has grown from, nil
-	// before anything is known of it.
-	Garden GardenLook
-	Books  *Books
+	// Books is the year of reading that the garden has grown from, nil before anything is known of it.
+	Books *Books
 
 	// Weather is nil when there is none worth showing: no place chosen, never fetched, or too old.
 	Weather *Weather

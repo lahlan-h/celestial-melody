@@ -64,7 +64,6 @@ type Plan struct {
 	Fahrenheit     bool
 	Planets        scene.PlanetsLook
 	Forest         scene.ForestLook
-	Garden         scene.GardenLook
 	// Southern is whether the place lies south of the equator.
 	Southern bool
 	// Occasions are the days on which every layout is dressed up.
@@ -140,6 +139,5 @@ func (plan *Plan) fill(in *scene.Inputs) {
 	in.PhotoOverlay = plan.PhotoOverlay
 	in.Planets = plan.Planets
 	in.Forest = plan.Forest
-	in.Garden = plan.Garden
 	in.Southern = plan.Southern
 }

@@ -89,7 +89,7 @@ test.each<[Changes, string]>([
   ],
   [{ display: { showing: "forest" } }, "Showing the [forest](forest)."],
   [{ display: { showing: "forest", ...PHOTOS_AT_SEVEN } }, "Showing the [forest](forest) until [7 am](schedule)."],
-  [{ display: { showing: "garden", ...OFF_AT_NIGHT } }, "Showing the [garden](garden). Off at [10:30 pm tomorrow](schedule)."],
+  [{ display: { showing: "garden", ...OFF_AT_NIGHT } }, "Showing the garden. Off at [10:30 pm tomorrow](schedule)."],
   [{ display: PHOTOS }, "Showing [photos](photo-settings) from [Summer](albums)."],
   [
     { display: { ...PHOTOS, ...OFF_AT_NIGHT }, albumNames: ["Summer", "Garden"] },

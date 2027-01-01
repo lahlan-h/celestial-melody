@@ -7,7 +7,7 @@ import { isShownByDisplay } from "../weather/describeWeather";
 /** Words of the sentence that open a sheet. */
 export interface Link {
   text: string;
-  sheet: "planets" | "forest" | "garden" | "albums" | "photo-settings" | "place" | "schedule" | "spotify" | "device";
+  sheet: "planets" | "forest" | "albums" | "photo-settings" | "place" | "schedule" | "spotify" | "device";
 }
 
 export type SentencePart = string | Link;
@@ -159,7 +159,7 @@ export const describeHome = (facts: HomeFacts): SentencePart[] => {
     case "forest":
       return ["Showing the ", { text: "forest", sheet: "forest" }, ...describeEnd(facts)];
     case "garden":
-      return ["Showing the ", { text: "garden", sheet: "garden" }, ...describeEnd(facts)];
+      return ["Showing the garden", ...describeEnd(facts)];
     case "planets":
       return display.because === "no-photos"
         ? describeMissingPhotos(facts)

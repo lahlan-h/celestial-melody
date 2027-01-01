@@ -73,7 +73,6 @@ const DEFAULTS: Settings = {
     clock_seconds: false,
     clock_date: false,
   },
-  garden: { clock_shown: true, count_shown: true },
   photos: { overlay: "none", interval_seconds: 30, order: "ordered", transition: "crossfade", info_every: 0 },
   clock: { twenty_four_hour: false },
   weather: { place: null, units: "celsius" },
