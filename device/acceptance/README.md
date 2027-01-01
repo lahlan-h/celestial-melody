@@ -42,16 +42,16 @@ its evidence.
 | --- | --- | --- | --- |
 | [0. Prepare the card](#stage-0-prepare-the-card) | 5 min | 45 min | 2 |
 | [1. A quarter of an hour](#stage-1-a-quarter-of-an-hour) | 15 min | | 1, and 1 to see that it is back |
-| [2. The settings](#stage-2-the-settings-of-the-panel) | 75 min; 45 if short | | 1, or stage 1's second |
-| [3. Phones, updates, Wi-Fi](#stage-3-phones-updates-wi-fi) | 90 min | 2 h and a night | 1, and 1 for each answer to paste back |
+| [2. The settings](#stage-2-the-settings-of-the-panel) | 85 min; 55 if short | | 1, or stage 1's second |
+| [3. Phones, updates, Wi-Fi](#stage-3-phones-updates-wi-fi) | 100 min | 2 h and a night | 1, and 1 for each answer to paste back |
 | [4. Faults and power cuts](#stage-4-faults-power-cuts-storage) | 3 h, in pieces | | 4 |
-| [5. Heat and a day's run](#stage-5-heat-and-a-days-run) | 10 min | about 33 h | 1 |
+| [5. Heat and a day's run](#stage-5-heat-and-a-days-run) | 10 min | about 33 h, and up to 4 h for the garden | 1 |
 | [6. Before hand-over](#stage-6-before-hand-over) | 15 min | | 1 |
 
 All times are *estimated*; nobody has done this yet.
 
 Do stages 0 and 1 in one evening, and send back what they print before you go on. Stage 4 destroys what is stored on the
-display (photos, settings), so keep nothing there until it is done.
+display (photos, settings, books), so keep nothing there until it is done.
 
 ### One connection for many commands
 
@@ -346,8 +346,39 @@ source with `docker rm -f cm-stream`.
 `late_ticks` and `worst_overrun_us` have no mark on purpose. How many late refreshes an eye can see is not known; this
 run is what ties the two together.
 
-**Paste back after stage 2:** the three voltages; every `2-*.txt`; the line you wrote into `device.env`; the film if
-something in it surprised you.
+### 2.7 The garden, in a dark and in a lit room (10 min)
+
+New in 0.6.0, and seen only on a laptop. On Home choose Garden. On the page Books (made-up titles will do) make three
+gardens, and look at each **in the dark and with the light on, at brightness 5 and at 100**:
+
+1. **Nearly empty:** a target of 24 and no book.
+2. **At the target:** a target of 1 and one book read. All four star figures have their lines, and the great lily is
+   open.
+3. **Full:** one more book read. It stays like this for 5.5.
+
+| Good | Bad, and what to do | Blocks |
+| --- | --- | --- |
+| At 100 the wall with its round gate, the grass, the faint stars still to come and the lines of the figures are all there, in both rooms | Say which vanish, in which room. Their colours are in `internal/scene/garden_ground.go` and `garden_sky.go`. | no |
+| At 5 the flowers, the moon and the number still read. The wall, the grass and the faint stars may go | The same. | no |
+| Nothing flickers or crawls in the dark parts, at 5 above all | Do [2.4](#24-the-dimmest-bit-in-a-dark-room-5-min) again with this in mind, and send a film. | if you see it from across the room |
+| The number in the top right corner can be read across the room with the garden full | Say so. | no |
+
+Then, with the garden full, start this and go on with the phone: every ten seconds move one of the two books to "Reading
+now" or back to "Read", so that the garden opens anew each time. Then choose Weather and run it again with `weather` in
+the file's name:
+
+```
+on_pi $A/loads.sh quiet 90 | tee $OUT/2-garden.txt
+```
+
+| Good | Bad, and what to do | Blocks |
+| --- | --- | --- |
+| The picture changes within about a second of each move and opens over five, without a stutter | Paste back. | yes, if you see one |
+| `longest_repeat_run` under 3, and `ticks` minus `frames_shown` no higher than with Weather | Paste back. | yes at 3 or more, if you see it |
+| `app=` no more than with Weather (*estimated:* half of it while the garden stands, a quarter more while one opens) | Note both. Nobody has measured what a frame costs on the Pi. | over 50% |
+
+**Paste back after stage 2:** the three voltages; every `2-*.txt`; the line you wrote into `device.env`; what of the
+garden could not be seen in 2.7, and in which light; the film if something in it surprised you.
 
 ## Stage 3: phones, updates, Wi-Fi
 
@@ -408,6 +439,15 @@ on_pi $A/loads.sh quiet 240 | tee $OUT/3-update.txt
 | The third time the panel lights for the trial, is kept, and goes dark again | Paste back. | yes |
 | `on_pi "sudo ls /data/releases; df -m /data; pid=\$(systemctl show -p MainPID --value celestial-updater); grep VmHWM /proc/\$pid/status"`: at most two releases, updater under 25000 kB | Paste back. | no |
 
+Once only, for the step from 0.5.4 to 0.6.0: the card has to run 0.5.4 and the registry to offer 0.6.0. After the
+update add two books, set a target, put a book widget in a corner of Planets, choose Garden and give it a time in the
+schedule that is now. "Go back", wait for the picture, change the brightness on 0.5.4, and install 0.6.0 again.
+
+| Good | Bad, and what to do | Blocks |
+| --- | --- | --- |
+| On 0.5.4: the planets, with the four ordinary corners | `on_pi "journalctl -b -u celestial-app --no-pager"` | yes |
+| On 0.6.0 again: both books, the target and the book widget are there. The planets show, and the garden's time is gone from the schedule: choose both again | `on_pi sudo ls -l /data/app`, and paste back. | yes, if a book is missing |
+
 Note the time of the last check. Stage 5.4 checks again.
 
 ### 3.4 The internet gone, the Wi-Fi still there (10 min)
@@ -419,7 +459,8 @@ Pull the router's internet line. Open Weather on a phone. Then unplug the displa
 | Once the display is plugged back in, Home says that the clock isn't set yet and sets itself from the internet, and the message goes after the line is back. Before that Home may say that the display can't reach the internet, but it can take over twenty minutes to notice, unless Spotify is linked | Paste back. | no |
 | After the power cut the picture comes at the usual time, **with no wrong time on it** | Paste back. | yes |
 | The Weather page says that the clock isn't set yet, and shows no current temperature | Paste back. | no |
-| With the line back, the clock appears by itself | `on_pi "timedatectl; systemctl status systemd-timesyncd --no-pager"` | yes |
+| With Garden chosen and the line still out, the garden is there with its number, without a moon. Adding a book as read asks for the day it was finished; the search says that it can't be reached, and typing the book in works | Paste back. | yes |
+| With the line back, the clock appears by itself, and the moon over the garden | `on_pi "timedatectl; systemctl status systemd-timesyncd --no-pager"` | yes |
 
 ### 3.5 A forgotten PIN, and dark means dark (65 min, mostly waiting)
 
@@ -500,13 +541,28 @@ Its answer is 000 (hung up first) or 401 (refused). With 0.000000 five times not
 check says nothing: run the loop again with `-m 0.2`. If the time changed, it blocks. The next day, open the dashboard
 on a phone that has been let in before: good is that it does not ask for the PIN again.
 
+### 3.8 The year's turn (5 min)
+
+With Garden chosen and at least one book read this year. This sets the Pi's clock to a minute before the new year, and
+says for the network, which is not asked meanwhile, that it is right:
+
+```
+on_pi "sudo systemctl stop systemd-timesyncd && sudo mkdir -p /run/systemd/timesync && sudo touch /run/systemd/timesync/synchronized && sudo date -s \"$(date +%Y)-12-31 23:59:00\""
+```
+
+| Good | Bad, and what to do | Blocks |
+| --- | --- | --- |
+| At midnight, or after the new year's own piece if it is on, the garden empties over five seconds and its number is 0. What is being read stays as buds | Paste back `on_pi "date; journalctl -b -u celestial-app --no-pager"`. | yes |
+| The page Books has the old year under "Other years", with its garden and its books | Paste back. | yes |
+| After `on_pi sudo systemctl start systemd-timesyncd` the right date is back within a minute or so, and this year's garden with it | Unplug the display and plug it in. | no |
+
 **Paste back after stage 3:** every `3-*.txt`; the good or bad of each table with the phone's model; the seconds and
 minutes you noted.
 
 ## Stage 4: faults, power cuts, storage
 
-**This destroys the photos and settings on the display.** `boots.sh` writes down how every start of the Pi goes, so that
-the many power cuts below need no SSH of their own. It puts one small service on the Pi, which 4.7 takes off again.
+**This destroys the photos, settings and books on the display.** `boots.sh` writes down how every start of the Pi goes,
+so that the many power cuts below need no SSH of their own. It puts one small service on the Pi, which 4.7 takes off again.
 
 ### 4.1 Three faults on purpose (6 min)
 
@@ -687,8 +743,22 @@ Every verdict of run 4 should be `good`:
 
 "swapped in" should hardly move and "least memory available" stay above 100 MB; `VmHWM` is each program's peak.
 
-**Paste back after stage 5:** from the first three runs everything after "=== at the end", and all of run 4; the
-room's temperature. The two settled temperatures belong into `internal/thermal/`'s tests.
+### 5.5 Heat with the full garden (up to 4 h, waiting)
+
+The full garden gives about as much light as the brightest weather and less than a forest with a large clock, but it
+stands for weeks. Make it as in 2.7, choose Garden at brightness 100, with the schedule off and no music playing, and:
+
+```
+open_pi
+on_pi sudo $A/soak.sh 240 --until-settled | tee $OUT/5-garden.txt
+```
+
+Good: it settles **no hotter than run 2 and under 70 °C** (*proposed*), with "brightness never held back by heat" and
+"never three frames in a row repeated". Dimming here blocks. Put a finger on the housing, as in 1.4, and note the room's
+temperature.
+
+**Paste back after stage 5:** from the first three runs everything after "=== at the end", and all of run 4 and of
+`5-garden.txt`; the room's temperature. The two settled temperatures belong into `internal/thermal/`'s tests.
 
 ## If late refreshes can still be seen
 
@@ -729,7 +799,8 @@ running cool.
 
 4. If `hotspot.sh` of 1.3 was ever run on this card: `on_pi sudo $A/hotspot.sh clean`. Without it the reset below is
    undone within ten minutes, and your Wi-Fi's password stays on the card.
-5. Delete your photos, choose the test pattern "none", and "Reset this display". Good: it shows the setup code.
+5. Delete your photos and your books, of other years too, and the target: the reset keeps them all. Choose the test
+   pattern "none", and "Reset this display". Good: it shows the setup code.
 6. In its new home, if the survey counted "addresses the internet could reach by IPv6" above 0: from a phone with its
    Wi-Fi **off** the display's own address must not open. If it opens, the router lets the internet in: set the
    router's IPv6 firewall, and keep a PIN on the display.
@@ -740,7 +811,8 @@ running cool.
 
 The lists behind this procedure are not in the repository: **P** is the Pi readiness sweep, **F** the engineers' list
 after the fixes, **N** what those engineers said they had not verified, **H** what the security and bug hunt could not
-try without hardware, **A** the sections of this file before it was rewritten. Same question, one step.
+try without hardware, **A** the sections of this file before it was rewritten, **G** what 0.6.0 brought. Same question,
+one step.
 
 | Source | Asks | Step |
 | --- | --- | --- |
@@ -816,3 +888,4 @@ try without hardware, **A** the sections of this file before it was rewritten. S
 | A4, A5 | twenty-four hours; heat | 5 |
 | A6, A7 | fifty restarts; storage and power cuts | 4.2, 4.4 to 4.7 |
 | A8, A9 | the supply; the gate for the kernel | 2.1; "If late refreshes can still be seen" |
+| G | the garden in LEDs and its cost; the update and back; no clock; the year's turn; heat | 2.7; 3.3; 3.4; 3.8; 5.5 |
