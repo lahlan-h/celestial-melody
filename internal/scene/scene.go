@@ -33,6 +33,11 @@ type Inputs struct {
 	// Forest is how the owner wants the forest clock to look.
 	Forest ForestLook
 
+	// Garden is how the owner wants the garden to look, and Books the year of reading that it has grown from, nil
+	// before anything is known of it.
+	Garden GardenLook
+	Books  *Books
+
 	// Weather is nil when there is none worth showing: no place chosen, never fetched, or too old.
 	Weather *Weather
 	// Southern is whether the place lies south of the equator, where the moon is seen the other way up.
@@ -87,6 +92,9 @@ const (
 	WidgetSunrise
 	WidgetSunset
 	WidgetMoon
+	WidgetBooksRead
+	WidgetBooksTarget
+	WidgetBooksLeft
 )
 
 var widgetNames = [...]string{
@@ -98,6 +106,9 @@ var widgetNames = [...]string{
 	WidgetSunrise:     "sunrise",
 	WidgetSunset:      "sunset",
 	WidgetMoon:        "moon",
+	WidgetBooksRead:   "books-read",
+	WidgetBooksTarget: "books-target",
+	WidgetBooksLeft:   "books-left",
 }
 
 // Widgets lists every widget, in the order above.
@@ -192,6 +203,7 @@ var scenes = []struct {
 	{"planets", newPlanets},
 	{"earth", newEarth},
 	{"forest", newForest},
+	{"garden", newGarden},
 	{"photo", func() Scene { return photo{} }},
 	{"now-playing", func() Scene { return &nowPlaying{} }},
 	{"rest", func() Scene { return rest{} }},
