@@ -29,9 +29,9 @@ NPM := $(call npm,$(CURDIR),celestial-melody-node-modules)
 NPM_INSTALL := cmp -s package-lock.json node_modules/installed || { npm ci --no-fund --no-audit; \
   cp package-lock.json node_modules/installed; }
 
-# The version that devices update from, whose programs the update tests put on their simulated one: 0.5.3. Named by
+# The version that devices update from, whose programs the update tests put on their simulated one: 0.5.4. Named by
 # its commit because a tag can be put on the wrong one, as v0.4.0 was.
-PREVIOUS_COMMIT := dd146988f561f5d886dcc01e68cc83e10409003c
+PREVIOUS_COMMIT := e535de84c8db467e1302736410e0132a47e63c03
 PREVIOUS := build/previous
 PREVIOUS_DASHBOARD := $(PREVIOUS)/internal/webui/dist/index.html
 
