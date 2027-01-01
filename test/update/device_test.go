@@ -327,6 +327,25 @@ func (d *device) boot() { d.ask("generation") }
 // filesystem in memory.
 func (d *device) cutPower() { d.ask("power-cut") }
 
+// stopWhereItStands holds a process as a deadlock would, and returns once it stands still. The signal only asks for
+// that: the process goes on, and answers, until the kernel has stopped the last of its threads.
+func stopWhereItStands(process *os.Process) error {
+	if err := process.Signal(syscall.SIGSTOP); err != nil {
+		return err
+	}
+	for {
+		var status syscall.WaitStatus
+		_, err := syscall.Wait4(process.Pid, &status, syscall.WUNTRACED, nil)
+		switch {
+		case err == syscall.EINTR:
+			continue
+		case err == nil && !status.Stopped():
+			return fmt.Errorf("it ended instead")
+		}
+		return err
+	}
+}
+
 func (d *device) superviseUnits() {
 	for e := range d.events {
 		switch e.kind {
@@ -361,7 +380,9 @@ func (d *device) superviseUnits() {
 			}
 
 		case "hang-app":
-			d.units["app"].process.command.Process.Signal(syscall.SIGSTOP)
+			if err := stopWhereItStands(d.units["app"].process.command.Process); err != nil {
+				d.t.Errorf("the app could not be stopped where it stands: %v", err)
+			}
 
 		case "power-cut", "shutdown":
 			d.generation++
