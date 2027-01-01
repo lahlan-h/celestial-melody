@@ -95,6 +95,8 @@ func TestABookWithManyEntriesIsFoundOnce(t *testing.T) {
 		{"title":"Les Misérables Illustrated","author_name":["Victor Hugo"],"first_publish_year":2021},
 		{"title":"Les Misérables","author_name":["Victor Hugo"],"first_publish_year":1862},
 		{"title":"LES MISE\u0301RABLES","author_name":["Víctor Hugo","An Illustrator"]},
+		{"title":"Les Misérables","author_name":["An Editor","Victor Hugo"],"first_publish_year":2012},
+		{"title":"Les misérables","author_name":["An Illustrator"],"first_publish_year":1800},
 		{"title":"Les Misérables (Annotated)","author_name":["Hugo, Victor"],"first_publish_year":1900},
 		{"title":"Les Misérables","author_name":["Another Hugo"],"first_publish_year":1950},
 		{"title":"Pride & Prejudice","author_name":["Jane Austen"]},

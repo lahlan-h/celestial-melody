@@ -1,6 +1,7 @@
 package books
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,6 +67,9 @@ var searchFailures = map[SearchErrorKind]string{
 	Unreadable:  "The book search sent an answer the display couldn't read.",
 }
 
+// SearchIsBusy is what is said of a search that the service, or the display before it, has no place for.
+var SearchIsBusy = searchFailures[Busy]
+
 // SearchError is every failure of a search. Its text is a sentence for the dashboard. It carries no cause, because
 // those of Go's HTTP client quote the address, and so what somebody looked for.
 type SearchError struct{ Kind SearchErrorKind }
@@ -113,7 +117,8 @@ func (client *SearchClient) Search(ctx context.Context, query string) ([]Details
 	if err := json.Unmarshal(content, &answer); err != nil {
 		return nil, &SearchError{Unreadable}
 	}
-	places := map[string]int{}
+	// What each book found is compared by, at the same place as the book
+	var works []work
 	for _, book := range answer.Books[:min(len(answer.Books), maximumEntries)] {
 		details, err := Details{
 			Title:          shortened(cleanText(book.Title), maximumTitleCharacters),
@@ -127,24 +132,27 @@ func (client *SearchClient) Search(ctx context.Context, query string) ([]Details
 		if err != nil {
 			continue
 		}
-		name := nameOfWork(details.Title, book.Authors)
-		if place, isKnown := places[name]; isKnown {
+		entry := workOf(details.Title, book.Authors)
+		if place := slices.IndexFunc(works, entry.isSameAs); place >= 0 {
 			found[place] = foldedInto(found[place], details)
+			works[place].authors = append(works[place].authors, entry.authors...)
 		} else if len(found) < maximumFound {
-			places[name] = len(found)
-			found = append(found, details)
+			works, found = append(works, entry), append(found, details)
 		}
 	}
 	return found, nil
 }
 
-// foldedInto adds what another entry knows of the same book: an earlier year, and its title without an addition.
+// foldedInto adds what another entry knows of the same book. The entry to show is the first with the plainest title:
+// its year is the book's own far more often than the earliest of them all, which a single entry with a wrong year
+// would set. Another entry's year only fills in for one that is missing.
 func foldedInto(book, other Details) Details {
+	year := book.FirstPublished
 	if len(plainWords(other.Title)) < len(plainWords(book.Title)) {
-		book.Title = other.Title
+		book.Title, book.FirstPublished = other.Title, other.FirstPublished
 	}
-	if year := other.FirstPublished; year != nil && (book.FirstPublished == nil || *year < *book.FirstPublished) {
-		book.FirstPublished = year
+	if book.FirstPublished == nil {
+		book.FirstPublished = cmp.Or(year, other.FirstPublished)
 	}
 	return book
 }
@@ -181,9 +189,16 @@ func plainWords(text string) []string {
 // editionWords are what publishers put behind the title of a book that is otherwise the same.
 var editionWords = []string{"annotated", "edition", "illustrated"}
 
-// nameOfWork is the same for all entries of one book: those with the same title and the same first author, for the
-// others are often an edition's own editor or illustrator.
-func nameOfWork(title string, authors []string) string {
+// work is what the entries of one book are known by.
+type work struct {
+	// title is the title in plain words, without what a publisher put behind it.
+	title string
+	// authors are the plain names of the authors that are written, of every entry of the book so far.
+	authors []string
+}
+
+// workOf says what an entry is compared by.
+func workOf(title string, authors []string) work {
 	words := plainWords(title)
 	for len(words) > 1 && slices.Contains(editionWords, words[len(words)-1]) {
 		words = words[:len(words)-1]
@@ -192,11 +207,25 @@ func nameOfWork(title string, authors []string) string {
 		// A title of nothing but signs is compared as it is
 		words = []string{title}
 	}
-	var author []string
-	if len(authors) > 0 {
-		author = plainWords(authors[0])
+	entry := work{title: strings.Join(words, " ")}
+	for _, author := range authors[:min(len(authors), authorsNamed)] {
+		if name := strings.Join(plainWords(author), " "); name != "" {
+			entry.authors = append(entry.authors, name)
+		}
 	}
-	return strings.Join(words, " ") + "\n" + strings.Join(author, " ")
+	return entry
+}
+
+// isSameAs reports whether an entry is of the book that others are of: it has their title and one of their authors,
+// or like them names none. The first author alone would not do, who is often an edition's own editor or illustrator.
+func (entry work) isSameAs(others work) bool {
+	if entry.title != others.title {
+		return false
+	}
+	if len(entry.authors) == 0 || len(others.authors) == 0 {
+		return len(entry.authors) == len(others.authors)
+	}
+	return slices.ContainsFunc(entry.authors, func(author string) bool { return slices.Contains(others.authors, author) })
 }
 
 // nameAuthors writes the first few of a book's authors.
