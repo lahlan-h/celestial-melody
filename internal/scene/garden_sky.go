@@ -46,6 +46,9 @@ const (
 	gardenMoonX, gardenMoonY = 31.5, 11.5
 	gardenMoonRadius         = 5.6
 	gardenMoonHaloReach      = 19
+	// gardenMoonNearlyWhole is how far the shadow's edge is from the moon's middle, of the way to its rim, a day
+	// before and after the full and the new moon. What is left lit or dark then is a fifth of an LED wide.
+	gardenMoonNearlyWhole = 0.97
 	// skyLowest is the row under which no star stands, because the wall does.
 	skyLowest = 31
 	// countWidth and countHeight are the box in the upper right corner that is kept clear for the number of books.
@@ -164,6 +167,11 @@ type gardenMoon struct {
 	elongation int
 }
 
+// hangsAs reports whether the moon is in the sky the same way as another, whatever its phase.
+func (m gardenMoon) hangsAs(other gardenMoon) bool {
+	return m.isUp == other.isUp && m.southern == other.southern
+}
+
 func gardenMoonNow(in *Inputs) gardenMoon {
 	if !in.ClockSynced {
 		return gardenMoon{}
@@ -183,6 +191,9 @@ func (m gardenMoon) paint(f *frame.Frame) {
 		return
 	}
 	edge, isWaning := 1-2*m.litShare(), m.elongation > 360
+	// Within a day of the full and of the new moon the shadow's edge moves out past the rim, so that the one is lit
+	// to its rim and the other dark to it. A rim half lit would change sides at that moment, in one frame
+	pastRim := clampUnit((max(edge, -edge) - gardenMoonNearlyWhole) / (1 - gardenMoonNearlyWhole))
 	for y := range skyLowest {
 		for x := range frame.Width {
 			across, down := float32(x)-gardenMoonX, float32(y)-gardenMoonY
@@ -197,7 +208,7 @@ func (m gardenMoon) paint(f *frame.Frame) {
 			if !m.southern {
 				across, down = -across, -down
 			}
-			half := squareRoot(max(0, gardenMoonRadius*gardenMoonRadius-down*down))
+			half := squareRoot(max(0, gardenMoonRadius*gardenMoonRadius-down*down)) + pastRim
 			lit := clampUnit(-across - edge*half + 0.5)
 			if isWaning {
 				lit = clampUnit(across - edge*half + 0.5)

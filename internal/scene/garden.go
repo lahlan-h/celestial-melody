@@ -110,6 +110,8 @@ type garden struct {
 	shown, before *Books
 	// opensAt is the tick at which shown took the place of before.
 	opensAt uint64
+	// moon is the moon over shown, which turns with the days, and moonBefore the one that stood over before.
+	moon, moonBefore gardenMoon
 	// shownUnderMoon and beforeUnderMoon are what stands still in each of the two.
 	shownUnderMoon, beforeUnderMoon moonlitGarden
 	from                            frame.Frame
@@ -137,18 +139,24 @@ func (s *garden) Draw(f *frame.Frame, in *Inputs) {
 	if books == nil {
 		books = unreadGarden()
 	}
+	moon := gardenMoonNow(in)
 	opened := stepsIn(in.Tick-s.opensAt, in)
-	// One that comes while another is opening waits for it, or the picture would jump
-	if s.shown != books && (s.before == nil || opened >= gardenOpeningSteps) {
-		s.before, s.beforeUnderMoon = s.shown, s.shownUnderMoon
-		s.shown, s.opensAt, opened = books, in.Tick, 0
+	// A moon that comes up at once, as it does when the clock is set, opens like another book. One that comes while
+	// another is opening waits for it, or the picture would jump
+	if (s.shown != books || !s.moon.hangsAs(moon)) && (s.before == nil || opened >= gardenOpeningSteps) {
+		s.before, s.beforeUnderMoon, s.moonBefore = s.shown, s.shownUnderMoon, s.moon
+		s.shown, s.moon, s.opensAt, opened = books, moon, in.Tick, 0
+	}
+	if s.moon.hangsAs(moon) {
+		// Its phase turns too slowly to be seen
+		s.moon = moon
 	}
 
-	s.shownUnderMoon.draw(f, s.shown.garden, in)
+	s.shownUnderMoon.draw(f, s.shown.garden, s.moon, in)
 	s.writeCount(f, s.shown, in)
 	if s.before != nil && opened < gardenOpeningSteps {
 		// What another book brings opens slowly out of the garden as it was
-		s.beforeUnderMoon.draw(&s.from, s.before.garden, in)
+		s.beforeUnderMoon.draw(&s.from, s.before.garden, s.moonBefore, in)
 		s.writeCount(&s.from, s.before, in)
 		f.Blend(&s.from, f, uint8(255*ease(float32(opened)/gardenOpeningSteps)))
 	} else {
@@ -157,8 +165,8 @@ func (s *garden) Draw(f *frame.Frame, in *Inputs) {
 }
 
 // draw paints the whole frame but the count.
-func (g *moonlitGarden) draw(f *frame.Frame, picture *gardenPicture, in *Inputs) {
-	if moon := gardenMoonNow(in); g.of != picture || g.moon != moon {
+func (g *moonlitGarden) draw(f *frame.Frame, picture *gardenPicture, moon gardenMoon, in *Inputs) {
+	if g.of != picture || g.moon != moon {
 		g.of, g.moon, g.picture = picture, moon, picture.still
 		moon.paint(&g.picture)
 	}
