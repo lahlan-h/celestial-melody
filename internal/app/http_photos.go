@@ -15,8 +15,8 @@ const (
 	// A phone at the edge of the Wi-Fi needs a while for the dashboard's 60 kB. One that has left holds a
 	// place for as long.
 	uploadLimit = 20 * time.Second
-	// How long an upload waits for a place. It holds one of the few connections meanwhile, and nothing tells
-	// the display that its phone has gone.
+	// How long an upload, or another request that only so many are served of at once, waits for a place. It holds
+	// one of the few connections meanwhile, and nothing tells the display that its phone has gone.
 	placeLimit = 5 * time.Second
 	// The dashboard itself gives up on an answer after a minute
 	answerLimit = time.Minute
@@ -132,17 +132,9 @@ func (a *App) reorderAlbum(response http.ResponseWriter, request *http.Request) 
 	a.answer(response, http.StatusOK, album, err)
 }
 
+// addPhoto is reached through inTurn: the device has no memory for a whole household's uploads at once, so the others
+// wait before they are read.
 func (a *App) addPhoto(response http.ResponseWriter, request *http.Request) {
-	// The device has no memory for a whole household's uploads at once, so the others wait before they are read
-	waiting, stopWaiting := context.WithTimeout(request.Context(), placeLimit)
-	defer stopWaiting()
-	select {
-	case a.uploads <- struct{}{}:
-		defer func() { <-a.uploads }()
-	case <-waiting.Done():
-		writeError(response, http.StatusServiceUnavailable, busySentence)
-		return
-	}
 	// The server's own limits are for requests of a few kilobytes
 	controller := http.NewResponseController(response)
 	controller.SetReadDeadline(time.Now().Add(uploadLimit))

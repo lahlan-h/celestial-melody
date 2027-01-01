@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -30,8 +31,12 @@ var bookRefusals = []struct {
 	{books.ErrCannotSave, http.StatusInsufficientStorage},
 }
 
-// yearUnknown refuses what belongs to this year while the display does not know which one it is.
-const yearUnknown = "The display's clock isn't set yet, so it doesn't know which year this is."
+const (
+	// yearUnknown refuses what belongs to this year while the display does not know which one it is.
+	yearUnknown = "The display's clock isn't set yet, so it doesn't know which year this is."
+
+	busyWithBooks = "The display is busy with other requests for the books. Try again in a moment."
+)
 
 // booksView is the page of the books.
 type booksView struct {
@@ -162,9 +167,15 @@ func (a *App) removeBook(response http.ResponseWriter, request *http.Request) {
 // setReadingTarget sets how many books the owner means to finish this year. A year that is over keeps its own.
 func (a *App) setReadingTarget(response http.ResponseWriter, request *http.Request) {
 	var wanted struct {
-		Target *int `json:"target"`
+		// As it was written, to tell the null of no target from a request that forgot to name one
+		Target json.RawMessage `json:"target"`
 	}
 	if !readJSON(response, request, &wanted) {
+		return
+	}
+	var target *int
+	if wanted.Target == nil || json.Unmarshal(wanted.Target, &target) != nil {
+		a.refuseBook(response, books.ErrTarget)
 		return
 	}
 	today := a.today()
@@ -172,7 +183,7 @@ func (a *App) setReadingTarget(response http.ResponseWriter, request *http.Reque
 		writeError(response, http.StatusConflict, yearUnknown)
 		return
 	}
-	if err := a.books.SetTarget(today.Year(), wanted.Target); err != nil {
+	if err := a.books.SetTarget(today.Year(), target); err != nil {
 		a.refuseBook(response, err)
 		return
 	}

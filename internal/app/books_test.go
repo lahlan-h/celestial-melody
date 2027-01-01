@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/books"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
+	"github.com/lahlan-h/celestial-melody/internal/httpguard"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 )
 
@@ -22,6 +24,13 @@ func pretendingItIs(moment time.Time) func(a *App) {
 		a.isClockSet = func() bool { return true }
 		a.display.clockAhead.Store(int64(time.Until(moment)))
 	}
+}
+
+// searchFor is the question that the dashboard has for the book search.
+func searchFor(query string) *http.Request {
+	request := httptest.NewRequest(http.MethodGet, "/api/books/search?q="+url.QueryEscape(query), nil)
+	request.Header.Set(httpguard.HeaderName, "1")
+	return request
 }
 
 func (r *running) books() booksView {
@@ -199,14 +208,14 @@ func TestTheBookSearchGoesThroughTheDisplayAndItsFailuresAreSentences(t *testing
 	if len(asked) != 0 {
 		t.Fatalf("without a search %v was asked", asked)
 	}
-	found := decode[[]books.Details](t, r.ask(httptest.NewRequest(http.MethodGet, "/api/books/search?q=emma", nil)), http.StatusOK)
+	found := decode[[]books.Details](t, r.ask(searchFor("emma")), http.StatusOK)
 	if len(found) != 1 || found[0].Title != "Emma" || len(asked) != 1 || !strings.HasPrefix(asked[0], "https://openlibrary.org/search.json?") {
 		t.Errorf("found %+v by asking %v", found, asked)
 	}
 
 	answer = noInternet
 	for range missesBeforeOffline + 1 {
-		failed := decode[map[string]string](t, r.ask(httptest.NewRequest(http.MethodGet, "/api/books/search?q=emma", nil)), http.StatusBadGateway)
+		failed := decode[map[string]string](t, r.ask(searchFor("emma")), http.StatusBadGateway)
 		if failed["error"] != "Couldn't reach the book search." {
 			t.Errorf("without a connection the search says %q", failed["error"])
 		}
@@ -219,7 +228,7 @@ func TestABookSearchThatFailsDoesNotPutTheDisplayOffline(t *testing.T) {
 	r := startApp(t, false, nil)
 	r.app.internet.misses.Store(0)
 	for range missesBeforeOffline {
-		r.ask(httptest.NewRequest(http.MethodGet, "/api/books/search?q=emma", nil))
+		r.ask(searchFor("emma"))
 	}
 	if !r.app.internet.isReachable() {
 		t.Error("a library that does not answer passes for a home without a connection")

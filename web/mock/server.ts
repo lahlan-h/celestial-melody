@@ -103,7 +103,9 @@ const answerRequest = async (request: IncomingMessage, response: ServerResponse)
   if (address.pathname === "/api/preview") return streamPreview(world, response);
 
   const isChange = method !== "GET";
-  if (isChange && request.headers["x-celestial"] !== "1") throw new Refusal(403, "missing X-Celestial header");
+  // The book search is the one question that sends the display to the internet
+  const isGuarded = isChange || address.pathname === "/api/books/search";
+  if (isGuarded && request.headers["x-celestial"] !== "1") throw new Refusal(403, "missing X-Celestial header");
   if (isChange && scenario.refusal) throw new Refusal(500, scenario.refusal);
 
   for (const route of ROUTES) {
