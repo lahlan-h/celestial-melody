@@ -19,6 +19,15 @@ import { LONGEST_AUTHOR, LONGEST_TITLE, readDraft, STATE_CHOICES } from "../draf
 
 const YEAR_DIGITS = 4;
 
+/** What the display says of such a day itself, once it knows which day it is. */
+const FINISHED_AHEAD = "The day you finished a book can't be in the future.";
+
+/** The day by the phone's own calendar, "YYYY-MM-DD". */
+const readDayOfPhone = () => {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+};
+
 /** Everything about one book: a new one, found or typed in, or one that is on the display already. */
 const BookSheet = ({ details }: SheetProps) => (
   // While it slides away another book can be opened on it, which must not get what was typed for the one before
@@ -29,8 +38,9 @@ const BookForm = ({ details }: SheetProps) => {
   const { id } = details;
   const leave = useLeaveSheet();
   const time = useStatus().data?.time;
-  // A display that does not know the day yet has the owner choose it
+  // A display that does not know the day yet has the owner choose it, and cannot tell a year that was mistyped
   const today = time?.synced ? time.now.slice(0, 10) : undefined;
+  const latest = today ?? readDayOfPhone();
   const [draft, setDraft] = useState(() => readDraft(details));
   const [underWay, setUnderWay] = useState<"save" | "remove" | null>(null);
   const [problem, setProblem] = useState("");
@@ -64,6 +74,7 @@ const BookForm = ({ details }: SheetProps) => {
       author: draft.author.trim(),
       finished_on: draft.state === "read" ? finishedOn || null : null,
     };
+    if (book.finished_on !== null && book.finished_on > latest) return setProblem(FINISHED_AHEAD);
     if (id === undefined) void run("save", () => addBook(book), closeSheets);
     else void run("save", () => changeBook(id, book), leave);
   };
@@ -113,7 +124,7 @@ const BookForm = ({ details }: SheetProps) => {
         {draft.state === "read" && (
           <DateBox
             label="Finished on"
-            latest={today}
+            latest={latest}
             value={finishedOn}
             setValue={(day) => change({ finished_on: day })}
           />

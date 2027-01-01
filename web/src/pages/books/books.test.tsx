@@ -177,6 +177,21 @@ test("without the search the page says so, and the book can be typed in with wha
   ]);
 });
 
+test("a display that does not know the day takes none after the phone's own", async () => {
+  const { told } = await open({ isSynced: false, answerSearch: () => ({ status: 502, body: { error: UNREACHABLE } }) });
+  await click("Add a book");
+  await arrive();
+  await type("Title or author", "Emma");
+  await arrive(SEARCH_BEGINS_MS);
+  await click("Type it in yourself");
+  await arrive();
+  await type("Finished on", "2199-01-01");
+  await click("Add");
+  await arrive();
+  expect(told()).toEqual([]);
+  expect(document.querySelector("[role=dialog] [role=alert]")!.textContent).toContain("can't be in the future");
+});
+
 test("a book without a title cannot be sent, and a refusal stays beside the form with what was typed", async () => {
   const { told } = await open({ refusal: "The day you finished a book can't be in the future." });
   await click("EmmaJane Austen, finished 3 March");
