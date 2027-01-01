@@ -74,6 +74,15 @@ func (a *App) Handler() http.Handler {
 	locked("GET /api/photos/{photo}/image", a.servePhoto(a.library.OpenImage))
 	locked("GET /api/photos/{photo}/thumb", a.servePhoto(a.library.OpenThumbnail))
 
+	locked("GET /api/books", a.serveBooks)
+	changing("POST /api/books", a.saving(a.addBook))
+	changing("PATCH /api/books/{book}", a.saving(a.changeBook))
+	changing("DELETE /api/books/{book}", a.removeBook)
+	changing("PUT /api/books/target", a.saving(a.setReadingTarget))
+	locked("GET /api/books/search", a.searchBooks)
+	locked("GET /api/books/years/{year}", a.serveYearOfBooks)
+	locked("GET /api/art/gardens/{year}", a.serveGardenOfYear)
+
 	locked("GET /api/weather", a.serveWeather)
 	locked("GET /api/weather/places", a.searchPlaces)
 	locked("GET /api/art/weather/{picture}", serveWeatherArt)

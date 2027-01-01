@@ -66,6 +66,7 @@ func (a *App) tidy() {
 
 	a.director.SetTrack(a.spotify.Track())
 	a.director.SetWeather(a.panelWeather())
+	a.handOverBooks()
 	if a.display.clockSynced.Load() {
 		now := a.display.now()
 		a.followSchedule(now)
@@ -188,6 +189,12 @@ func (a *App) applySettings() {
 // off proves neither: a good release installed late in the evening would be thrown away. So the display stays
 // lit for the minute or so of the trial, showing what it would otherwise, and goes dark when it is over.
 func (a *App) planOf(chosen settings.Settings) director.Plan {
+	corners := chosen.Planets.Corners
+	for index, widget := range chosen.Planets.BookCorners {
+		if widget != scene.WidgetNone {
+			corners[index] = widget
+		}
+	}
 	plan := director.Plan{
 		SwitchedOff:     chosen.Power == "off",
 		StaysLit:        a.onTrial,
@@ -203,7 +210,7 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 		Fahrenheit:      chosen.Weather.Units == "fahrenheit",
 		Planets: scene.PlanetsLook{
 			Galaxy: chosen.Planets.View == "galaxy",
-			Orbits: chosen.Planets.Orbits, Trails: chosen.Planets.Trails, Corners: chosen.Planets.Corners,
+			Orbits: chosen.Planets.Orbits, Trails: chosen.Planets.Trails, Corners: corners,
 			CountdownCorner: slices.Index(settings.CountdownCorners, chosen.Planets.ChristmasCountdown),
 		},
 		Forest: scene.ForestLook{
@@ -213,6 +220,7 @@ func (a *App) planOf(chosen settings.Settings) director.Plan {
 				Color: chosen.Forest.ClockColor, Seconds: chosen.Forest.ClockSeconds, Date: chosen.Forest.ClockDate,
 			},
 		},
+		Garden:    scene.GardenLook{Clock: chosen.Garden.ClockShown, Count: chosen.Garden.CountShown},
 		Southern:  chosen.Weather.Place != nil && chosen.Weather.Place.Latitude < 0,
 		Occasions: occasionsOf(chosen.SpecialDays),
 	}

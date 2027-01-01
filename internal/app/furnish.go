@@ -12,7 +12,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"time"
 
+	"github.com/lahlan-h/celestial-melody/internal/books"
 	"github.com/lahlan-h/celestial-melody/internal/settings"
 )
 
@@ -24,7 +26,7 @@ const (
 )
 
 // furnishPreview gives a preview that has never been used something to show: a few drawn photos, with the
-// planets and the weather between them often enough to see all of it in a minute.
+// planets and the weather between them often enough to see all of it in a minute, and books for the garden.
 func (a *App) furnishPreview() {
 	_, err := os.Stat(filepath.Join(a.config.DataDirectory, settings.FileName))
 	if !errors.Is(err, fs.ErrNotExist) {
@@ -36,6 +38,7 @@ func (a *App) furnishPreview() {
 		`{"layout":"photos","photos":{"interval_seconds":10,"info_every":2,"overlay":"clock"}}`)); err != nil {
 		a.config.Log.Printf("the preview keeps the usual layout: %v", err)
 	}
+	a.furnishBooks()
 	if len(a.library.Albums()) > 0 {
 		return
 	}
@@ -52,6 +55,55 @@ func (a *App) furnishPreview() {
 		if err != nil {
 			a.config.Log.Printf("a demo photo is missing: %v", err)
 		}
+	}
+}
+
+// demoBooks are classics that belong to everybody. finishedDaysAgo is how long before today each was finished.
+var demoBooks = []struct {
+	title, author   string
+	published       int
+	state           books.State
+	finishedDaysAgo int
+}{
+	{"Middlemarch", "George Eliot", 1871, books.Planned, 0},
+	{"The Moonstone", "Wilkie Collins", 1868, books.Planned, 0},
+	{"Walden", "Henry David Thoreau", 1854, books.Planned, 0},
+	{"Jane Eyre", "Charlotte Brontë", 1847, books.Reading, 0},
+	{"The Time Machine", "H. G. Wells", 1895, books.Reading, 0},
+	{"Pride and Prejudice", "Jane Austen", 1813, books.Read, 0},
+	{"Frankenstein", "Mary Shelley", 1818, books.Read, 1},
+	{"Persuasion", "Jane Austen", 1817, books.Read, 3},
+	{"My Brilliant Career", "Miles Franklin", 1901, books.Read, 6},
+	{"The War of the Worlds", "H. G. Wells", 1898, books.Read, 9},
+	{"Great Expectations", "Charles Dickens", 1861, books.Read, 14},
+	{"Wuthering Heights", "Emily Brontë", 1847, books.Read, 21},
+	{"Dracula", "Bram Stoker", 1897, books.Read, 400},
+	{"Cranford", "Elizabeth Gaskell", 1853, books.Read, 430},
+}
+
+// demoTarget is few enough books for the garden of a new preview to be well on its way.
+const demoTarget = 12
+
+// furnishBooks gives a new preview a year of reading that has begun, and something of an earlier one.
+func (a *App) furnishBooks() {
+	today := books.DateOf(time.Now())
+	err := a.books.SetTarget(today.Year(), new(demoTarget))
+	for _, demo := range demoBooks {
+		book := books.Book{State: demo.state,
+			Details: books.Details{Title: demo.title, Author: demo.author, FirstPublished: &demo.published}}
+		if demo.state == books.Read {
+			finished := today.AddDate(0, 0, -demo.finishedDaysAgo)
+			if demo.finishedDaysAgo < 365 && finished.Year() < today.Year() {
+				// Early in January they were all read today, or the garden would be empty
+				finished = today.Time
+			}
+			book.FinishedOn = &books.Date{Time: finished}
+		}
+		_, added := a.books.Add(book, today)
+		err = errors.Join(err, added)
+	}
+	if err != nil {
+		a.config.Log.Printf("a demo book is missing: %v", err)
 	}
 }
 

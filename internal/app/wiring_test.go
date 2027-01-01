@@ -261,6 +261,24 @@ func TestThePlanCarriesTheForestLook(t *testing.T) {
 	}
 }
 
+func TestThePlanCarriesTheGardenLookAndPutsTheWidgetsOfTheBooksInTheirCorners(t *testing.T) {
+	a := &App{settings: settings.Load(t.TempDir())}
+	chosen := settings.Defaults()
+	if got, want := a.planOf(chosen).Garden, (scene.GardenLook{Clock: true, Count: true}); got != want {
+		t.Errorf("a display nobody has configured gives the scene %+v, want %+v", got, want)
+	}
+
+	chosen.Garden.CountShown = false
+	chosen.Planets.BookCorners = [4]scene.Widget{1: scene.WidgetBooksRead, 2: scene.WidgetBooksTarget}
+	plan := a.planOf(chosen)
+	if want := (scene.GardenLook{Clock: true}); plan.Garden != want {
+		t.Errorf("the scene is given %+v, want %+v", plan.Garden, want)
+	}
+	if want := [4]scene.Widget{scene.WidgetDate, scene.WidgetBooksRead, scene.WidgetBooksTarget, scene.WidgetMoon}; plan.Planets.Corners != want {
+		t.Errorf("the corners are %v, want %v", plan.Planets.Corners, want)
+	}
+}
+
 func TestThePlanCarriesThePlanetsLookAndTheDaysThatAreDressedUp(t *testing.T) {
 	a := &App{settings: settings.Load(t.TempDir())}
 	chosen := settings.Defaults()

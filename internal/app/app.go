@@ -12,11 +12,13 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/lahlan-h/celestial-melody/internal/books"
 	"github.com/lahlan-h/celestial-melody/internal/device"
 	"github.com/lahlan-h/celestial-melody/internal/director"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
@@ -96,13 +98,16 @@ type App struct {
 	director *director.Director
 	display  *display
 	library  *library.Library
+	books    *books.Store
 	places   *weather.Client
 	weather  *weather.Service
 	spotify  *spotify.Service
 	guard    *pin.Guard
 	setup    *wifi.Setup
 	updater  updaterLink
-	internet *internet
+	// bookSearch is asked only when a phone looks for a book
+	bookSearch *books.SearchClient
+	internet   *internet
 	// preview is what stands in for the device in --dev, nil on the device
 	preview *simulation
 	// isClockSet reports whether the wall clock has been set from the network
@@ -141,6 +146,7 @@ type App struct {
 
 	// Used by the housekeeping goroutine alone
 	shownNotice wifi.Notice
+	shownBooks  *scene.Books
 	wasUnderWay bool
 	marks       marks
 	agenda      special.Agenda
@@ -200,6 +206,8 @@ func New(config Config) (*App, error) {
 	app.places = weather.NewClient(weather.ClientConfig{
 		ForecastURL: weather.DefaultForecastURL, PlacesURL: weather.DefaultPlacesURL, Transport: app.internet,
 	})
+	// Not through app.internet: a library that is slow to answer does not mean that the home has lost its connection
+	app.bookSearch = books.NewSearchClient(books.DefaultSearchURL, transport)
 	app.weather = weather.NewService(weather.Config{
 		Directory: config.DataDirectory, Client: app.places, Now: time.Now, Log: config.Log,
 	})
@@ -209,7 +217,8 @@ func New(config Config) (*App, error) {
 	})
 	app.guard = pin.Load(config.DataDirectory, config.Log)
 	app.settings = settings.Load(config.DataDirectory)
-	for _, warning := range append(app.settings.Warnings(), app.library.Warnings()...) {
+	app.books = books.Open(config.DataDirectory)
+	for _, warning := range slices.Concat(app.settings.Warnings(), app.library.Warnings(), app.books.Warnings()) {
 		config.Log.Print(warning)
 	}
 	if stored := app.settings.Current(); stored.Power == "off" && stored.SwitchedOffAt != nil {
