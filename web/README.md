@@ -111,8 +111,9 @@ const EditAlbum = ({ details }: SheetProps) => <Sheet title="Edit album">…{det
 | One of the panel's screens, forests or corner widgets | `PictureButton` |
 | Any number of several | `StarButton` |
 | The brightness | `MoonSlider`. It calls `setValue` when let go, so each call can be a save |
-| Typing | `Field`: `text`, `password`, `pin`, `search`, `time`, `date`, two in a `FieldPair`. Wrap them in a `form` |
+| Typing | `Field`: `text`, `digits`, `password`, `pin`, `search`, `time`, `date`, two in a `FieldPair`. Wrap them in a `form` |
 | A date that is a setting | `DateField`, which keeps it when the box is left; `hasTime` for a time of day with it |
+| A date in a form | `DateBox` |
 | The one main thing to do | `PrimaryButton`; without an `action` it submits its form |
 | Anything else to do | `TextButton`, `isDanger` for what takes something away. Several stand in `Actions` |
 | Anything hard to take back | A sheet that is a `ConfirmSheet`. It shows the wait and the failure itself |

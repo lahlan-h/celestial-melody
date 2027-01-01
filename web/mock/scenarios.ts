@@ -46,7 +46,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     isFresh: true,
     isForgetful: true,
   },
-  offline: { description: "No internet: old weather and no music", isOffline: true },
+  offline: { description: "No internet: old weather, no music and no search for books", isOffline: true },
   music: { description: "Music is playing and has taken over", isMusicOn: true },
   "no-spotify": { description: "Built without Spotify's client id and secret", isSpotifyMissing: true },
   off: { description: "22:45, and the schedule has switched it off until 07:00", clock: "22:45" },
