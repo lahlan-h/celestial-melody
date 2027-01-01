@@ -54,8 +54,10 @@ const (
 	simultaneousUploads = 2
 	// As many books as there can be make an answer of 10 MB, which takes twice that while it is written
 	simultaneousBookLists = 2
-	// What the display asks of the book search at once, however many phones look for a book
-	simultaneousBookSearches = 2
+	// What the display asks of the book search at once, however many phones look for a book, and of the weather's
+	// search for a place
+	simultaneousBookSearches  = 2
+	simultaneousPlaceSearches = 2
 
 	// How long systemd waits for the panel before it is told that the app has started without one. A panel that is
 	// there answers within seconds. This has to stay well under TimeoutStartSec= in celestial-app.service.
@@ -117,11 +119,12 @@ type App struct {
 	// isClockSet reports whether the wall clock has been set from the network
 	isClockSet func() bool
 
-	// uploads holds a place for each photo being received, bookLists one for each answer with a list of books
-	// and bookSearches one for each question to the book search
-	uploads      chan struct{}
-	bookLists    chan struct{}
-	bookSearches chan struct{}
+	// uploads holds a place for each photo being received, bookLists one for each answer with a list of books,
+	// and bookSearches and placeSearches one for each question to the book search and to the weather's for a place
+	uploads       chan struct{}
+	bookLists     chan struct{}
+	bookSearches  chan struct{}
+	placeSearches chan struct{}
 
 	// ready is true once the panel has been there, without which no new release is kept
 	ready atomic.Bool
@@ -182,14 +185,15 @@ func New(config Config) (*App, error) {
 	}
 
 	app := &App{
-		config:       config,
-		notes:        notes,
-		started:      time.Now(),
-		governor:     governor,
-		uploads:      make(chan struct{}, simultaneousUploads),
-		bookLists:    make(chan struct{}, simultaneousBookLists),
-		bookSearches: make(chan struct{}, simultaneousBookSearches),
-		onTrial:      true,
+		config:        config,
+		notes:         notes,
+		started:       time.Now(),
+		governor:      governor,
+		uploads:       make(chan struct{}, simultaneousUploads),
+		bookLists:     make(chan struct{}, simultaneousBookLists),
+		bookSearches:  make(chan struct{}, simultaneousBookSearches),
+		placeSearches: make(chan struct{}, simultaneousPlaceSearches),
+		onTrial:       true,
 	}
 	transport := config.Transport
 	if config.Dev {

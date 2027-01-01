@@ -18,6 +18,8 @@ import { createWorld, type World } from "./world.ts";
 const PORT = Number(process.env.PORT ?? 5190);
 const FRAME_MS = 1000 / 15;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
+/** The questions that send the display to the internet, which only the dashboard may ask. */
+const SEARCHES = ["/api/books/search", "/api/weather/places"];
 
 const ROUTES = [
   ...accessRoutes, ...statusRoutes, ...booksRoutes, ...photosRoutes, ...weatherRoutes, ...settingsRoutes, ...artRoutes,
@@ -103,8 +105,8 @@ const answerRequest = async (request: IncomingMessage, response: ServerResponse)
   if (address.pathname === "/api/preview") return streamPreview(world, response);
 
   const isChange = method !== "GET";
-  // The book search is the one question that sends the display to the internet
-  const isGuarded = isChange || address.pathname === "/api/books/search";
+  // The searches are the questions that send the display to the internet
+  const isGuarded = isChange || SEARCHES.includes(address.pathname);
   if (isGuarded && request.headers["x-celestial"] !== "1") throw new Refusal(403, "missing X-Celestial header");
   if (isChange && scenario.refusal) throw new Refusal(500, scenario.refusal);
 

@@ -115,11 +115,11 @@ func TestOfflineCutsThePreviewOffFromTheInternet(t *testing.T) {
 			return answerWith(http.StatusOK, []byte(`{}`))
 		})}, nil)
 	r.flip(`{"offline":true}`)
-	if code, _ := r.get("/api/weather/places?q=Melb"); code != http.StatusBadGateway || asked.Load() != 0 {
+	if code := r.ask(asking("/api/weather/places?q=Melb")).Code; code != http.StatusBadGateway || asked.Load() != 0 {
 		t.Errorf("offline, a search answered %d after %d requests", code, asked.Load())
 	}
 	r.flip(`{"offline":false}`)
-	if code, _ := r.get("/api/weather/places?q=Melb"); code != http.StatusOK || asked.Load() != 1 {
+	if code := r.ask(asking("/api/weather/places?q=Melb")).Code; code != http.StatusOK || asked.Load() != 1 {
 		t.Errorf("online again, a search answered %d after %d requests", code, asked.Load())
 	}
 }

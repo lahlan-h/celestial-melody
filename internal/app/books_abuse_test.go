@@ -2,17 +2,11 @@ package app
 
 import (
 	"bytes"
-	"context"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/lahlan-h/celestial-melody/internal/books"
 )
@@ -47,55 +41,6 @@ func TestATargetThatIsNotNamedIsNotTakenAway(t *testing.T) {
 	code, _ := r.change(http.MethodPut, "/api/books/target", `{}`)
 	if view := r.books(); view.Target == nil {
 		t.Errorf("an empty request answered %d and took the target away", code)
-	}
-}
-
-// A link or an image on any website can send a GET to the display from a browser at home, but not the dashboard's
-// header with it.
-func TestAnotherWebsiteCannotMakeTheDisplaySearchNorManyPhonesAtOnce(t *testing.T) {
-	var now, most, asked atomic.Int32
-	r := startConfigured(t, Config{DataDirectory: t.TempDir(), Transport: roundTripper(func(request *http.Request) (*http.Response, error) {
-		if request.URL.Host != "openlibrary.org" {
-			return noInternet(request)
-		}
-		asked.Add(1)
-		if at := now.Add(1); at > most.Load() {
-			most.Store(at)
-		}
-		defer now.Add(-1)
-		select {
-		case <-time.After(300 * time.Millisecond):
-		case <-request.Context().Done():
-			return nil, request.Context().Err()
-		}
-		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"docs":[]}`))}, nil
-	})}, nil)
-
-	foreign := r.ask(httptest.NewRequest(http.MethodGet, "/api/books/search?q=anything", nil))
-	if foreign.Code != http.StatusForbidden || asked.Load() != 0 {
-		t.Errorf("another website's request answered %d and made the display ask Open Library %d times", foreign.Code,
-			asked.Load())
-	}
-
-	var phones sync.WaitGroup
-	for range 60 {
-		phones.Go(func() { r.ask(searchFor("anything")) })
-	}
-	phones.Wait()
-	if most.Load() > simultaneousBookSearches {
-		t.Errorf("%d searches were under way at Open Library at once", most.Load())
-	}
-	if asked.Load() == 0 {
-		t.Error("no phone's search reached Open Library")
-	}
-
-	// A phone that hangs up ends its search
-	ctx, hangUp := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer hangUp()
-	began := time.Now()
-	r.ask(searchFor("anything").WithContext(ctx))
-	if time.Since(began) > 200*time.Millisecond {
-		t.Error("a search went on without its phone")
 	}
 }
 

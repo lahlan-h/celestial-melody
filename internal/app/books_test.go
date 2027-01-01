@@ -14,7 +14,6 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/books"
 	"github.com/lahlan-h/celestial-melody/internal/frame"
-	"github.com/lahlan-h/celestial-melody/internal/httpguard"
 	"github.com/lahlan-h/celestial-melody/internal/scene"
 )
 
@@ -28,9 +27,7 @@ func pretendingItIs(moment time.Time) func(a *App) {
 
 // searchFor is the question that the dashboard has for the book search.
 func searchFor(query string) *http.Request {
-	request := httptest.NewRequest(http.MethodGet, "/api/books/search?q="+url.QueryEscape(query), nil)
-	request.Header.Set(httpguard.HeaderName, "1")
-	return request
+	return asking("/api/books/search?q=" + url.QueryEscape(query))
 }
 
 func (r *running) books() booksView {

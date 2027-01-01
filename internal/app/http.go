@@ -12,6 +12,7 @@ import (
 
 	"github.com/lahlan-h/celestial-melody/internal/books"
 	"github.com/lahlan-h/celestial-melody/internal/httpguard"
+	"github.com/lahlan-h/celestial-melody/internal/weather"
 	"github.com/lahlan-h/celestial-melody/internal/webui"
 )
 
@@ -38,6 +39,10 @@ func (a *App) Handler() http.Handler {
 	}
 	openChanging := func(pattern string, handler http.HandlerFunc) {
 		mux.Handle(pattern, httpguard.StateChanging(handler))
+	}
+	// A search sends the display to the internet for whoever asks: only the dashboard may, so many at a time
+	searching := func(pattern string, places chan struct{}, busy string, handler http.HandlerFunc) {
+		mux.Handle(pattern, a.behindPIN(httpguard.Asking(inTurn(places, busy, handler))))
 	}
 
 	mux.Handle("/", webui.Handler())
@@ -81,14 +86,12 @@ func (a *App) Handler() http.Handler {
 	changing("PATCH /api/books/{book}", a.saving(a.changeBook))
 	changing("DELETE /api/books/{book}", a.removeBook)
 	changing("PUT /api/books/target", a.saving(a.setReadingTarget))
-	// The only question that sends the display to the internet for whoever asks it
-	mux.Handle("GET /api/books/search",
-		a.behindPIN(httpguard.Asking(inTurn(a.bookSearches, books.SearchIsBusy, a.searchBooks))))
+	searching("GET /api/books/search", a.bookSearches, books.SearchIsBusy, a.searchBooks)
 	locked("GET /api/books/years/{year}", inTurn(a.bookLists, busyWithBooks, a.serveYearOfBooks))
 	locked("GET /api/art/gardens/{year}", a.serveGardenOfYear)
 
 	locked("GET /api/weather", a.serveWeather)
-	locked("GET /api/weather/places", a.searchPlaces)
+	searching("GET /api/weather/places", a.placeSearches, weather.ServiceIsBusy, a.searchPlaces)
 	locked("GET /api/art/weather/{picture}", serveWeatherArt)
 	locked("GET /api/art/screens/{layout}", a.serveScreenArt)
 	locked("GET /api/art/widgets/{widget}", a.serveWidgetArt)
