@@ -11,15 +11,16 @@ and fails, and the release with it, when an entry cannot be shown.
 
 - A new screen, Garden: a walled garden at night that grows with the books you read this year, under the moon as it
   is tonight.
-- Every book you finish opens a flower and lights a star, and the number you have read stands in the top right
-  corner.
+- Every book you finish adds to it, a flower and a star at first, and the number you have read stands in the top
+  right corner.
 - The new Books page of the dashboard keeps what you have read, what you are reading and what you plan to read,
   and a book can be moved or removed at any time.
 - Adding a book looks it up in Open Library and fills in the rest, and you can always type it in yourself, also
   without the internet.
 - You can set a target for the year: at each quarter of the way the newest stars join into a figure, and at the
   target the great lily on the pond opens.
-- Read on to twice your target and the whole garden stands in flower under a sky full of stars.
+- Read on to twice your target and the whole garden stands in flower under a sky full of stars, where each book
+  after that lights one more.
 - Three new widgets for the corners of the planets screen say how many books you have read, how much of your
   target that is and how many are left.
 - On 1 January the garden begins again, and earlier years stay on the Books page with their books and their
